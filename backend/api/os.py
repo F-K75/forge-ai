@@ -71,6 +71,7 @@ async def list_capabilities(
 
 @router.post("/capabilities/{capability_id}/invoke", status_code=202)
 async def invoke_capability(
+    request: Request,
     body: CapabilityInvocation,
     capability_id: str = Path(..., max_length=96, pattern=CAPABILITY_PATTERN),
     user: User = Depends(get_current_user),
@@ -79,7 +80,7 @@ async def invoke_capability(
     if body.capability_id != capability_id:
         raise HTTPException(status_code=422, detail={"code": "validation_failed", "message": "capability_id does not match the path"})
     try:
-        result = await os_actions.invoke_capability(rt, user, body)
+        result = await os_actions.invoke_capability(rt, user, body, request=request)
     except OsHTTPError as exc:
         _raise(exc)
     if result.get("status") == "accepted":
@@ -204,13 +205,14 @@ async def put_workspace(
 
 @router.post("/sessions/{session_id}/actions", status_code=202)
 async def post_action(
+    request: Request,
     body: UserActionRequest,
     session_id: str = Path(..., pattern=ID_PATTERN),
     user: User = Depends(get_current_user),
     rt: OsRuntime = Depends(get_os_runtime),
 ):
     try:
-        return await os_actions.handle_user_action(rt, user, session_id, body)
+        return await os_actions.handle_user_action(rt, user, session_id, body, http_request=request)
     except OsHTTPError as exc:
         _raise(exc)
 

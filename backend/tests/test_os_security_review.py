@@ -6,7 +6,7 @@ import json
 import time
 
 import pytest
-from fastapi import Depends, Path, Query
+from fastapi import Depends, Path, Query, Request
 
 from api.auth import get_current_user
 from core.models import PaginationParams, User
@@ -275,3 +275,65 @@ async def test_sec5_stream_connects_are_rate_limited(sec_env, monkeypatch):
     ses = await rt.sessions.create(user_id="victor", title="t")
     path = f"/v1/os/sessions/{ses['id']}/stream"
     assert [c.get(path).status_code for _ in range(3)] == [200, 200, 429]
+
+
+# --------------------------------------------------------------------------- #
+# OS-SEC-6: routes called in-process saw a synthetic Request, so audit logs
+# (record_audit_log) recorded IP "forge-os" / UA "forge-os" for every OS action.
+# --------------------------------------------------------------------------- #
+
+_SEC6_SEEN: list = []
+
+
+async def _sec6_route(request: Request, current_user: User = Depends(get_current_user)):
+    from core.security import get_client_ip
+
+    _SEC6_SEEN.append({
+        "ip": await get_client_ip(request),
+        "ua": request.headers.get("user-agent"),
+        "cookie": request.headers.get("cookie"),
+        "authorization": request.headers.get("authorization"),
+        "cookies": dict(request.cookies),
+    })
+    return {"ok": True}
+
+
+async def test_sec6_audit_context_carries_the_callers_ip_and_user_agent(sec_env):
+    from core.os.capability_registry import CapabilityRegistry  # noqa: F401
+    from core.os_capabilities.invoke import guarded_call
+    from core.os_contracts import ActionOutcome
+
+    async def handler(ctx, payload):
+        ok, _ = await guarded_call(_sec6_route, ctx, {})
+        return ActionOutcome(status="completed" if ok else "failed", message="ok")
+
+    rt, c = sec_env["rt"], sec_env["client"]
+    rt.registry.register_action_handler("agents.kernel_run", "start", handler)
+    _SEC6_SEEN.clear()
+    headers = {"User-Agent": "Mozilla/5.0 audit-test", "Authorization": "Bearer secret-token", "Cookie": "access_token=abc"}
+    body = {"action_id": "act_1", "capability_id": "agents.kernel_run", "action": "start",
+            "input": {"objective": "x"}, "project_id": "proj_own"}
+    r = c.post("/v1/os/capabilities/agents.kernel_run/invoke", json=body, headers=headers)
+    assert r.status_code == 200 and r.json()["status"] == "completed", r.text
+    seen = _SEC6_SEEN[-1]
+    assert seen["ip"] == "testclient"
+    assert seen["ua"] == "Mozilla/5.0 audit-test"
+    # Credentials are not forwarded into the in-process call.
+    assert seen["cookie"] is None and seen["authorization"] is None and seen["cookies"] == {}
+
+    # Generated-surface actions carry it too.
+    ses = await rt.sessions.create(user_id="victor", title="t", project_id="proj_own")
+    await rt.surfaces.apply(user_id="victor", session_id=ses["id"], turn_id="turn_1", message={
+        "version": "1.0",
+        "createSurface": {"surfaceId": "srf_sec6", "catalogId": "urn:forge:a2ui:catalog:ember:1", "components": [
+            {"id": "root", "component": "Column", "children": ["btn"]},
+            {"id": "btn", "component": "Button", "label": "Go",
+             "action": {"event": {"name": "agents.kernel_run.start", "context": {"objective": "x"}}}},
+        ]},
+    })
+    action = {"action_id": "act_2", "session_id": ses["id"], "a2ui": {"version": "1.0", "action": {
+        "name": "agents.kernel_run.start", "surfaceId": "srf_sec6", "sourceComponentId": "btn",
+        "timestamp": "2026-11-27T10:00:00Z", "context": {}}}}
+    r = c.post(f"/v1/os/sessions/{ses['id']}/actions", json=action, headers={"User-Agent": "surface-ua"})
+    assert r.status_code == 202, r.text
+    assert _SEC6_SEEN[-1]["ua"] == "surface-ua" and _SEC6_SEEN[-1]["ip"] == "testclient"

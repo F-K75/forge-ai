@@ -95,6 +95,34 @@ def _synthetic_request() -> Request:
     return Request(scope)
 
 
+# Headers worth keeping on an in-process call: what audit logging and client-IP
+# resolution read. Never cookies or Authorization (the caller is already resolved).
+_FORWARDED_HEADERS = ("user-agent", "x-forwarded-for", "x-real-ip", "x-request-id")
+
+
+def forwarded_request(request: Optional[Request]) -> Optional[Request]:
+    """A credential-free copy of the originating request (client address + audit headers).
+
+    Passed to in-process route calls as ``ctx.metadata["request"]`` so
+    ``record_audit_log`` / ``get_client_ip`` see the real caller, not
+    ``forge-os`` (OS-SEC-6). The body is not carried over.
+    """
+    if request is None:
+        return None
+    headers = [
+        (k.encode("latin-1"), v.encode("latin-1"))
+        for k, v in request.headers.items()
+        if k.lower() in _FORWARDED_HEADERS
+    ]
+    client = request.client
+    scope = {
+        **_synthetic_request().scope,
+        "headers": headers or [(b"user-agent", b"forge-os")],
+        "client": (client.host, client.port) if client else ("forge-os", 0),
+    }
+    return Request(scope)
+
+
 def _model_from(annotation: Any, args: Dict[str, Any], name: str) -> BaseModel:
     value = args.get(name)
     if isinstance(value, dict):
