@@ -522,3 +522,52 @@ async def test_s2_concurrent_new_session_retries_create_one_session():
     # A later retry still answers with the original.
     again = await os_turns.submit_turn(rt, user, None, body)
     assert again["turn_id"] == a["turn_id"]
+
+
+# --------------------------------------------------------------------------- #
+# S-1 (INDEPENDENT_REVIEW.md): legacy run surfaces kept deterministic ids
+# (a2ui_gate_{gate_id}, ...), and surface ids are globally unique, so a second
+# session monitoring the same run got the "couldn't display" fallback.
+# --------------------------------------------------------------------------- #
+
+
+async def test_s1_two_sessions_monitoring_one_run_both_get_its_panels():
+    import asyncio
+    from types import SimpleNamespace
+
+    from core.os.capability_registry import CapabilityRegistry
+    from core.os.executors import TurnCtx, execute_step
+    from core.os.models_catalog import resolve_selection
+    from core.os.planner import StepSpec
+    from core.os.runtime import OsRuntime
+    from tests.os_fakes import indexed_db, make_user
+
+    class Broker:
+        async def subscribe(self, run_id, after_event_id=0, heartbeat_seconds=15.0):
+            if False:
+                yield None
+
+    db = await indexed_db()
+    db["projects"].docs.append({"id": "proj_a", "user_id": "alice", "org_id": None, "deleted_at": None})
+    db["kernel_runs"].docs.append({
+        "id": "krun_42", "project_id": "proj_a", "status": "waiting_approval", "objective": "x", "tasks": [],
+        "approval_gates": [{"gate_id": "g1", "gate_name": "pre_delivery_approval", "status": "pending", "reason": "r"}],
+    })
+    rt = OsRuntime(db, registry=CapabilityRegistry.load(), agui_broker_getter=lambda: Broker(),
+                   gateway_getter=lambda: SimpleNamespace(list_providers=lambda: []))
+    step = StepSpec(id="s1", kind="run_agent", title="Follow", capability_id="agents.kernel_run", requires_approval=False,
+                    presentation="panel", params={"mode": "monitor", "run_id": "krun_42"})
+    for n in (1, 2):
+        session = await rt.sessions.create(user_id="alice", title=f"t{n}")
+        ctx = TurnCtx(rt=rt, user=make_user("alice"), session=session, turn_id=f"turn_{n}", prompt="p", project=None,
+                      attachments=[], model=resolve_selection(make_user(), None))
+        await execute_step(ctx, step)
+    await asyncio.wait_for(asyncio.gather(*rt.bridges.values(), return_exceptions=True), 2)
+    by_session = {}
+    for doc in db["os_surfaces"].docs:
+        kinds = {c["component"] for c in doc["components"]}
+        by_session.setdefault(doc["session_id"], []).append(kinds)
+    assert len(by_session) == 2
+    for surfaces in by_session.values():
+        assert any("ApprovalCard" in k for k in surfaces), surfaces  # the gate panel, not the fallback
+        assert not any("Callout" in k and "CapabilityLauncher" in k and len(k) == 3 for k in surfaces)

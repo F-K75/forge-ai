@@ -592,7 +592,8 @@ async def _timeline_surface(ctx: TurnCtx, step: StepSpec, project_id: str, run: 
         from core.protocol_gateway import build_a2ui_surfaces_for_run
 
         for legacy in build_a2ui_surfaces_for_run(run)[:3]:
-            msgs = legacy_surface_to_messages(legacy, context={"project_id": project_id, "run_id": run["id"]})
+            msgs = legacy_surface_to_messages(legacy, context={"project_id": project_id, "run_id": run["id"]},
+                                              surface_id=new_id("srf"))
             placed = await _emit_messages(ctx, StepSpec(**{**step.__dict__, "presentation": "panel", "focus": False}), msgs,
                                           legacy.get("title") or "Run")
             if placed:
