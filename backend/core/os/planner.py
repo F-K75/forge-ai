@@ -24,6 +24,31 @@ from core.os.common import new_id
 # templates exist for no-key mode; WS-D may register richer builders).
 SURFACE_CAPABILITIES = {"data.analyze", "agents.create", "workflow.design", "models.compare", "governance.approvals"}
 
+# Capabilities whose descriptor renderer is ``a2ui`` and that have no template:
+# their surface is the result of this read-only action, run through the
+# registry (same authorisation as a palette invocation) -- B-1. Never a
+# destructive, confirming or spending action (benchmarks -> ``view``, not ``run``).
+A2UI_READ_ACTIONS: Dict[str, Tuple[str, Dict[str, Any]]] = {
+    "system.notifications": ("list", {}),
+    "agents.product_lead": ("ask", {}),  # kind / question from the prompt
+    "agents.memory": ("browse", {}),
+    "agents.benchmarks": ("view", {}),
+    "agents.traces": ("view", {}),
+    "agents.workload": ("view", {}),
+    "agents.repo_memory": ("view", {}),
+    "data.retrieval": ("search", {}),  # org_id / query filled at run time
+    "plan.decisions": ("list", {}),
+    "plan.plans": ("list", {}),
+    "governance.policy": ("view", {}),
+    "account.organization": ("list", {}),
+    "account.referrals": ("list", {}),
+    "admin.analytics": ("view", {"metric": "funnel"}),
+}
+
+
+def renders_read_surface(desc: Dict[str, Any]) -> bool:
+    return desc["id"] in A2UI_READ_ACTIONS and (desc.get("renderer") or {}).get("kind") == "a2ui"
+
 # Owner examples (CAPABILITY_MATRIX.md, "Intent to presentation").
 INTENT_PRESENTATION: Dict[str, str] = {
     "build_website": "window",
@@ -182,7 +207,7 @@ async def plan_turn(
         if project is not None:
             params["project_id"] = project["id"]
         requires_approval = False
-        if cap_id in SURFACE_CAPABILITIES:
+        if cap_id in SURFACE_CAPABILITIES or renders_read_surface(desc):
             step_kind = "render_surface"
             requires_approval = cap_id == "governance.approvals"
             if cap_id == "data.analyze":

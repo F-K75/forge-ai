@@ -571,3 +571,134 @@ async def test_s1_two_sessions_monitoring_one_run_both_get_its_panels():
     for surfaces in by_session.values():
         assert any("ApprovalCard" in k for k in surfaces), surfaces  # the gate panel, not the fallback
         assert not any("Callout" in k and "CapabilityLauncher" in k and len(k) == 3 for k in surfaces)
+
+
+# --------------------------------------------------------------------------- #
+# B-1 (INDEPENDENT_REVIEW.md), backend side: capabilities whose renderer is
+# ``a2ui`` but which are not one of the 5 template ids were planned as
+# ``open_capability`` (a bare placement with no surface -> client placeholder).
+# --------------------------------------------------------------------------- #
+
+B1_PROMPTS = [
+    ("Show the decision log", "plan.decisions", "list"),
+    ("What do the agents remember about this project?", "agents.memory", "browse"),
+    ("Run the benchmark suite", "agents.benchmarks", "view"),
+    ("Show the trace for run 7", "agents.traces", "view"),
+    ("Who is overloaded?", "agents.workload", "view"),
+    ("Show pending execution plans", "plan.plans", "list"),
+    ("Invite a teammate", "account.organization", "list"),
+    ("Refer a friend", "account.referrals", "list"),
+    ("Search the knowledge base", "data.retrieval", "search"),
+    ("Why did we build OAuth?", "agents.product_lead", "ask"),
+    ("Who may use which models? Show the tenant policy", "governance.policy", "view"),
+    ("What does the repo memory know about this repo?", "agents.repo_memory", "view"),
+    ("Show my notifications", "system.notifications", "list"),
+]
+
+
+@pytest.fixture
+async def b1_rt():
+    from types import SimpleNamespace
+
+    from core.os.capability_registry import CapabilityRegistry
+    from core.os.runtime import OsRuntime
+    from tests.os_fakes import indexed_db
+
+    db = await indexed_db()
+    db["projects"].docs.append({"id": "proj_a", "user_id": "alice", "org_id": "org_1", "deleted_at": None})
+    db["team_members"].docs.append({"org_id": "org_1", "user_id": "alice", "role": "owner"})
+    return OsRuntime(db, registry=CapabilityRegistry.load(),
+                     gateway_getter=lambda: SimpleNamespace(list_providers=lambda: []))
+
+
+@pytest.mark.parametrize("prompt,capability,read_action", B1_PROMPTS)
+async def test_b1_a2ui_capabilities_render_a_surface_from_their_read_action(b1_rt, prompt, capability, read_action):
+    from core.os import intent_rules
+    from core.os.executors import TurnCtx, execute_step
+    from core.os.models_catalog import resolve_selection
+    from core.os.planner import plan_turn
+    from core.os_capabilities.surfaces import result_surface
+    from core.os_contracts import ActionOutcome
+    from tests.os_fakes import make_user
+
+    rt = b1_rt
+    project = rt.db["projects"].docs[0]
+    intent = intent_rules.classify(prompt, rt.registry)
+    assert intent["capability_ids"][0] == capability, intent
+    plan = await plan_turn(rt, user=make_user("alice"), intent=intent, project=project, prompt=prompt)
+    step = plan.steps[0]
+    assert step.kind == "render_surface" and step.capability_id == capability
+
+    calls = []
+
+    async def read_handler(ctx, payload):
+        calls.append((ctx, payload))
+        messages, places = result_surface(capability_id=capability, action_id=read_action, title="Result",
+                                          result={"items": [{"name": "row"}]}, presentation="window")
+        return ActionOutcome(status="completed", a2ui_messages=messages, placements=places)
+
+    rt.registry.register_action_handler(capability, read_action, read_handler)
+    session = await rt.sessions.create(user_id="alice", title="t", project_id="proj_a", org_id="org_1")
+    ctx = TurnCtx(rt=rt, user=make_user("alice"), session=session, turn_id="turn_1", prompt=prompt, project=project,
+                  attachments=[], model=resolve_selection(make_user(), None))
+    await execute_step(ctx, step)
+    assert len(calls) == 1  # the capability's own read action ran, through the registry
+    evs = await rt.events.log.read_after(session["id"], "alice", 0)
+    created = [e["data"]["message"]["createSurface"] for e in evs if e["type"] == "a2ui.message"]
+    placed = [e["data"]["placement"] for e in evs if e["type"] == "surface.placed"]
+    assert created and placed and placed[0]["surface_id"] == created[0]["surfaceId"]
+    assert any(c["component"] == "DataTable" for c in created[0]["components"])
+
+
+async def test_b1_project_scoped_capability_without_project_explains_instead_of_dead_end(b1_rt):
+    from core.os import intent_rules
+    from core.os.executors import TurnCtx, execute_step
+    from core.os.models_catalog import resolve_selection
+    from core.os.planner import plan_turn
+    from tests.os_fakes import make_user
+
+    rt = b1_rt
+    prompt = "Show the decision log"
+    intent = intent_rules.classify(prompt, rt.registry)
+    plan = await plan_turn(rt, user=make_user("alice"), intent=intent, project=None, prompt=prompt)
+    step = plan.steps[0]
+    assert step.kind == "render_surface"
+    session = await rt.sessions.create(user_id="alice", title="t")
+    ctx = TurnCtx(rt=rt, user=make_user("alice"), session=session, turn_id="turn_1", prompt=prompt, project=None,
+                  attachments=[], model=resolve_selection(make_user(), None))
+    await execute_step(ctx, step)
+    evs = await rt.events.log.read_after(session["id"], "alice", 0)
+    comps = [c for e in evs if e["type"] == "a2ui.message" for c in e["data"]["message"]["createSurface"]["components"]]
+    assert any(c["component"] == "Callout" and "project" in c.get("text", "").lower() for c in comps)
+    assert any(e["type"] == "surface.placed" for e in evs)
+
+
+async def test_b1_read_surface_still_goes_through_authorisation(b1_rt):
+    """A viewer of a team project asking for benchmarks (kernel:run) gets a refusal notice, not data."""
+    from core.os.executors import TurnCtx, execute_step
+    from core.os.models_catalog import resolve_selection
+    from core.os.planner import StepSpec
+    from tests.os_fakes import make_user
+
+    rt = b1_rt
+    rt.db["projects"].docs.append({"id": "proj_t", "user_id": "olivia", "org_id": "org_2", "deleted_at": None})
+    rt.db["team_members"].docs.append({"org_id": "org_2", "user_id": "alice", "role": "viewer"})
+    calls = []
+
+    async def handler(ctx, payload):
+        calls.append(payload)
+        raise AssertionError("must not run")
+
+    rt.registry.register_action_handler("agents.benchmarks", "view", handler)
+    session = await rt.sessions.create(user_id="alice", title="t")
+    project = rt.db["projects"].docs[-1]
+    step = StepSpec(id="s1", kind="render_surface", title="Show", capability_id="agents.benchmarks",
+                    requires_approval=False, presentation="window", params={"project_id": "proj_t"})
+    ctx = TurnCtx(rt=rt, user=make_user("alice"), session=session, turn_id="turn_1", prompt="p", project=project,
+                  attachments=[], model=resolve_selection(make_user(), None))
+    await execute_step(ctx, step)
+    assert calls == []
+    evs = await rt.events.log.read_after(session["id"], "alice", 0)
+    texts = [c.get("text", "") for e in evs if e["type"] == "a2ui.message"
+             for c in e["data"]["message"]["createSurface"]["components"]]
+    assert any("not permitted" in t.lower() for t in texts), texts
