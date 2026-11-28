@@ -20,6 +20,7 @@ import {
 } from "react-router-dom"
 import { ArrowLeft, ArrowRight } from "lucide-react"
 import { ErrorBoundary } from "../../components/ui/ErrorBoundary"
+import { EmbeddedContext } from "../capabilities/embedding"
 import { useLegacyRoutes } from "./osRoutes"
 
 export type WindowHistory = ReturnType<typeof useWindowHistory>
@@ -112,6 +113,8 @@ export function LegacyRouteWindow({ route, history }: LegacyRouteWindowProps) {
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-legacy-route={route}>
+      {/* Pages drop full-page heroes / viewport-height wrappers when embedded. */}
+      <EmbeddedContext.Provider value={true}>
       <NavigationContext.Provider value={nav}>
         <RouteContext.Provider value={rootRouteContext}>
           <ErrorBoundary>
@@ -123,6 +126,7 @@ export function LegacyRouteWindow({ route, history }: LegacyRouteWindowProps) {
           </ErrorBoundary>
         </RouteContext.Provider>
       </NavigationContext.Provider>
+      </EmbeddedContext.Provider>
     </div>
   )
 }

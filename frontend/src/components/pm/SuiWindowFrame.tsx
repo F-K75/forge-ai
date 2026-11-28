@@ -1,5 +1,6 @@
 import React from "react";
 import { ArrowUpRight } from "lucide-react";
+import { useIsEmbedded } from "../../os/capabilities/embedding";
 
 export interface BottomNavItem {
   id: string;
@@ -33,6 +34,8 @@ export interface SuiWindowFrameProps {
   };
   children: React.ReactNode;
   className?: string;
+  /** Inside an OS window (defaults to the EmbeddedContext). */
+  embedded?: boolean;
 }
 
 export function SuiWindowFrame({
@@ -47,8 +50,12 @@ export function SuiWindowFrame({
   primaryAction,
   children,
   className = "",
+  embedded: embeddedProp,
 }: SuiWindowFrameProps) {
   const effectiveNavItems = navItems || bottomNavItems;
+  // In an OS window the window chrome already carries the title: no outer
+  // padding, page card, studio header or 640px minimum height.
+  const embedded = useIsEmbedded(embeddedProp);
 
   const renderNav = (position: "top" | "bottom") => {
     if (!effectiveNavItems || effectiveNavItems.length === 0) return null;
@@ -103,9 +110,10 @@ export function SuiWindowFrame({
   };
 
   return (
-    <div className={`relative flex w-full flex-1 flex-col p-4 sm:p-6 ${className}`}>
-      <div className="relative flex w-full flex-1 min-h-[640px] flex-col overflow-hidden rounded-xl border border-border bg-panel">
+    <div className={`relative flex w-full flex-1 flex-col ${embedded ? "min-h-0" : "p-4 sm:p-6"} ${className}`} data-embedded={embedded || undefined}>
+      <div className={`relative flex w-full flex-1 flex-col overflow-hidden ${embedded ? "min-h-0" : "min-h-[640px] rounded-xl border border-border bg-panel"}`}>
         {/* Studio Header */}
+        {!embedded && (
         <div className="flex shrink-0 items-center justify-between gap-4 border-b border-border bg-panel px-5 py-3.5 sm:px-6">
           <div className="flex min-w-0 items-baseline gap-2.5">
             <h1 className="truncate font-display text-base font-semibold tracking-tight text-ink">
@@ -129,6 +137,7 @@ export function SuiWindowFrame({
             )}
           </div>
         </div>
+        )}
 
         {navPosition === "top" && renderNav("top")}
 

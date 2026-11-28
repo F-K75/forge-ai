@@ -704,6 +704,7 @@ export default function InitiativesListPage({ embedded: embeddedProp }: { embedd
     <div className={`relative w-full bg-base p-0 sm:p-2 md:p-4 font-sans antialiased text-ink transition-colors duration-200 flex flex-col items-stretch justify-start ${embedded ? "h-full min-h-0" : "min-h-screen"}`}>
       <div className="w-full flex-1 flex flex-col">
         <SuiWindowFrame
+          embedded={embedded}
           title="Forge Initiatives 2026"
           tagLabel="date"
           tagText="February–August, 2026"
