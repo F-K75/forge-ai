@@ -28,7 +28,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 from core.os import models_catalog
 from core.os.actions import builtin_action, emit_surface, load_project
-from core.os.common import new_id
+from core.os.common import fence_data, new_id
 from core.os.legacy_a2ui import legacy_surface_to_messages
 from core.os.planner import StepSpec
 from core.os.surface_validation import text_fallback_surface
@@ -120,7 +120,7 @@ async def _attachment_context(ctx: TurnCtx) -> str:
         if att["mime_type"] in ("text/plain", "text/markdown", "text/csv", "application/json", "text/tab-separated-values"):
             raw = await ctx.rt.attachments.read_bytes(ctx.user.id, att["id"]) or b""
             text = raw[:20000].decode("utf-8", "replace")
-            parts.append(f"<attachment name={json.dumps(att['name'])}>\n{text}\n</attachment>")
+            parts.append(f"<attachment name={fence_data(json.dumps(att['name']))}>\n{fence_data(text)}\n</attachment>")
     return "\n".join(parts)
 
 
