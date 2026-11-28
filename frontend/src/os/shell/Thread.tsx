@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef } from "react"
 import { AppWindow, FileText, Maximize, PanelRight } from "lucide-react"
 import type { OsId } from "../contracts"
 import { InlineSurfaceSlot } from "./InlineSurfaceSlot"
+import { MessageText } from "./MessageText"
 import { placeSurface } from "./sessionController"
 import { friendlyError, type PlacementChip, type SessionThread, type ThreadMessage } from "./sessionStore"
 
@@ -69,10 +70,9 @@ function Message({ m, sessionId }: { m: ThreadMessage; sessionId: OsId | null })
     <li className="flex flex-col" data-role="assistant">
       {thinking && <ThinkingDots />}
       {m.text && (
-        <p className="whitespace-pre-wrap text-body text-ink">
-          {m.text}
+        <MessageText text={m.text} format={m.format}>
           {m.streaming && <span aria-hidden="true" className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse rounded-sm bg-ink/50 motion-reduce:animate-none" />}
-        </p>
+        </MessageText>
       )}
       {m.surface_ids.map((id) => (
         <InlineSurfaceSlot key={id} surfaceId={id} sessionId={sessionId} />
