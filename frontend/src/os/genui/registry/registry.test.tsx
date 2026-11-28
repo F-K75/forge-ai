@@ -183,7 +183,7 @@ describe("registry component behaviour", () => {
     renderSample("DataTable", onDispatch)
     const rows = () => screen.getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[0].textContent)
     expect(rows()).toEqual(["EMEA", "APAC", "AMER"])
-    expect(screen.getByText("$1200.00")).toBeInTheDocument()
+    expect(screen.getByText("$1,200")).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: /Revenue/ }))
     expect(rows()).toEqual(["APAC", "EMEA", "AMER"])
     expect(screen.getByRole("columnheader", { name: /Revenue/ })).toHaveAttribute("aria-sort", "ascending")
@@ -218,7 +218,7 @@ describe("registry component behaviour", () => {
     renderSample("Chart")
     const table = screen.getByRole("table", { name: "Revenue" })
     expect(within(table).getByText("EMEA")).toBeInTheDocument()
-    expect(within(table).getByText("1200")).toBeInTheDocument()
+    expect(within(table).getByText("1,200")).toBeInTheDocument()
   })
 
   it("ComparisonTable marks the best value", () => {

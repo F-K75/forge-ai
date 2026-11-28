@@ -6,7 +6,9 @@ import { Badge as UiBadge } from "../../../components/ui/Badge"
 import { Button as UiButton } from "../../../components/ui/Button"
 import { lazyWithRetry } from "../../../lib/lazyRetry"
 import type { CoreComponentProps } from "./types"
-import { CARD, FIELD, FOCUS, LABEL, cellText, formatUsd, humanize, statusVariant } from "./styles"
+import { CARD, FIELD, FOCUS, LABEL, cellText, humanize, statusVariant } from "./styles"
+import { formatCurrency, formatNumber, formatValue, inferNumberKind, type NumberKind } from "./format"
+import { aggregateChart, filterRows, hasActiveFilters, type DatasetMeta, type FilterValues } from "./datasetView"
 
 interface Column {
   key: string
@@ -32,15 +34,30 @@ function compare(a: unknown, b: unknown): number {
   return String(a).localeCompare(String(b), undefined, { numeric: true })
 }
 
+function boundPath(binding: unknown): string | null {
+  return typeof binding === "object" && binding !== null && typeof (binding as { "@path"?: unknown })["@path"] === "string"
+    ? ((binding as { "@path": string })["@path"])
+    : null
+}
+
+/** FilterBar values + dataset metadata of a data.analyze surface (null elsewhere). */
+function datasetFilters(ctx: CoreComponentProps["ctx"]): { filters: FilterValues; meta: DatasetMeta } | null {
+  const meta = ctx.read({ "@path": "/meta" })
+  const filters = ctx.read({ "@path": "/filters" })
+  if (typeof meta !== "object" || meta === null || typeof filters !== "object" || filters === null) return null
+  if (!(meta as DatasetMeta).filter_columns) return null
+  return { filters: filters as FilterValues, meta: meta as DatasetMeta }
+}
+
 function Cell({ value, type }: { value: unknown; type: Column["type"] }) {
   if (type === "status" && typeof value === "string") {
     return <UiBadge variant={statusVariant(value)}>{humanize(value)}</UiBadge>
   }
-  if ((type === "number" || type === "currency") && typeof value === "number" && Number.isFinite(value)) {
+  if (typeof value === "number" && Number.isFinite(value) && type !== "date") {
+    // Declared number/currency columns, and untyped numeric cells, get locale
+    // grouping ("1,600,000", "$1,520,000") instead of the raw value.
     return (
-      <span className="font-mono tabular-nums">
-        {type === "currency" ? formatUsd(value) : value.toLocaleString("en-US")}
-      </span>
+      <span className="font-mono tabular-nums">{type === "currency" ? formatCurrency(value) : formatNumber(value)}</span>
     )
   }
   if (type === "date" && typeof value === "string") {
@@ -51,7 +68,10 @@ function Cell({ value, type }: { value: unknown; type: Column["type"] }) {
 
 export function DataTable({ node, ctx }: CoreComponentProps) {
   const columns = (Array.isArray(node.columns) ? node.columns : []) as Column[]
-  const rows = asRows(ctx.list(node.rows))
+  const allRows = asRows(ctx.list(node.rows))
+  // data.analyze: the FilterBar narrows the table (client-side filter action).
+  const ds = boundPath(node.rows) === "/rows" ? datasetFilters(ctx) : null
+  const rows = ds ? filterRows(allRows, ds.filters, ds.meta) : allRows
   const pageSize = typeof node.pageSize === "number" ? node.pageSize : 25
   const sortable = node.sortable === true
   const hasRowAction = node.rowAction !== undefined
@@ -180,9 +200,24 @@ export interface ChartSeries {
   label?: string
 }
 
+/** Currency only when the series read as money (e.g. "Cost ($)"); else plain numbers. */
+export function chartValueKind(series: ChartSeries[], title: string): NumberKind {
+  if (!series.length) return "number"
+  if (series.every((s) => inferNumberKind(s.label, s.key) === "currency")) return "currency"
+  if (series.length === 1 && inferNumberKind(series[0]!.label, series[0]!.key, title) === "currency") return "currency"
+  return "number"
+}
+
 export function Chart({ node, ctx }: CoreComponentProps) {
   const title = node.title === undefined ? "" : ctx.str(node.title)
-  const data = asRows(ctx.list(node.data)).slice(0, 1000)
+  const serverData = asRows(ctx.list(node.data))
+  // data.analyze: re-aggregate from the filtered rows when a filter is set.
+  const ds = boundPath(node.data) === "/chart" ? datasetFilters(ctx) : null
+  const data = (
+    ds && hasActiveFilters(ds.filters, ds.meta)
+      ? aggregateChart(serverData, filterRows(asRows(ctx.list({ "@path": "/rows" })), ds.filters, ds.meta), ds.meta)
+      : serverData
+  ).slice(0, 1000)
   const series = (Array.isArray(node.series) ? node.series : []) as ChartSeries[]
   const x = typeof node.x === "string" ? node.x : ""
   const kind = String(node.kind)
@@ -196,7 +231,7 @@ export function Chart({ node, ctx }: CoreComponentProps) {
       )}
       <div aria-hidden="true" className="h-64 w-full">
         <Suspense fallback={<div className="h-full w-full animate-pulse rounded-lg bg-ink/[0.04]" />}>
-          <ChartCanvas kind={kind} data={data} x={x} series={series} />
+          <ChartCanvas kind={kind} data={data} x={x} series={series} valueKind={chartValueKind(series, title)} />
         </Suspense>
       </div>
       {/* Screen-reader equivalent of the chart. */}
@@ -363,6 +398,7 @@ export function ComparisonTable({ node }: CoreComponentProps) {
         <tbody>
           {rows.map((row, r) => {
             const best = bestIndex(row)
+            const rowKind = inferNumberKind(row.label)
             return (
               <tr key={r} className="border-b border-border-soft last:border-0">
                 <th scope="row" className="px-3 py-2 font-normal text-muted">
@@ -370,9 +406,10 @@ export function ComparisonTable({ node }: CoreComponentProps) {
                 </th>
                 {subjects.map((s, i) => {
                   const v = row.values[i]
+                  const shown = typeof v === "number" ? formatValue(v, rowKind) : cellText(v)
                   return (
                     <td key={s.id} className={clsx("px-3 py-2", typeof v === "number" && "font-mono tabular-nums", i === best ? "text-accent" : "text-ink")}>
-                      {cellText(v)}
+                      {shown}
                       {i === best && <span className="sr-only"> (best)</span>}
                     </td>
                   )

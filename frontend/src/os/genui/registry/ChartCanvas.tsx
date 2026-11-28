@@ -19,12 +19,15 @@ import {
   YAxis,
 } from "recharts"
 import { COLORS, HUE_CYCLE } from "../../../lib/theme"
+import { formatCompact, formatValue, type NumberKind } from "./format"
 
 export interface ChartCanvasProps {
   kind: string
   data: Record<string, unknown>[]
   x: string
   series: { key: string; label?: string }[]
+  /** How values read: axis ticks are compact ("1.6M" / "$1.6M"), tooltips full ("1,600,000"). */
+  valueKind?: NumberKind
 }
 
 const PALETTE = [COLORS.accent, ...HUE_CYCLE]
@@ -35,7 +38,11 @@ const tooltip = {
   itemStyle: { color: COLORS.ink },
 }
 
-export default function ChartCanvas({ kind, data, x, series }: ChartCanvasProps) {
+export default function ChartCanvas({ kind, data, x, series, valueKind = "number" }: ChartCanvasProps) {
+  const tick = (v: unknown) => (typeof v === "number" ? formatCompact(v, valueKind) : String(v ?? ""))
+  const tip = (v: unknown) => (typeof v === "number" ? formatValue(v, valueKind) : String(v ?? ""))
+  const valueAxis = { ...axis, tickFormatter: tick, width: 56 }
+  const tipProps = { ...tooltip, formatter: tip }
   const color = (i: number) => PALETTE[i % PALETTE.length]
   const grid = <CartesianGrid stroke={COLORS.hairline} vertical={false} />
   const legend = series.length > 1 ? <Legend wrapperStyle={{ fontSize: 12, color: COLORS.muted }} /> : null
@@ -47,8 +54,8 @@ export default function ChartCanvas({ kind, data, x, series }: ChartCanvasProps)
         <LineChart data={data}>
           {grid}
           <XAxis dataKey={x} {...axis} />
-          <YAxis {...axis} />
-          <Tooltip {...tooltip} />
+          <YAxis {...valueAxis} />
+          <Tooltip {...tipProps} />
           {legend}
           {series.map((s, i) => (
             <Line key={s.key} type="monotone" dataKey={s.key} name={s.label ?? s.key} stroke={color(i)} strokeWidth={2} dot={false} />
@@ -61,8 +68,8 @@ export default function ChartCanvas({ kind, data, x, series }: ChartCanvasProps)
         <AreaChart data={data}>
           {grid}
           <XAxis dataKey={x} {...axis} />
-          <YAxis {...axis} />
-          <Tooltip {...tooltip} />
+          <YAxis {...valueAxis} />
+          <Tooltip {...tipProps} />
           {legend}
           {series.map((s, i) => (
             <Area key={s.key} type="monotone" dataKey={s.key} name={s.label ?? s.key} stroke={color(i)} fill={color(i)} fillOpacity={0.15} />
@@ -74,7 +81,7 @@ export default function ChartCanvas({ kind, data, x, series }: ChartCanvasProps)
       const s = series[0]
       chart = (
         <PieChart>
-          <Tooltip {...tooltip} />
+          <Tooltip {...tipProps} />
           <Pie data={data} dataKey={s?.key ?? "value"} nameKey={x} innerRadius="55%" outerRadius="80%" stroke={COLORS.base}>
             {data.map((_, i) => (
               <Cell key={i} fill={color(i)} />
@@ -89,8 +96,8 @@ export default function ChartCanvas({ kind, data, x, series }: ChartCanvasProps)
         <ScatterChart>
           {grid}
           <XAxis dataKey={x} type="number" {...axis} />
-          <YAxis dataKey={series[0]?.key} type="number" {...axis} />
-          <Tooltip {...tooltip} />
+          <YAxis dataKey={series[0]?.key} type="number" {...valueAxis} />
+          <Tooltip {...tipProps} />
           <Scatter data={data} fill={color(0)} name={series[0]?.label ?? series[0]?.key} />
         </ScatterChart>
       )
@@ -100,8 +107,8 @@ export default function ChartCanvas({ kind, data, x, series }: ChartCanvasProps)
         <BarChart data={data}>
           {grid}
           <XAxis dataKey={x} {...axis} />
-          <YAxis {...axis} />
-          <Tooltip {...tooltip} cursor={{ fill: COLORS.hairline }} />
+          <YAxis {...valueAxis} />
+          <Tooltip {...tipProps} cursor={{ fill: COLORS.hairline }} />
           {legend}
           {series.map((s, i) => (
             <Bar key={s.key} dataKey={s.key} name={s.label ?? s.key} fill={color(i)} radius={[6, 6, 0, 0]} />
