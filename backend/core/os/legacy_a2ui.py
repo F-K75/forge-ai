@@ -81,9 +81,15 @@ def convert_component(legacy: Dict[str, Any], comp_id: str, *, gate_action_prefi
     return out
 
 
-def legacy_surface_to_messages(surface: Dict[str, Any], *, context: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
-    """One legacy surface -> ``[createSurface]`` (v1.0). Gate actions carry ``context`` (e.g. project/run ids)."""
-    sid = _surface_id(str(surface.get("surface_id") or "legacy"))
+def legacy_surface_to_messages(
+    surface: Dict[str, Any], *, context: Optional[Dict[str, Any]] = None, surface_id: Optional[str] = None
+) -> List[Dict[str, Any]]:
+    """One legacy surface -> ``[createSurface]`` (v1.0). Gate actions carry ``context`` (e.g. project/run ids).
+
+    Legacy ids are deterministic per run (``a2ui_gate_{gate_id}``) while OS surface ids are
+    globally unique, so callers emitting into a session pass a fresh ``surface_id`` (S-1).
+    """
+    sid = _surface_id(surface_id or str(surface.get("surface_id") or "legacy"))
     components: List[Dict[str, Any]] = []
     for idx, legacy in enumerate(surface.get("components") or []):
         if not isinstance(legacy, dict):

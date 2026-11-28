@@ -41,6 +41,12 @@ OS_INDEXES: List[Tuple[str, List[Tuple[str, int]], Dict[str, Any]]] = [
     (TURNS, [("session_id", 1), ("client_turn_id", 1)], {"unique": True, "name": "os_turns_session_client"}),
     (TURNS, [("id", 1)], {"unique": True, "name": "os_turns_id"}),
     (TURNS, [("user_id", 1), ("client_turn_id", 1)], {"name": "os_turns_user_client"}),
+    # sessions/new/turns is idempotent on client_turn_id per user, also under concurrent retries (S-2).
+    (
+        TURNS,
+        [("user_id", 1), ("client_turn_id", 1)],
+        {"unique": True, "partialFilterExpression": {"via_new": True}, "name": "os_turns_user_client_new"},
+    ),
     (ATTACHMENTS, [("id", 1)], {"unique": True, "name": "os_attachments_id"}),
     (ATTACHMENTS, [("user_id", 1), ("created_at", -1)], {"name": "os_attachments_user_created"}),
     # Attachments are ephemeral (PHASE2_DECISIONS.md #3): same lifetime as event replay.

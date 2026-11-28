@@ -41,6 +41,8 @@ HEARTBEAT_SECONDS = 15.0
 # Bound one SSE connection's lifetime; the client resumes with Last-Event-ID.
 STREAM_MAX_SECONDS = 30 * 60
 GAP_RETRY_SECONDS = 0.25
+# How long a subscriber waits for an allocated-but-unpersisted seq before skipping it.
+HOLE_WAIT_SECONDS = 2.0
 REPLAY_PAGE = 500
 LOCAL_QUEUE_MAX = 1000
 
@@ -168,6 +170,10 @@ class EventBus:
         event = body.get("e")
         session_id = channel[len(CHANNEL_PREFIX):]
         if not isinstance(event, dict) or event.get("session_id") != session_id:
+            return
+        if not isinstance(event.get("seq"), int) or event.get("type") == "heartbeat" or validate_os_event(event):
+            # Only what this service would itself emit reaches a subscriber (OS-SEC-10).
+            logger.warning("Dropping invalid OS event from pub/sub for session %s", session_id)
             return
         self.deliver_local(session_id, event)
 
@@ -341,26 +347,35 @@ class SessionEvents:
         """Read the log after ``after`` (optionally up to ``upto``), contiguously.
 
         A hole means an event was allocated but not yet persisted (a concurrent
-        writer); wait once, briefly, then accept the hole (it may also be an
-        event that aged out of the 30-day replay window).
+        writer: ``emit`` allocates the seq, then appends). Wait for it, up to
+        ``HOLE_WAIT_SECONDS``, before accepting it (it may also be an event that
+        aged out of the 30-day replay window). With ``upto`` the caller knows
+        the range is complete, so an empty or short batch is a hole too -- the
+        subscriber has already seen a later seq and would otherwise skip the
+        missing one for good (B-3).
         """
         last = after
-        waited = False
+        waited = 0.0
         while True:
             batch = await self.log.read_after(session_id, user_id, last, upto=upto)
-            if not batch:
-                return
             hole = False
+            if not batch:
+                if upto is None or last >= upto or waited >= HOLE_WAIT_SECONDS:
+                    return
+                hole = True
+            progressed = False
             for ev in batch:
-                if ev["seq"] != last + 1 and not waited:
+                if ev["seq"] != last + 1 and waited < HOLE_WAIT_SECONDS:
                     hole = True
                     break
                 last = ev["seq"]
+                progressed = True
                 yield ev
+            if progressed:
+                waited = 0.0
             if hole:
-                waited = True
                 await asyncio.sleep(GAP_RETRY_SECONDS)
+                waited += GAP_RETRY_SECONDS
                 continue
-            waited = False
-            if len(batch) < REPLAY_PAGE:
+            if len(batch) < REPLAY_PAGE and (upto is None or last >= upto):
                 return

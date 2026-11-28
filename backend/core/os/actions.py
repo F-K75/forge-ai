@@ -136,11 +136,27 @@ def _session_emitter(rt, user_id: str, session_id: Optional[str], turn_id: Optio
     return emit
 
 
-async def invoke_capability(rt, user, invocation) -> Dict[str, Any]:
+def _forwarded(request) -> Dict[str, Any]:
+    """``{"request": <credential-free copy>}`` for in-process route calls (audit IP / UA, OS-SEC-6)."""
+    if request is None:
+        return {}
+    from core.os_capabilities.invoke import forwarded_request
+
+    return {"request": forwarded_request(request)}
+
+
+async def invoke_capability(rt, user, invocation, request=None) -> Dict[str, Any]:
     """``CapabilityInvocation`` -> 202 (streamed into its session) or the result inline."""
     await check_rate_limit(rt.redis_getter, f"rl:os:actions:{user.id}", *ACTION_LIMIT)
     session = await rt.sessions.require(user.id, invocation.session_id) if invocation.session_id else None
-    project_id = invocation.project_id or (session or {}).get("project_id")
+    # The project that is authorised is the one the handler acts on: an explicit
+    # ``project_id``, else the one named in the input, else the session's (OS-SEC-4).
+    input_project = (invocation.input or {}).get("project_id")
+    project_id = (
+        invocation.project_id
+        or (input_project if isinstance(input_project, str) and input_project else None)
+        or (session or {}).get("project_id")
+    )
     project = await load_project(rt, user, project_id)
     sink: List[Dict[str, Any]] = []
     sid = session["id"] if session else None
@@ -153,7 +169,7 @@ async def invoke_capability(rt, user, invocation) -> Dict[str, Any]:
         emit=_session_emitter(rt, user.id, sid, None, sink),
         session_id=sid,
         project=project,
-        metadata={"entry_point": "palette", "presentation": invocation.presentation},
+        metadata={"entry_point": "palette", "presentation": invocation.presentation, **_forwarded(request)},
     )
     if session:
         await emit_outcome(rt, user_id=user.id, session_id=sid, turn_id=None, action_id=invocation.action_id,
@@ -173,7 +189,7 @@ async def invoke_capability(rt, user, invocation) -> Dict[str, Any]:
     }
 
 
-async def handle_user_action(rt, user, session_id: str, request) -> Dict[str, Any]:
+async def handle_user_action(rt, user, session_id: str, request, http_request=None) -> Dict[str, Any]:
     """``UserActionRequest`` from a generated surface -> 202; the result arrives as ``action.result``."""
     await check_rate_limit(rt.redis_getter, f"rl:os:actions:{user.id}", *ACTION_LIMIT)
     if request.session_id != session_id:
@@ -189,7 +205,12 @@ async def handle_user_action(rt, user, session_id: str, request) -> Dict[str, An
     server_ctx = action_context_for(components, body.name, body.sourceComponentId)
     if server_ctx is None:
         raise not_found("This component does not offer that action")
-    # Client context carries user input (form values); server-authored keys win.
+    # Client context carries user input (form values); server-authored keys win --
+    # except the confirmation flag, which only the client's confirm dialog may set:
+    # a stored surface must never pre-confirm a destructive action (OS-SEC-7).
+    from core.os.capability_registry import CONFIRM_KEY
+
+    server_ctx = {k: v for k, v in server_ctx.items() if k != CONFIRM_KEY}
     merged = {**(body.context or {}), **server_ctx}
     turn_id = request.turn_id
     if turn_id and await rt.turns.get(user.id, session_id, turn_id) is None:
@@ -219,7 +240,8 @@ async def handle_user_action(rt, user, session_id: str, request) -> Dict[str, An
             session_id=session_id,
             turn_id=turn_id,
             project=project,
-            metadata={"entry_point": "surface", "surface_id": body.surfaceId, "source_component_id": body.sourceComponentId},
+            metadata={"entry_point": "surface", "surface_id": body.surfaceId, "source_component_id": body.sourceComponentId,
+                      **_forwarded(http_request)},
         )
     except OsHTTPError as exc:
         if exc.status in (404,):

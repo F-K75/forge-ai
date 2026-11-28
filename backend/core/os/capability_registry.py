@@ -383,6 +383,11 @@ class CapabilityRegistry:
             raise OsHTTPError(422, "validation_failed", "Action input failed validation", extra={"errors": errors})
         if action.get("requires_confirmation") and not confirmed:
             raise OsHTTPError(409, "conflict", "This action requires explicit confirmation")
+        input_project = payload.get("project_id")
+        if project is not None and input_project is not None and input_project != project.get("id"):
+            # Handlers forward ``project_id`` from the input to the route they call: it must be
+            # the project authorised below, or the role check runs on the wrong one (OS-SEC-4).
+            raise OsHTTPError(422, "validation_failed", "project_id does not match the invocation's project")
         perms = list(desc.get("permissions") or []) + list(action.get("permissions") or [])
         if desc.get("requires_project") and project is None:
             raise OsHTTPError(422, "validation_failed", "This capability needs a project")

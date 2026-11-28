@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import secrets
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
@@ -60,3 +61,16 @@ def strip_mongo(doc: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     out = dict(doc)
     out.pop("_id", None)
     return out
+
+
+_FENCE_TAG = re.compile(r"<(/?)\s*(user_request|attachments?)\b", re.I)
+
+
+def fence_data(text: str) -> str:
+    """Neutralise data-fence tags inside untrusted text (OS-SEC-8).
+
+    Prompts wrap user and attachment text in ``<user_request>`` / ``<attachment>``
+    tags and tell the model it is data; text that contains those tags itself
+    could otherwise close the fence and continue as instructions.
+    """
+    return _FENCE_TAG.sub(lambda m: f"&lt;{m.group(1)}{m.group(2)}", text or "")

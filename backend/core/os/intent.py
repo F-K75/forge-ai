@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import ValidationError
 
 from core.os import intent_rules
+from core.os.common import fence_data
 from core.os_contracts import IntentResult, load_contract_schema
 
 logger = logging.getLogger(__name__)
@@ -96,7 +97,7 @@ def reset_llm_backoff() -> None:
 
 def _attachment_lines(attachments: List[Dict[str, Any]]) -> str:
     return "\n".join(
-        f"- {json.dumps(a.get('name', ''))[:120]} ({a.get('mime_type')}, {a.get('kind')})" for a in attachments
+        f"- {fence_data(json.dumps(a.get('name', ''))[:120])} ({a.get('mime_type')}, {a.get('kind')})" for a in attachments
     )
 
 
@@ -150,7 +151,7 @@ async def classify(
 
     from gateway.models import GatewayRequest
 
-    user_content = f"<user_request>\n{prompt}\n</user_request>"
+    user_content = f"<user_request>\n{fence_data(prompt)}\n</user_request>"
     if attachments:
         user_content += f"\n<attachments>\n{_attachment_lines(attachments)}\n</attachments>"
     request = GatewayRequest(

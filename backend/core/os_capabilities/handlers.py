@@ -25,6 +25,7 @@ WS-C provides them.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Awaitable, Callable, Dict, FrozenSet, Iterable, List, Optional, Tuple
 
 from core.os_capabilities import approvals, data_analyze, models_compare, workflow
@@ -234,7 +235,10 @@ async def _library_search(ctx: ActionContext, input: Dict[str, Any]) -> ActionOu
     """Deterministic capability search (no LLM): token match over title, summary and keywords."""
     query = str(input.get("query") or "").lower().strip()
     category = input.get("category")
-    is_admin = bool(getattr(ctx.user, "is_admin", False))
+    from core.os.capability_registry import is_admin as _is_admin
+
+    # Same bar as the catalog and api/admin.py admin_required: admin flag AND MFA (OS-SEC-9).
+    is_admin = _is_admin(ctx.user)
     tokens = [t for t in query.replace(",", " ").split() if t]
     scored = []
     for cap in load_capability_catalog().capabilities:
@@ -482,7 +486,8 @@ async def _load_dataset(ctx: ActionContext, input: Dict[str, Any]) -> Tuple[Any,
 async def _analyze(ctx: ActionContext, input: Dict[str, Any]) -> ActionOutcome:
     try:
         content, fmt, filename = await _load_dataset(ctx, input)
-        messages, places, meta = data_analyze.analyze_dataset(
+        messages, places, meta = await asyncio.to_thread(  # CPU-bound: off the event loop (OS-SEC-11)
+            data_analyze.analyze_dataset,
             content, fmt=fmt, filename=filename, x=input.get("x"), y=input.get("y"), chart_kind=input.get("chart_kind"),
             title=input.get("title"), presentation=_presentation("data.analyze"),
         )

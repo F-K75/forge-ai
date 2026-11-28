@@ -12,6 +12,7 @@ It is idempotent. WS-C's runtime has no call site yet, so the app must call
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -53,7 +54,8 @@ async def build_data_analyze_surface(turn_ctx: Any, step: Any) -> Tuple[List[Dic
                                       text="Attach a CSV or JSON file (up to 5 MB) and ask again.", tone="info")
         return messages, "Analyze data"
     try:
-        messages, _, _ = data_analyze.analyze_dataset(
+        messages, _, _ = await asyncio.to_thread(  # CPU-bound: off the event loop (OS-SEC-11)
+            data_analyze.analyze_dataset,
             raw, fmt=doc.get("ext"), filename=doc.get("name"), x=params.get("x"), y=params.get("y"),
             chart_kind=params.get("chart_kind"),
         )

@@ -30,7 +30,7 @@ import asyncio
 import importlib
 import inspect
 import logging
-from typing import Any, Callable, Dict, Optional, Set, Tuple
+from typing import Annotated, Any, Callable, Dict, Optional, Set, Tuple
 
 from fastapi import BackgroundTasks, HTTPException, Request, Response
 from fastapi.encoders import jsonable_encoder
@@ -95,6 +95,34 @@ def _synthetic_request() -> Request:
     return Request(scope)
 
 
+# Headers worth keeping on an in-process call: what audit logging and client-IP
+# resolution read. Never cookies or Authorization (the caller is already resolved).
+_FORWARDED_HEADERS = ("user-agent", "x-forwarded-for", "x-real-ip", "x-request-id")
+
+
+def forwarded_request(request: Optional[Request]) -> Optional[Request]:
+    """A credential-free copy of the originating request (client address + audit headers).
+
+    Passed to in-process route calls as ``ctx.metadata["request"]`` so
+    ``record_audit_log`` / ``get_client_ip`` see the real caller, not
+    ``forge-os`` (OS-SEC-6). The body is not carried over.
+    """
+    if request is None:
+        return None
+    headers = [
+        (k.encode("latin-1"), v.encode("latin-1"))
+        for k, v in request.headers.items()
+        if k.lower() in _FORWARDED_HEADERS
+    ]
+    client = request.client
+    scope = {
+        **_synthetic_request().scope,
+        "headers": headers or [(b"user-agent", b"forge-os")],
+        "client": (client.host, client.port) if client else ("forge-os", 0),
+    }
+    return Request(scope)
+
+
 def _model_from(annotation: Any, args: Dict[str, Any], name: str) -> BaseModel:
     value = args.get(name)
     if isinstance(value, dict):
@@ -137,7 +165,13 @@ async def _resolve(
 
     if name in args:
         value = args[name]
-        if annotation is not inspect.Parameter.empty:
+        if isinstance(default, Param):
+            # ``Query(50, ge=1, le=200)`` / ``Path(..., max_length=...)`` are FieldInfos:
+            # validate against them too, so caps such as ``per_page <= 100`` hold
+            # in-process exactly as over HTTP (OS-SEC-3).
+            base = annotation if annotation is not inspect.Parameter.empty else Any
+            value = TypeAdapter(Annotated[base, default]).validate_python(value)
+        elif annotation is not inspect.Parameter.empty:
             value = TypeAdapter(annotation).validate_python(value)
         return value
 

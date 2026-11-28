@@ -17,6 +17,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.background import BackgroundTask
 from starlette.datastructures import UploadFile
 
 from api.auth import get_current_user
@@ -24,6 +25,7 @@ from core.feature_flags import is_os_shell_enabled
 from core.models import User
 from core.os import actions as os_actions
 from core.os import events as os_events
+from core.os import limits as os_limits
 from core.os import models_catalog
 from core.os import turns as os_turns
 from core.os.attachments import MAX_ATTACHMENT_BYTES, attachment_ref
@@ -69,6 +71,7 @@ async def list_capabilities(
 
 @router.post("/capabilities/{capability_id}/invoke", status_code=202)
 async def invoke_capability(
+    request: Request,
     body: CapabilityInvocation,
     capability_id: str = Path(..., max_length=96, pattern=CAPABILITY_PATTERN),
     user: User = Depends(get_current_user),
@@ -77,7 +80,7 @@ async def invoke_capability(
     if body.capability_id != capability_id:
         raise HTTPException(status_code=422, detail={"code": "validation_failed", "message": "capability_id does not match the path"})
     try:
-        result = await os_actions.invoke_capability(rt, user, body)
+        result = await os_actions.invoke_capability(rt, user, body, request=request)
     except OsHTTPError as exc:
         _raise(exc)
     if result.get("status") == "accepted":
@@ -202,13 +205,14 @@ async def put_workspace(
 
 @router.post("/sessions/{session_id}/actions", status_code=202)
 async def post_action(
+    request: Request,
     body: UserActionRequest,
     session_id: str = Path(..., pattern=ID_PATTERN),
     user: User = Depends(get_current_user),
     rt: OsRuntime = Depends(get_os_runtime),
 ):
     try:
-        return await os_actions.handle_user_action(rt, user, session_id, body)
+        return await os_actions.handle_user_action(rt, user, session_id, body, http_request=request)
     except OsHTTPError as exc:
         _raise(exc)
 
@@ -266,6 +270,29 @@ async def cancel_turn(
     return Response(status_code=204)
 
 
+MAX_STREAMS_PER_USER = 8  # per worker; a user rarely has more than a few tabs open
+
+
+class _StreamSlot:
+    """One counted SSE connection; ``release`` is idempotent."""
+
+    def __init__(self, counts: Dict[str, int], user_id: str):
+        self._counts = counts
+        self._user_id = user_id
+        self._released = False
+        counts[user_id] = counts.get(user_id, 0) + 1
+
+    def release(self) -> None:
+        if self._released:
+            return
+        self._released = True
+        left = self._counts.get(self._user_id, 0) - 1
+        if left > 0:
+            self._counts[self._user_id] = left
+        else:
+            self._counts.pop(self._user_id, None)
+
+
 @router.get("/sessions/{session_id}/stream")
 async def stream_session(
     request: Request,
@@ -278,28 +305,39 @@ async def stream_session(
     """SSE of ``OsEvent`` (``id`` = seq): replay after ``Last-Event-ID`` / ``after_seq``, then live."""
     try:
         await rt.sessions.require(user.id, session_id)  # authorised once, on connect
+        await check_rate_limit(rt.redis_getter, f"rl:os:streams:{user.id}", *os_limits.STREAM_LIMIT)
     except OsHTTPError as exc:
         _raise(exc)
+    # Each stream holds a queue and polls the log every heartbeat: cap them per user (OS-SEC-5).
+    open_streams = rt.open_streams
+    if open_streams.get(user.id, 0) >= MAX_STREAMS_PER_USER:
+        raise HTTPException(status_code=429, detail={"code": "rate_limited", "message": "Too many open streams; close a tab or retry shortly"})
+    slot = _StreamSlot(open_streams, user.id)
     resume = after_seq
     if last_event_id and last_event_id.strip().isdigit():
         resume = max(resume, int(last_event_id.strip()))
 
     async def _gen():
-        async for event in rt.events.stream(
-            session_id=session_id,
-            user_id=user.id,
-            after_seq=resume,
-            heartbeat_seconds=os_events.HEARTBEAT_SECONDS,
-            max_seconds=os_events.STREAM_MAX_SECONDS,
-        ):
-            if await request.is_disconnected():
-                return
-            yield os_events.to_sse(event)
+        try:
+            async for event in rt.events.stream(
+                session_id=session_id,
+                user_id=user.id,
+                after_seq=resume,
+                heartbeat_seconds=os_events.HEARTBEAT_SECONDS,
+                max_seconds=os_events.STREAM_MAX_SECONDS,
+            ):
+                if await request.is_disconnected():
+                    return
+                yield os_events.to_sse(event)
+        finally:
+            slot.release()
 
     return StreamingResponse(
         _gen(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
+        # Also release when the body was never iterated (client gone before the first chunk).
+        background=BackgroundTask(slot.release),
     )
 
 

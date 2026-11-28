@@ -93,6 +93,9 @@ async def submit_turn(rt, user, session_id: Optional[str], request) -> Dict[str,
         doc, created = await rt.turns.create(turn_doc)
         if not created:  # lost a race with an identical retry
             await rt.sessions.release_turn_lease(session["id"], turn_id)
+            if session_id is None and doc["session_id"] != session["id"]:
+                # The session this request just created is an empty orphan (S-2).
+                await rt.sessions.soft_delete(user.id, session["id"])
             return _accepted(doc["session_id"], doc["id"], doc.get("after_seq", 0))
         user_msg = await rt.messages.add(
             user_id=user.id, session_id=session["id"], turn_id=turn_id, role="user",

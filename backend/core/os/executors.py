@@ -28,7 +28,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 from core.os import models_catalog
 from core.os.actions import builtin_action, emit_surface, load_project
-from core.os.common import new_id
+from core.os.common import fence_data, new_id
 from core.os.legacy_a2ui import legacy_surface_to_messages
 from core.os.planner import StepSpec
 from core.os.surface_validation import text_fallback_surface
@@ -120,7 +120,7 @@ async def _attachment_context(ctx: TurnCtx) -> str:
         if att["mime_type"] in ("text/plain", "text/markdown", "text/csv", "application/json", "text/tab-separated-values"):
             raw = await ctx.rt.attachments.read_bytes(ctx.user.id, att["id"]) or b""
             text = raw[:20000].decode("utf-8", "replace")
-            parts.append(f"<attachment name={json.dumps(att['name'])}>\n{text}\n</attachment>")
+            parts.append(f"<attachment name={fence_data(json.dumps(att['name']))}>\n{fence_data(text)}\n</attachment>")
     return "\n".join(parts)
 
 
@@ -417,6 +417,65 @@ async def build_approvals(ctx: TurnCtx, step: StepSpec):
     return [_create(sid, comps)], "Approvals"
 
 
+async def _noop_emit(event_type: str, data: Dict[str, Any]) -> None:
+    return None
+
+
+def _product_lead_input(prompt: str) -> Dict[str, Any]:
+    text = (prompt or "").strip().lower()
+    if text.startswith("why"):
+        return {"kind": "why", "question": prompt[:2000]}
+    if "what changed" in text or "what's changed" in text:
+        return {"kind": "what_changed"}
+    if "decision" in text:
+        return {"kind": "pending" if "pending" in text else "decisions"}
+    return {"kind": "what_next"}
+
+
+async def build_capability_read(ctx: TurnCtx, step: StepSpec):
+    """Generic surface for an ``a2ui`` capability: the result of its read-only action (B-1).
+
+    The action runs through ``CapabilityRegistry.invoke`` -- visibility, permissions,
+    project access and the input schema are checked exactly as for a palette
+    invocation -- and the handler's own result surface is shown. A refusal or a
+    missing project becomes an explanatory notice, never a dead-end placeholder.
+    """
+    from core.os.common import OsHTTPError
+    from core.os.planner import A2UI_READ_ACTIONS
+
+    cap = step.capability_id
+    desc = ctx.rt.registry.get(cap) or {}
+    title = (desc.get("title") or step.title or "Result")[:200]
+    sid = new_id("srf")
+    action_id, fixed = A2UI_READ_ACTIONS[cap]
+    if desc.get("requires_project") and ctx.project is None:
+        return [_notice(sid, title, f"Open or pick a project first, then ask again to see {title}.")], title
+    action = ctx.rt.registry.find_action(desc, action_id) or {}
+    props = (action.get("input_schema") or {}).get("properties") or {}
+    payload: Dict[str, Any] = dict(fixed)
+    if ctx.project is not None and "project_id" in props:
+        payload["project_id"] = ctx.project["id"]
+    if cap == "agents.product_lead":
+        payload.update(_product_lead_input(ctx.prompt))
+    if cap == "data.retrieval":
+        org_id = (ctx.project or {}).get("org_id") or ctx.session.get("org_id")
+        if not org_id:
+            return [_notice(sid, title, "Knowledge-base search works inside an organization project. Open one and ask again.")], title
+        payload.update({"org_id": org_id, "query": (ctx.prompt or "")[:2000] or "*"})
+    try:
+        outcome = await ctx.rt.registry.invoke(
+            ctx.rt.db, user=ctx.user, capability_id=cap, action_id=action_id, input=payload, emit=_noop_emit,
+            session_id=ctx.session_id, turn_id=ctx.turn_id, project=ctx.project, metadata={"entry_point": "turn"},
+        )
+    except OsHTTPError as exc:
+        return [_notice(sid, title, exc.message[:1000], "warning")], title
+    messages = [m for m in outcome.a2ui_messages or [] if isinstance(m, dict)]
+    if outcome.status != "completed" or not any("createSurface" in m for m in messages):
+        tone = "warning" if outcome.status != "completed" else "info"
+        return [_notice(sid, title, (outcome.message or f"{title} has nothing to show right now.")[:1000], tone)], title
+    return messages, title
+
+
 DEFAULT_BUILDERS: Dict[str, SurfaceBuilder] = {
     "data.analyze": build_data_analyze,
     "models.compare": build_models_compare,
@@ -444,7 +503,11 @@ async def _emit_messages(ctx: TurnCtx, step: StepSpec, messages: List[Dict[str, 
 
 
 async def render_surface(ctx: TurnCtx, step: StepSpec) -> None:
+    from core.os.planner import A2UI_READ_ACTIONS
+
     builder = SURFACE_BUILDERS.get(step.capability_id) or DEFAULT_BUILDERS.get(step.capability_id)
+    if builder is None and step.capability_id in A2UI_READ_ACTIONS:
+        builder = build_capability_read
     title = step.title
     try:
         if builder is None:
@@ -592,7 +655,8 @@ async def _timeline_surface(ctx: TurnCtx, step: StepSpec, project_id: str, run: 
         from core.protocol_gateway import build_a2ui_surfaces_for_run
 
         for legacy in build_a2ui_surfaces_for_run(run)[:3]:
-            msgs = legacy_surface_to_messages(legacy, context={"project_id": project_id, "run_id": run["id"]})
+            msgs = legacy_surface_to_messages(legacy, context={"project_id": project_id, "run_id": run["id"]},
+                                              surface_id=new_id("srf"))
             placed = await _emit_messages(ctx, StepSpec(**{**step.__dict__, "presentation": "panel", "focus": False}), msgs,
                                           legacy.get("title") or "Run")
             if placed:
@@ -658,6 +722,13 @@ async def _plan_step_for(rt, user, session, server_ctx) -> Tuple[Dict[str, Any],
 async def approve_plan_step(rt, user, session, request, server_ctx) -> ActionOutcome:
     """A human approved a pending ``run_agent`` step: authorise again, then start it."""
     turn, step = await _plan_step_for(rt, user, session, server_ctx)
+    if step.kind != "run_agent" or step.params.get("mode") != "start":
+        return ActionOutcome(status="rejected", message="Nothing to approve.")
+    # Authorise first, then claim: a refusal must not consume the step (S-11).
+    project = await load_project(rt, user, step.params.get("project_id"))
+    reason = await rt.registry.check_permissions(rt.db, user, ["kernel:run"], project=project)
+    if reason:
+        return ActionOutcome(status="rejected", message=f"Not permitted: {reason}")
     claimed = await rt.db["os_turns"].find_one_and_update(
         {"id": turn["id"], "approved_steps": {"$nin": [step.id]}},
         {"$push": {"approved_steps": step.id}},
@@ -665,12 +736,6 @@ async def approve_plan_step(rt, user, session, request, server_ctx) -> ActionOut
     )
     if claimed is None:
         return ActionOutcome(status="rejected", message="This step was already decided.")
-    if step.kind != "run_agent" or step.params.get("mode") != "start":
-        return ActionOutcome(status="rejected", message="Nothing to approve.")
-    project = await load_project(rt, user, step.params.get("project_id"))
-    reason = await rt.registry.check_permissions(rt.db, user, ["kernel:run"], project=project)
-    if reason:
-        return ActionOutcome(status="rejected", message=f"Not permitted: {reason}")
     runner = rt.kernel_runner or DefaultKernelRunner()
     run_id = await runner.start(user=user, project=project, objective=str(step.params.get("objective") or "")[:2000])
     sid = new_id("srf")

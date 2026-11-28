@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import json
@@ -178,7 +179,7 @@ def parse_dataset(raw: bytes, ext: str) -> Dict[str, Any]:
     if ext == "json":
         try:
             data = json.loads(text)
-        except ValueError:
+        except (ValueError, RecursionError):  # RecursionError: pathological nesting (OS-SEC-2)
             raise OsHTTPError(422, "validation_failed", "The JSON file could not be parsed") from None
         if isinstance(data, dict):
             data = data.get("rows") or data.get("data") or data.get("items")
@@ -186,12 +187,17 @@ def parse_dataset(raw: bytes, ext: str) -> Dict[str, Any]:
             raise OsHTTPError(422, "validation_failed", "A JSON dataset must be a list of objects")
         if len(data) > MAX_DATASET_ROWS:
             raise OsHTTPError(413, "validation_failed", "Datasets are limited to 50,000 rows")
+        # A set for membership and an early stop: a list scan per key made a
+        # 5 MB file with ~350k distinct keys take minutes (OS-SEC-1).
+        seen_labels: set = set()
         for r in data:
             for k in r:
-                if k not in labels:
-                    labels.append(str(k))
-        if len(labels) > MAX_DATASET_COLUMNS:
-            raise OsHTTPError(422, "validation_failed", "Datasets are limited to 100 columns")
+                k = str(k)
+                if k not in seen_labels:
+                    seen_labels.add(k)
+                    labels.append(k)
+                    if len(labels) > MAX_DATASET_COLUMNS:
+                        raise OsHTTPError(422, "validation_failed", "Datasets are limited to 100 columns")
         records = [{str(k): v for k, v in r.items()} for r in data]
     else:
         delimiter = "\t" if ext == "tsv" else ","
@@ -284,7 +290,8 @@ class AttachmentRepository:
                 raise OsHTTPError(415, "validation_failed", "File contents do not match its type")
             dataset_meta = None
             if dataset_raw is not None:
-                parsed = parse_dataset(bytes(dataset_raw), ext)
+                # CPU-bound (seconds for 5 MB): keep it off the event loop (OS-SEC-11).
+                parsed = await asyncio.to_thread(parse_dataset, bytes(dataset_raw), ext)
                 dataset_meta = {
                     "columns": parsed["columns"],
                     "row_count": parsed["row_count"],
@@ -332,7 +339,7 @@ class AttachmentRepository:
         raw = await self.read_bytes(user_id, attachment_id)
         if raw is None:
             return None
-        parsed = parse_dataset(raw, doc.get("ext") or "csv")
+        parsed = await asyncio.to_thread(parse_dataset, raw, doc.get("ext") or "csv")
         parsed["name"] = doc["name"]
         return parsed
 
