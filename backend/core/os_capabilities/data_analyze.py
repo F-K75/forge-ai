@@ -141,12 +141,21 @@ def _parse_json(text: str) -> Tuple[List[str], List[List[Any]]]:
     if len(doc) > MAX_ROWS:
         raise DatasetError(f"The dataset has more than {MAX_ROWS:,} rows.")
     header: List[str] = []
+    seen: set = set()
     for item in doc[:1000]:
         if not isinstance(item, dict):
             raise DatasetError("Each JSON row must be an object.")
+        # Only the first MAX_COLUMNS keys are ever used (``parse_dataset`` truncates),
+        # so stop collecting there: an unbounded header made this O(keys^2) and
+        # built rows x keys cells (OS-SEC-1).
+        if len(header) >= MAX_COLUMNS:
+            continue
         for k in item:
-            if k not in header:
+            if k not in seen:
+                seen.add(k)
                 header.append(k)
+                if len(header) >= MAX_COLUMNS:
+                    break
     rows = [[item.get(k) if isinstance(item, dict) else None for k in header] for item in doc]
     return header, rows
 

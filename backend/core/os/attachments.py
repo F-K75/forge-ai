@@ -186,12 +186,17 @@ def parse_dataset(raw: bytes, ext: str) -> Dict[str, Any]:
             raise OsHTTPError(422, "validation_failed", "A JSON dataset must be a list of objects")
         if len(data) > MAX_DATASET_ROWS:
             raise OsHTTPError(413, "validation_failed", "Datasets are limited to 50,000 rows")
+        # A set for membership and an early stop: a list scan per key made a
+        # 5 MB file with ~350k distinct keys take minutes (OS-SEC-1).
+        seen_labels: set = set()
         for r in data:
             for k in r:
-                if k not in labels:
-                    labels.append(str(k))
-        if len(labels) > MAX_DATASET_COLUMNS:
-            raise OsHTTPError(422, "validation_failed", "Datasets are limited to 100 columns")
+                k = str(k)
+                if k not in seen_labels:
+                    seen_labels.add(k)
+                    labels.append(k)
+                    if len(labels) > MAX_DATASET_COLUMNS:
+                        raise OsHTTPError(422, "validation_failed", "Datasets are limited to 100 columns")
         records = [{str(k): v for k, v in r.items()} for r in data]
     else:
         delimiter = "\t" if ext == "tsv" else ","
