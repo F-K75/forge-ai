@@ -658,6 +658,13 @@ async def _plan_step_for(rt, user, session, server_ctx) -> Tuple[Dict[str, Any],
 async def approve_plan_step(rt, user, session, request, server_ctx) -> ActionOutcome:
     """A human approved a pending ``run_agent`` step: authorise again, then start it."""
     turn, step = await _plan_step_for(rt, user, session, server_ctx)
+    if step.kind != "run_agent" or step.params.get("mode") != "start":
+        return ActionOutcome(status="rejected", message="Nothing to approve.")
+    # Authorise first, then claim: a refusal must not consume the step (S-11).
+    project = await load_project(rt, user, step.params.get("project_id"))
+    reason = await rt.registry.check_permissions(rt.db, user, ["kernel:run"], project=project)
+    if reason:
+        return ActionOutcome(status="rejected", message=f"Not permitted: {reason}")
     claimed = await rt.db["os_turns"].find_one_and_update(
         {"id": turn["id"], "approved_steps": {"$nin": [step.id]}},
         {"$push": {"approved_steps": step.id}},
@@ -665,12 +672,6 @@ async def approve_plan_step(rt, user, session, request, server_ctx) -> ActionOut
     )
     if claimed is None:
         return ActionOutcome(status="rejected", message="This step was already decided.")
-    if step.kind != "run_agent" or step.params.get("mode") != "start":
-        return ActionOutcome(status="rejected", message="Nothing to approve.")
-    project = await load_project(rt, user, step.params.get("project_id"))
-    reason = await rt.registry.check_permissions(rt.db, user, ["kernel:run"], project=project)
-    if reason:
-        return ActionOutcome(status="rejected", message=f"Not permitted: {reason}")
     runner = rt.kernel_runner or DefaultKernelRunner()
     run_id = await runner.start(user=user, project=project, objective=str(step.params.get("objective") or "")[:2000])
     sid = new_id("srf")

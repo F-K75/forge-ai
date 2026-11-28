@@ -429,3 +429,57 @@ async def test_sec8_attachment_text_cannot_close_the_attachment_fence():
     text = await _attachment_context(ctx)
     assert text.count("</attachment>") == 1 and text.count("<attachment ") == 1
     assert text.startswith('<attachment name="notes.txt">') and text.endswith("</attachment>")
+
+
+# --------------------------------------------------------------------------- #
+# S-11 (INDEPENDENT_REVIEW.md): a plan step was marked decided before the
+# permission check, so a refused user could never retry once allowed.
+# --------------------------------------------------------------------------- #
+
+
+async def test_s11_refused_plan_approval_does_not_consume_the_step():
+    from types import SimpleNamespace
+
+    import core.os.executors  # noqa: F401  (registers the os.plan.* builtins)
+    from core.os.actions import BUILTIN_ACTIONS
+    from core.os.capability_registry import CapabilityRegistry
+    from core.os.planner import StepSpec
+    from core.os.runtime import OsRuntime
+    from tests.os_fakes import indexed_db, make_user
+
+    class Runner:
+        calls = []
+
+        async def start(self, *, user, project, objective):
+            self.calls.append(project["id"])
+            return "krun_s11"
+
+    class Broker:
+        async def subscribe(self, run_id, after_event_id=0, heartbeat_seconds=15.0):
+            if False:
+                yield None
+
+    db = await indexed_db()
+    db["projects"].docs.append({"id": "proj_t", "user_id": "olivia", "org_id": "org_1", "deleted_at": None})
+    db["team_members"].docs.append({"org_id": "org_1", "user_id": "alice", "role": "viewer"})
+    runner = Runner()
+    rt = OsRuntime(db, registry=CapabilityRegistry.load(), kernel_runner=runner, agui_broker_getter=lambda: Broker(),
+                   gateway_getter=lambda: SimpleNamespace(list_providers=lambda: []))
+    session = await rt.sessions.create(user_id="alice", title="t", project_id="proj_t")
+    step = StepSpec(id="s1", kind="run_agent", title="Run", capability_id="agents.kernel_run", requires_approval=True,
+                    presentation="panel", params={"mode": "start", "objective": "x", "project_id": "proj_t"})
+    await rt.turns.create({"id": "turn_1", "session_id": session["id"], "user_id": "alice", "client_turn_id": "c1",
+                           "status": "running", "steps": [step.to_doc()]})
+    approve = BUILTIN_ACTIONS["os.plan.approve"]
+    ctx = {"turn_id": "turn_1", "step_id": "s1"}
+    refused = await approve(rt, make_user("alice"), session, None, ctx)
+    assert refused.status == "rejected" and "Not permitted" in (refused.message or "")
+    assert runner.calls == []
+    # Promoted to member: the same step can now be approved, exactly once.
+    db["team_members"].docs[0]["role"] = "member"
+    ok = await approve(rt, make_user("alice"), session, None, ctx)
+    assert ok.status == "completed" and runner.calls == ["proj_t"]
+    again = await approve(rt, make_user("alice"), session, None, ctx)
+    assert again.status == "rejected" and runner.calls == ["proj_t"]
+    for task in list(rt.bridges.values()):
+        task.cancel()
