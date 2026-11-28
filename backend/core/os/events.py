@@ -171,6 +171,10 @@ class EventBus:
         session_id = channel[len(CHANNEL_PREFIX):]
         if not isinstance(event, dict) or event.get("session_id") != session_id:
             return
+        if not isinstance(event.get("seq"), int) or event.get("type") == "heartbeat" or validate_os_event(event):
+            # Only what this service would itself emit reaches a subscriber (OS-SEC-10).
+            logger.warning("Dropping invalid OS event from pub/sub for session %s", session_id)
+            return
         self.deliver_local(session_id, event)
 
     def ensure_listener(self) -> None:

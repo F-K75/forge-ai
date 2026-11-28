@@ -702,3 +702,50 @@ async def test_b1_read_surface_still_goes_through_authorisation(b1_rt):
     texts = [c.get("text", "") for e in evs if e["type"] == "a2ui.message"
              for c in e["data"]["message"]["createSurface"]["components"]]
     assert any("not permitted" in t.lower() for t in texts), texts
+
+
+# --------------------------------------------------------------------------- #
+# OS-SEC-9: the capability-library search listed admin-only capabilities to a
+# user with the admin flag but no MFA (everywhere else admin = flag AND MFA).
+# --------------------------------------------------------------------------- #
+
+
+async def test_sec9_library_search_hides_admin_capabilities_without_mfa():
+    from core.os_capabilities import get_handler
+
+    search = get_handler("system.capability_library", "search")
+    no_mfa = _ctx("root", is_admin=True)
+    await search(no_mfa, {"query": "admin"})
+    assert not [c for c in no_mfa.metadata["result"]["capabilities"] if c.startswith("admin.")]
+    with_mfa = _ctx("root", is_admin=True, mfa_enabled=True)
+    await search(with_mfa, {"query": "admin"})
+    assert [c for c in with_mfa.metadata["result"]["capabilities"] if c.startswith("admin.")]
+
+
+# --------------------------------------------------------------------------- #
+# OS-SEC-10: events arriving over Redis pub/sub were delivered to SSE queues
+# unvalidated (anything able to publish on os:session:* reached the client,
+# and a malformed one broke the stream when framed).
+# --------------------------------------------------------------------------- #
+
+
+def test_sec10_pubsub_events_are_contract_validated():
+    import asyncio
+
+    from core.os.events import CHANNEL_PREFIX, EventBus
+
+    async def run():
+        bus = EventBus(None)
+        q = bus.subscribe("ses_1")
+        good = {"v": "forge-os/1", "seq": 3, "session_id": "ses_1", "turn_id": None, "ts": "2026-11-27T10:00:00Z",
+                "type": "text.delta", "data": {"message_id": "m1", "delta": "hi"}}
+        bad = {**good, "seq": 4, "type": "a2ui.message", "data": {"message": {"version": "1.0", "createSurface": {
+            "surfaceId": "s", "catalogId": "urn:forge:a2ui:catalog:ember:1",
+            "components": [{"id": "root", "component": "Iframe", "src": "https://evil.example"}]}}}}
+        junk = {**good, "seq": 5, "type": "nope", "data": {}}
+        for ev in (bad, junk, good):
+            bus.handle_pubsub_message({"type": "pmessage", "channel": f"{CHANNEL_PREFIX}ses_1",
+                                       "data": json.dumps({"o": "other", "e": ev})})
+        return [q.get_nowait()["seq"] for _ in range(q.qsize())]
+
+    assert asyncio.run(run()) == [3]
