@@ -258,7 +258,14 @@ class TurnRepository:
             await self.col.insert_one(dict(doc))
             return doc, True
         except DuplicateKeyError:
-            existing = await self.find_by_client_id(doc["user_id"], doc["client_turn_id"], session_id=doc["session_id"])
+            # A first-prompt retry collides across sessions (os_turns_user_client_new), so
+            # look it up by user alone; otherwise within the session.
+            if doc.get("via_new"):
+                existing = strip_mongo(await self.col.find_one(
+                    {"user_id": doc["user_id"], "client_turn_id": doc["client_turn_id"], "via_new": True}, {"_id": 0}
+                ))
+            else:
+                existing = await self.find_by_client_id(doc["user_id"], doc["client_turn_id"], session_id=doc["session_id"])
             if existing is None:  # pragma: no cover - index on a different key
                 raise
             return existing, False

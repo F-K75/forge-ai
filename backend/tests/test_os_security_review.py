@@ -483,3 +483,42 @@ async def test_s11_refused_plan_approval_does_not_consume_the_step():
     assert again.status == "rejected" and runner.calls == ["proj_t"]
     for task in list(rt.bridges.values()):
         task.cancel()
+
+
+# --------------------------------------------------------------------------- #
+# S-2 (INDEPENDENT_REVIEW.md): two concurrent identical first-prompt retries
+# (sessions/new/turns) each created a session and a turn.
+# --------------------------------------------------------------------------- #
+
+
+async def test_s2_concurrent_new_session_retries_create_one_session():
+    import asyncio
+    from types import SimpleNamespace
+
+    from core.os import turns as os_turns
+    from core.os.capability_registry import CapabilityRegistry
+    from core.os.runtime import OsRuntime
+    from core.os_contracts import TurnRequest
+    from tests.os_fakes import indexed_db, make_user
+
+    db = await indexed_db()
+    rt = OsRuntime(db, registry=CapabilityRegistry.load(),
+                   gateway_getter=lambda: SimpleNamespace(list_providers=lambda: []))
+    original_create = rt.sessions.create
+
+    async def interleaving_create(**kw):
+        await asyncio.sleep(0)  # let the other in-flight retry pass its duplicate check
+        return await original_create(**kw)
+
+    rt.sessions.create = interleaving_create
+    user = make_user("alice")
+    body = TurnRequest(client_turn_id="c_same", prompt="Show my projects")
+    a, b = await asyncio.gather(os_turns.submit_turn(rt, user, None, body), os_turns.submit_turn(rt, user, None, body))
+    assert (a["session_id"], a["turn_id"]) == (b["session_id"], b["turn_id"])
+    live = [s for s in db["os_sessions"].docs if s["user_id"] == "alice" and s.get("deleted_at") is None]
+    assert [s["id"] for s in live] == [a["session_id"]]
+    assert len([t for t in db["os_turns"].docs if t["client_turn_id"] == "c_same"]) == 1
+    await asyncio.wait_for(asyncio.gather(*rt.tasks.values(), return_exceptions=True), 5)
+    # A later retry still answers with the original.
+    again = await os_turns.submit_turn(rt, user, None, body)
+    assert again["turn_id"] == a["turn_id"]
