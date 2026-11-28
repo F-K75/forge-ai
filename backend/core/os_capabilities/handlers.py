@@ -234,7 +234,10 @@ async def _library_search(ctx: ActionContext, input: Dict[str, Any]) -> ActionOu
     """Deterministic capability search (no LLM): token match over title, summary and keywords."""
     query = str(input.get("query") or "").lower().strip()
     category = input.get("category")
-    is_admin = bool(getattr(ctx.user, "is_admin", False))
+    from core.os.capability_registry import is_admin as _is_admin
+
+    # Same bar as the catalog and api/admin.py admin_required: admin flag AND MFA (OS-SEC-9).
+    is_admin = _is_admin(ctx.user)
     tokens = [t for t in query.replace(",", " ").split() if t]
     scored = []
     for cap in load_capability_catalog().capabilities:
