@@ -105,3 +105,127 @@ async def test_sec3_query_and_path_constraints_are_enforced_in_process():
         ok, outcome = await guarded_call(_sec3_route, _ctx(), bad)
         assert not ok and outcome.status == "rejected", bad
     assert len(_SEC3_SEEN) == 1
+
+
+# --------------------------------------------------------------------------- #
+# Shared API fixture: a registry with one project-scoped write action whose
+# input schema (like every real descriptor) accepts ``project_id``.
+# --------------------------------------------------------------------------- #
+
+_PROJECT_ID_SCHEMA = {"type": "string", "minLength": 1, "maxLength": 128, "pattern": r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"}
+
+SEC_DESCRIPTOR = {
+    "id": "agents.kernel_run",
+    "version": 9,
+    "title": "Kernel run",
+    "summary": "Start a kernel run.",
+    "category": "agents",
+    "intents": ["monitor_run"],
+    "keywords": ["kernel run"],
+    "permissions": ["authenticated"],
+    "requires_project": False,
+    "admin_only": False,
+    "min_plan": None,
+    "entry_points": ["prompt", "palette", "library"],
+    "surfaces": ["window", "panel"],
+    "default_surface": "panel",
+    "renderer": {"kind": "component", "component_key": "agents.kernel_run"},
+    "actions": [
+        {
+            "id": "start",
+            "title": "Start",
+            "permissions": ["kernel:run"],
+            "destructive": False,
+            "requires_confirmation": False,
+            "input_schema": {"type": "object", "properties": {"project_id": _PROJECT_ID_SCHEMA,
+                                                              "objective": {"type": "string"}},
+                             "additionalProperties": False},
+        },
+        {
+            "id": "cancel",
+            "title": "Cancel",
+            "permissions": ["kernel:run"],
+            "destructive": True,
+            "requires_confirmation": True,
+            "input_schema": {"type": "object", "properties": {"project_id": _PROJECT_ID_SCHEMA},
+                             "additionalProperties": False},
+        },
+    ],
+    "input_schema": {"type": "object"},
+    "output_schema": {"type": "object"},
+    "api_bindings": [],
+    "persistence": "server",
+    "legacy_routes": [],
+    "status": "available",
+}
+
+
+@pytest.fixture
+async def sec_env(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from core.os.capability_registry import CapabilityRegistry
+    from core.os.runtime import OsRuntime
+    from core.os_contracts import ActionOutcome
+    from tests.os_fakes import FakeRedis, UserSwitch, indexed_db, make_app, make_user
+
+    path = tmp_path / "capabilities.json"
+    path.write_text(json.dumps({"version": 1, "capabilities": [SEC_DESCRIPTOR]}))
+    registry = CapabilityRegistry.load(descriptor_path=path)
+    db = await indexed_db()
+    redis = FakeRedis()
+
+    async def _redis():
+        return redis
+
+    rt = OsRuntime(db, registry=registry, redis_getter=_redis)
+    db["projects"].docs.extend([
+        # victor owns proj_own; he is only a *viewer* of proj_team (org_1).
+        {"id": "proj_own", "user_id": "victor", "org_id": None, "deleted_at": None, "name": "Own"},
+        {"id": "proj_team", "user_id": "olivia", "org_id": "org_1", "deleted_at": None, "name": "Team"},
+    ])
+    db["team_members"].docs.extend([
+        {"org_id": "org_1", "user_id": "olivia", "role": "owner"},
+        {"org_id": "org_1", "user_id": "victor", "role": "viewer"},
+    ])
+    calls = []
+
+    async def handler(ctx, payload):
+        calls.append((ctx, payload))
+        return ActionOutcome(status="completed", message="ok")
+
+    registry.register_action_handler("agents.kernel_run", "start", handler)
+    registry.register_action_handler("agents.kernel_run", "cancel", handler)
+    caller = UserSwitch(make_user("victor"))
+    with TestClient(make_app(rt, caller)) as client:
+        yield {"rt": rt, "db": db, "client": client, "caller": caller, "calls": calls, "redis": redis}
+
+
+def _sec_invoke(client, action="start", input=None, **kw):
+    body = {"action_id": "act_1", "capability_id": "agents.kernel_run", "action": action, "input": input or {}, **kw}
+    return client.post("/v1/os/capabilities/agents.kernel_run/invoke", json=body)
+
+
+# --------------------------------------------------------------------------- #
+# OS-SEC-4: ``input.project_id`` could differ from the project the registry
+# authorised, so the descriptor's role check ran on one project and the
+# handler acted on another (a viewer could start runs in a team project).
+# --------------------------------------------------------------------------- #
+
+
+def test_sec4_input_project_id_cannot_differ_from_the_authorised_project(sec_env):
+    c, calls = sec_env["client"], sec_env["calls"]
+    # Authorised against his own project, acting on the team project he only views.
+    r = _sec_invoke(c, input={"project_id": "proj_team", "objective": "x"}, project_id="proj_own")
+    assert r.status_code == 422, r.text
+    assert calls == []
+    # No top-level project: the input's project is the one that is authorised.
+    r = _sec_invoke(c, input={"project_id": "proj_team", "objective": "x"})
+    assert r.status_code == 403, r.text
+    assert calls == []
+    # Same project in both places, or only in the input: allowed, and the handler sees it.
+    r = _sec_invoke(c, input={"project_id": "proj_own", "objective": "x"}, project_id="proj_own")
+    assert r.status_code == 200 and r.json()["status"] == "completed", r.text
+    r = _sec_invoke(c, input={"project_id": "proj_own", "objective": "x"})
+    assert r.status_code == 200 and r.json()["status"] == "completed", r.text
+    assert [ctx.project_id for ctx, _ in calls] == ["proj_own", "proj_own"]

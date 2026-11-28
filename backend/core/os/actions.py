@@ -140,7 +140,14 @@ async def invoke_capability(rt, user, invocation) -> Dict[str, Any]:
     """``CapabilityInvocation`` -> 202 (streamed into its session) or the result inline."""
     await check_rate_limit(rt.redis_getter, f"rl:os:actions:{user.id}", *ACTION_LIMIT)
     session = await rt.sessions.require(user.id, invocation.session_id) if invocation.session_id else None
-    project_id = invocation.project_id or (session or {}).get("project_id")
+    # The project that is authorised is the one the handler acts on: an explicit
+    # ``project_id``, else the one named in the input, else the session's (OS-SEC-4).
+    input_project = (invocation.input or {}).get("project_id")
+    project_id = (
+        invocation.project_id
+        or (input_project if isinstance(input_project, str) and input_project else None)
+        or (session or {}).get("project_id")
+    )
     project = await load_project(rt, user, project_id)
     sink: List[Dict[str, Any]] = []
     sid = session["id"] if session else None
