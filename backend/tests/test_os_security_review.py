@@ -749,3 +749,41 @@ def test_sec10_pubsub_events_are_contract_validated():
         return [q.get_nowait()["seq"] for _ in range(q.qsize())]
 
     assert asyncio.run(run()) == [3]
+
+
+# --------------------------------------------------------------------------- #
+# OS-SEC-11: dataset parsing (up to 5 MB / 50k rows, ~2.5 s of CPU) ran on the
+# event loop, stalling every request and SSE stream on that worker.
+# --------------------------------------------------------------------------- #
+
+
+async def test_sec11_dataset_parsing_runs_off_the_event_loop(monkeypatch):
+    import threading
+
+    from core.os_capabilities import get_handler
+    from tests.os_fakes import indexed_db
+
+    threads = []
+    real_parse = attachments_module.parse_dataset
+    real_analyze = data_analyze.analyze_dataset
+
+    def parse(*a, **kw):
+        threads.append(threading.current_thread() is threading.main_thread())
+        return real_parse(*a, **kw)
+
+    def analyze(*a, **kw):
+        threads.append(threading.current_thread() is threading.main_thread())
+        return real_analyze(*a, **kw)
+
+    monkeypatch.setattr(attachments_module, "parse_dataset", parse)
+    monkeypatch.setattr(data_analyze, "analyze_dataset", analyze)
+    repo = attachments_module.AttachmentRepository(await indexed_db())
+
+    async def chunks():
+        yield b"Region,Revenue\nNorth,1\nSouth,2\n"
+
+    doc = await repo.store(user_id="alice", filename="s.csv", declared_mime="text/csv", stream=chunks())
+    assert (await repo.load_dataset("alice", doc["id"]))["row_count"] == 2
+    outcome = await get_handler("data.analyze", "analyze")(_ctx(), {"content": "a,b\nx,1\n", "format": "csv"})
+    assert outcome.status == "completed"
+    assert threads == [False, False, False]

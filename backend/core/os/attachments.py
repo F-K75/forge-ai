@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import json
@@ -289,7 +290,8 @@ class AttachmentRepository:
                 raise OsHTTPError(415, "validation_failed", "File contents do not match its type")
             dataset_meta = None
             if dataset_raw is not None:
-                parsed = parse_dataset(bytes(dataset_raw), ext)
+                # CPU-bound (seconds for 5 MB): keep it off the event loop (OS-SEC-11).
+                parsed = await asyncio.to_thread(parse_dataset, bytes(dataset_raw), ext)
                 dataset_meta = {
                     "columns": parsed["columns"],
                     "row_count": parsed["row_count"],
@@ -337,7 +339,7 @@ class AttachmentRepository:
         raw = await self.read_bytes(user_id, attachment_id)
         if raw is None:
             return None
-        parsed = parse_dataset(raw, doc.get("ext") or "csv")
+        parsed = await asyncio.to_thread(parse_dataset, raw, doc.get("ext") or "csv")
         parsed["name"] = doc["name"]
         return parsed
 
