@@ -19,6 +19,8 @@ logger = logging.getLogger(__name__)
 TURN_LIMIT = (30, 60)
 ACTION_LIMIT = (60, 60)
 ATTACHMENT_LIMIT = (20, 60)
+# SSE (re)connects; a healthy client reconnects about every 30 min per session.
+STREAM_LIMIT = (60, 60)
 
 
 async def check_rate_limit(

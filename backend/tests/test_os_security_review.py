@@ -229,3 +229,49 @@ def test_sec4_input_project_id_cannot_differ_from_the_authorised_project(sec_env
     r = _sec_invoke(c, input={"project_id": "proj_own", "objective": "x"})
     assert r.status_code == 200 and r.json()["status"] == "completed", r.text
     assert [ctx.project_id for ctx, _ in calls] == ["proj_own", "proj_own"]
+
+
+# --------------------------------------------------------------------------- #
+# OS-SEC-5: SSE streams had no per-user connection cap or connect rate limit
+# (each holds a queue of up to 1000 events and polls Mongo every heartbeat).
+# --------------------------------------------------------------------------- #
+
+
+async def test_sec5_stream_connections_are_capped_per_user(sec_env, monkeypatch):
+    import api.os as os_api
+    from core.os import events as os_events
+    from tests.os_fakes import make_user
+
+    monkeypatch.setattr(os_events, "HEARTBEAT_SECONDS", 0.05)
+    monkeypatch.setattr(os_events, "STREAM_MAX_SECONDS", 0.2)
+    monkeypatch.setattr(os_api, "MAX_STREAMS_PER_USER", 1)
+    rt, c = sec_env["rt"], sec_env["client"]
+    ses = await rt.sessions.create(user_id="victor", title="t")
+    path = f"/v1/os/sessions/{ses['id']}/stream"
+
+    rt.open_streams["victor"] = 1  # one stream already open on this worker
+    r = c.get(path)
+    assert r.status_code == 429 and r.json()["detail"]["code"] == "rate_limited"
+    # Other users are unaffected.
+    other = await rt.sessions.create(user_id="olivia", title="t")
+    sec_env["caller"].user = make_user("olivia")
+    assert c.get(f"/v1/os/sessions/{other['id']}/stream").status_code == 200
+    assert rt.open_streams.get("olivia", 0) == 0  # slot released when the stream ended
+
+    sec_env["caller"].user = make_user("victor")
+    rt.open_streams.pop("victor")
+    assert c.get(path).status_code == 200
+    assert rt.open_streams.get("victor", 0) == 0
+
+
+async def test_sec5_stream_connects_are_rate_limited(sec_env, monkeypatch):
+    from core.os import events as os_events
+    from core.os import limits
+
+    monkeypatch.setattr(os_events, "HEARTBEAT_SECONDS", 0.05)
+    monkeypatch.setattr(os_events, "STREAM_MAX_SECONDS", 0.1)
+    monkeypatch.setattr(limits, "STREAM_LIMIT", (2, 60))
+    rt, c = sec_env["rt"], sec_env["client"]
+    ses = await rt.sessions.create(user_id="victor", title="t")
+    path = f"/v1/os/sessions/{ses['id']}/stream"
+    assert [c.get(path).status_code for _ in range(3)] == [200, 200, 429]

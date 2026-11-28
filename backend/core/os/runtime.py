@@ -61,6 +61,8 @@ class OsRuntime:
         self.tasks: Dict[str, asyncio.Task] = {}
         # Background bridges (kernel run -> agent.progress) keyed by run id.
         self.bridges: Dict[str, asyncio.Task] = {}
+        # user_id -> SSE streams open on this worker (api/os.py caps it).
+        self.open_streams: Dict[str, int] = {}
 
     @property
     def gateway(self):
