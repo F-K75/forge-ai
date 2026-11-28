@@ -124,7 +124,11 @@ export function WorkflowCanvasView({
           </div>
         </div>
       ) : null}
-      <div className="relative flex-1 overflow-hidden rounded-xl border border-border bg-panel" role="region" aria-label="Workflow canvas">
+      {/* React Flow sizes itself to its parent's height; inside a generated
+          surface the flex item has no definite height, so the canvas collapsed
+          to 0 px and showed nothing. The absolute layer gives it a real box. */}
+      <div className="relative min-h-[360px] flex-1 overflow-hidden rounded-xl border border-border bg-panel" role="region" aria-label="Workflow canvas">
+        <div className="absolute inset-0" data-testid="os-workflow-flow">
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -137,8 +141,9 @@ export function WorkflowCanvasView({
           proOptions={{ hideAttribution: true }}
         >
           <Background gap={24} size={1} />
-          <Controls showInteractive={false} />
+          <Controls showInteractive={false} className="os-flow-controls" />
         </ReactFlow>
+        </div>
       </div>
     </div>
   )

@@ -227,6 +227,18 @@
   border-radius: 10px;
 }
 
+/* React Flow zoom controls in OS surfaces: theme tokens instead of the
+   library's fixed white buttons (they glared on the dark canvas). */
+.os-flow-controls .react-flow__controls-button {
+  background-color: rgb(var(--surface-container));
+  border-bottom-color: rgb(var(--outline) / var(--outline-alpha));
+  color: rgb(var(--on-surface));
+  fill: rgb(var(--on-surface));
+}
+.os-flow-controls .react-flow__controls-button:hover {
+  background-color: rgb(var(--on-surface) / 0.08);
+}
+
 /* Tabular numbers utility for metrics, pricing, and tables */
 .tabular {
   font-variant-numeric: tabular-nums;
