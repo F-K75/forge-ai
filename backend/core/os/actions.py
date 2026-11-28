@@ -205,7 +205,12 @@ async def handle_user_action(rt, user, session_id: str, request, http_request=No
     server_ctx = action_context_for(components, body.name, body.sourceComponentId)
     if server_ctx is None:
         raise not_found("This component does not offer that action")
-    # Client context carries user input (form values); server-authored keys win.
+    # Client context carries user input (form values); server-authored keys win --
+    # except the confirmation flag, which only the client's confirm dialog may set:
+    # a stored surface must never pre-confirm a destructive action (OS-SEC-7).
+    from core.os.capability_registry import CONFIRM_KEY
+
+    server_ctx = {k: v for k, v in server_ctx.items() if k != CONFIRM_KEY}
     merged = {**(body.context or {}), **server_ctx}
     turn_id = request.turn_id
     if turn_id and await rt.turns.get(user.id, session_id, turn_id) is None:

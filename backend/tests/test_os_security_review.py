@@ -337,3 +337,43 @@ async def test_sec6_audit_context_carries_the_callers_ip_and_user_agent(sec_env)
     r = c.post(f"/v1/os/sessions/{ses['id']}/actions", json=action, headers={"User-Agent": "surface-ua"})
     assert r.status_code == 202, r.text
     assert _SEC6_SEEN[-1]["ua"] == "surface-ua" and _SEC6_SEEN[-1]["ip"] == "testclient"
+
+
+# --------------------------------------------------------------------------- #
+# OS-SEC-7: a stored surface's server-authored action context could carry
+# ``_confirmed: true`` and so pre-confirm a destructive action for one click.
+# --------------------------------------------------------------------------- #
+
+
+async def _surface_button(rt, session_id, surface_id, name, context):
+    await rt.surfaces.apply(user_id="victor", session_id=session_id, turn_id="turn_1", message={
+        "version": "1.0",
+        "createSurface": {"surfaceId": surface_id, "catalogId": "urn:forge:a2ui:catalog:ember:1", "components": [
+            {"id": "root", "component": "Column", "children": ["btn"]},
+            {"id": "btn", "component": "Button", "label": "OK", "action": {"event": {"name": name, "context": context}}},
+        ]},
+    })
+
+
+def _click(session_id, surface_id, name, context=None):
+    return {"action_id": "act_c", "session_id": session_id, "a2ui": {"version": "1.0", "action": {
+        "name": name, "surfaceId": surface_id, "sourceComponentId": "btn",
+        "timestamp": "2026-11-27T10:00:00Z", "context": context or {}}}}
+
+
+async def test_sec7_surfaces_cannot_pre_confirm_destructive_actions(sec_env):
+    rt, c, calls = sec_env["rt"], sec_env["client"], sec_env["calls"]
+    ses = await rt.sessions.create(user_id="victor", title="t", project_id="proj_own")
+    await _surface_button(rt, ses["id"], "srf_sec7", "agents.kernel_run.cancel", {"_confirmed": True})
+    path = f"/v1/os/sessions/{ses['id']}/actions"
+    r = c.post(path, json=_click(ses["id"], "srf_sec7", "agents.kernel_run.cancel"))
+    assert r.status_code == 202, r.text
+    last = (await rt.events.log.read_after(ses["id"], "victor", 0))[-1]
+    assert last["type"] == "action.result" and last["data"]["status"] == "rejected"
+    assert calls == []
+    # The client's own confirmation (sent after its confirm dialog) still works.
+    r = c.post(path, json=_click(ses["id"], "srf_sec7", "agents.kernel_run.cancel", {"_confirmed": True}))
+    assert r.status_code == 202, r.text
+    last = (await rt.events.log.read_after(ses["id"], "victor", 0))[-1]
+    assert last["data"]["status"] == "completed"
+    assert len(calls) == 1 and "_confirmed" not in calls[0][1]
