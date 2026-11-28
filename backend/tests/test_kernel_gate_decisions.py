@@ -316,3 +316,21 @@ async def test_unknown_gate_and_unknown_run_are_404(h):
     resp = await h.client.post(h.url(run.id, "..%2Fetc", "approve"), json={"note": ""})
     assert resp.status_code in (404, 422)
     assert run.approval_gates[0]["status"] == "pending"
+
+
+# OS-SEC-12: starting or cancelling a kernel run over REST needs a write role.
+@pytest.mark.asyncio
+async def test_viewer_cannot_start_or_cancel_kernel_runs(h):
+    h.as_user("user-viewer")
+    body = {"objective": "Ship the billing fix", "max_agents": 2}
+    start = await h.client.post(f"/v1/projects/{PROJECT_ID}/kernel/runs", json=body)
+    assert start.status_code == 403
+    cancel = await h.client.post(f"/v1/projects/{PROJECT_ID}/kernel/runs/krun_any/cancel")
+    assert cancel.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_member_passes_write_check_for_kernel_runs(h):
+    h.as_user("user-member")
+    cancel = await h.client.post(f"/v1/projects/{PROJECT_ID}/kernel/runs/krun_missing/cancel")
+    assert cancel.status_code != 403

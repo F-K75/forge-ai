@@ -31,7 +31,7 @@ from core.agent_kernel import (
 from core.database import get_db
 from core.models import User
 from core.audit import record_audit_log
-from core.permissions import can_decide_project_gates, has_project_access
+from core.permissions import can_decide_project_gates, has_project_access, has_project_write_access
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +42,14 @@ async def _assert_project_access(db, project_id: str, user_id: str) -> Dict[str,
     project = await db.projects.find_one({"id": project_id, "deleted_at": None}, {"_id": 0})
     if not project or not await has_project_access(db, user_id, project):
         raise HTTPException(status_code=404, detail="Project not found")
+    return project
+
+
+async def _assert_project_write_access(db, project_id: str, user_id: str) -> Dict[str, Any]:
+    """Like _assert_project_access, but read-only (viewer) roles get 403."""
+    project = await _assert_project_access(db, project_id, user_id)
+    if not await has_project_write_access(db, user_id, project):
+        raise HTTPException(status_code=403, detail="Write access to this project is required")
     return project
 
 
@@ -164,7 +172,7 @@ async def start_kernel_run(
 ):
     """Launch a governed parallel multi-agent execution run."""
     db = await get_db()
-    project = await _assert_project_access(db, project_id, current_user.id)
+    project = await _assert_project_write_access(db, project_id, current_user.id)
 
     exec_config = KernelExecutionConfig(
         max_concurrency=req.max_concurrency,
@@ -439,7 +447,7 @@ async def cancel_kernel_run(
     current_user: User = Depends(get_current_user),
 ):
     db = await get_db()
-    await _assert_project_access(db, project_id, current_user.id)
+    await _assert_project_write_access(db, project_id, current_user.id)
     repo = get_kernel_run_repository()
     run_doc = await repo.get(project_id, run_id)
     if not run_doc:
