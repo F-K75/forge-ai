@@ -130,7 +130,7 @@ def _parse_csv(text: str) -> Tuple[List[str], List[List[Any]]]:
 def _parse_json(text: str) -> Tuple[List[str], List[List[Any]]]:
     try:
         doc = json.loads(text)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, RecursionError):  # RecursionError: pathological nesting (OS-SEC-2)
         raise DatasetError("The JSON file could not be parsed.") from None
     if isinstance(doc, dict):
         doc = next((v for k, v in doc.items() if k in ("data", "rows", "items", "records") and isinstance(v, list)), None) or next(

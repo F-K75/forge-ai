@@ -178,7 +178,7 @@ def parse_dataset(raw: bytes, ext: str) -> Dict[str, Any]:
     if ext == "json":
         try:
             data = json.loads(text)
-        except ValueError:
+        except (ValueError, RecursionError):  # RecursionError: pathological nesting (OS-SEC-2)
             raise OsHTTPError(422, "validation_failed", "The JSON file could not be parsed") from None
         if isinstance(data, dict):
             data = data.get("rows") or data.get("data") or data.get("items")

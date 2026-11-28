@@ -40,3 +40,17 @@ def test_sec1_data_analyze_with_many_keys_is_bounded():
     assert time.monotonic() - started < 1.0
     assert len(ds.columns) == data_analyze.MAX_COLUMNS
     assert [c.key for c in ds.columns][:3] == ["k0", "k1", "k2"]  # first-seen order is kept
+
+
+# --------------------------------------------------------------------------- #
+# OS-SEC-2: deeply nested JSON raised RecursionError (an unhandled 500 on upload)
+# --------------------------------------------------------------------------- #
+
+
+def test_sec2_deeply_nested_json_dataset_is_a_validation_error():
+    raw = b"[" * 200_000
+    with pytest.raises(OsHTTPError) as exc:
+        attachments_module.parse_dataset(raw, "json")
+    assert exc.value.status == 422
+    with pytest.raises(data_analyze.DatasetError):
+        data_analyze.parse_dataset(raw, "json")
