@@ -160,7 +160,7 @@ export function ApprovalCard({ node, ctx }: CoreComponentProps) {
           variant="secondary"
           size="sm"
           disabled={ctx.pending}
-          onClick={() => ctx.dispatch(node.reject, { gateId: node.gateId as string }, { label: `Reject ${gateName}` })}
+          onClick={() => ctx.dispatch(node.reject, { gateId: node.gateId as string }, { label: `Reject ${gateName}`, destructive: true })}
         >
           Reject
         </UiButton>

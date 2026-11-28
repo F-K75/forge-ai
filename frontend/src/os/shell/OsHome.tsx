@@ -20,7 +20,7 @@ import { NotificationsBell } from "../../components/NotificationsBell"
 import { openCommandPalette } from "../../lib/commandPalette"
 import { useAuthStore } from "../../store/authStore"
 import type { UserActionRequest } from "../contracts"
-import { GenUIProvider, osBackend, surfaceStore } from "./adapters"
+import { GenUIProvider, actionNeedsConfirmation, osBackend, surfaceStore } from "./adapters"
 import { ConfirmDialogHost, consumeConfirmation, requestConfirm } from "./ConfirmDialog"
 import { AccountMenu } from "./AccountMenu"
 import { Composer, type ComposerHandle, type ComposerSubmit } from "./Composer"
@@ -230,6 +230,7 @@ export default function OsHome() {
       sessionId={activeId}
       store={surfaceStore}
       confirm={requestConfirm}
+      isDestructive={actionNeedsConfirmation}
       post={postAction}
       onOpenCapability={openCapabilityFromSurface}
     >

@@ -49,7 +49,7 @@ describe("SurfaceView end to end (fixture stream → store → render)", () => {
     const { container } = mount(store, "srf_sales")
     expect(await screen.findByRole("heading", { name: "Sales by region" })).toBeInTheDocument()
     expect(screen.getByRole("region", { name: "Sales by region" })).toBeInTheDocument()
-    expect(await screen.findByText("$1250.00")).toBeInTheDocument()
+    expect(await screen.findByText("$1,250")).toBeInTheDocument()
     expect(screen.getByText("$900.00")).toBeInTheDocument()
     expect(await axe(container, AXE_OPTIONS)).toHaveNoViolations()
     stop()
@@ -216,5 +216,35 @@ describe("SurfaceView actions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Approve" }))
     await waitFor(() => expect(confirm).toHaveBeenCalled())
     expect(post).not.toHaveBeenCalled()
+  })
+
+  it("asks before rejecting a gate even at low risk with a non-destructive-looking name (QA B-2)", async () => {
+    const store = createSurfaceStore()
+    store.getState().applyMessage(
+      create("s2", [
+        { id: "root", component: "ApprovalCard", gateId: "g1", gateName: "Docs", riskLevel: "low",
+          approve: { event: { name: "governance.approvals.approve" } }, reject: { event: { name: "governance.approvals.reject" } } },
+      ]),
+    )
+    const post = vi.fn().mockResolvedValue({})
+    const confirm = vi.fn().mockResolvedValue(true)
+    mount(store, "s2", { post, confirm })
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }))
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ actionName: "governance.approvals.reject" }))
+  })
+
+  it("prompts for any action the injected descriptor check marks as needing confirmation", async () => {
+    const store = createSurfaceStore()
+    store.getState().applyMessage(
+      create("s3", [{ id: "root", component: "Button", label: "Roll back", action: { event: { name: "build.history.rollback" } } }]),
+    )
+    const post = vi.fn().mockResolvedValue({})
+    const confirm = vi.fn().mockResolvedValue(true)
+    const isDestructive = vi.fn((name: string) => name === "build.history.rollback")
+    mount(store, "s3", { post, confirm, isDestructive })
+    fireEvent.click(screen.getByRole("button", { name: "Roll back" }))
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    expect(confirm).toHaveBeenCalledTimes(1)
   })
 })

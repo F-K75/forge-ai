@@ -53,6 +53,38 @@ export function actionEventName(capabilityId: CapabilityId, actionId: string): s
   return `${capabilityId}.${actionId}`
 }
 
+/**
+ * Map an A2UI action name (`<capability_id>.<action_id>`) to its descriptor
+ * action. Capability ids contain dots, so the longest known capability prefix
+ * wins; mirrors backend `CapabilityRegistry.resolve_action_name`.
+ */
+export function resolveActionName(
+  name: string,
+  lookup: (id: CapabilityId) => CapabilityDescriptor | undefined = getStaticCapability
+): { capability: CapabilityDescriptor; action: CapabilityAction } | null {
+  const parts = name.split(".")
+  for (let cut = parts.length - 1; cut >= 2; cut--) {
+    const capability = lookup(parts.slice(0, cut).join("."))
+    const action = capability && getCapabilityAction(capability, parts.slice(cut).join("."))
+    if (capability && action) return { capability, action }
+  }
+  return null
+}
+
+/**
+ * True when the descriptor says the action needs an explicit user confirmation
+ * (`requires_confirmation` or `destructive`). The server refuses such actions
+ * without `_confirmed`, so the client must prompt for every one of them, not
+ * only for names that look destructive (reject, rollback, retire, cancel, …).
+ */
+export function actionNeedsConfirmation(
+  name: string,
+  lookup: (id: CapabilityId) => CapabilityDescriptor | undefined = getStaticCapability
+): boolean {
+  const hit = resolveActionName(name, lookup)
+  return Boolean(hit && (hit.action.requires_confirmation || hit.action.destructive))
+}
+
 /** Fill `:param` segments of a legacy route; returns null if a param is missing. */
 export function fillRoute(route: string, params: Record<string, unknown>): string | null {
   let missing = false

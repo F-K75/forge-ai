@@ -8,6 +8,8 @@ export type { UseCapabilitiesResult } from "./useCapabilities"
 export {
   STATIC_CAPABILITY_CATALOG,
   actionEventName,
+  actionNeedsConfirmation,
+  resolveActionName,
   fillRoute,
   filterCatalogForUser,
   getCapabilityAction,

@@ -8,6 +8,8 @@ import { validateContract } from "../validate"
 import {
   STATIC_CAPABILITY_CATALOG,
   actionEventName,
+  actionNeedsConfirmation,
+  resolveActionName,
   fillRoute,
   filterCatalogForUser,
   getStaticCapability,
@@ -71,6 +73,41 @@ describe("resolveCapabilityRenderer", () => {
     expect(resolveCapabilityRenderer(getStaticCapability("data.analyze")!)).toBeNull()
     expect(resolveCapabilityRenderer(getStaticCapability("system.sessions")!)).toBeNull()
     expect(resolveCapabilityRenderer(getStaticCapability("projects.manage")!)).toBe(CAPABILITY_RENDERERS["pages.ProjectsPage"])
+  })
+})
+
+describe("action confirmation from descriptors (QA B-2)", () => {
+  const MUST_CONFIRM = [
+    "governance.approvals.reject",
+    "build.history.rollback",
+    "agents.org.retire",
+    "agents.kernel_run.cancel",
+    "agents.kernel_run.reject_gate",
+    "plan.initiative.overview.regenerate",
+    "plan.initiative.overview.cancel",
+    "plan.initiative.integrations.disconnect",
+    "plan.plans.reject",
+    "account.billing.cancel",
+    "account.billing.downgrade",
+    "account.security.mfa_disable",
+    "admin.health.rollback_prompt_version",
+  ]
+
+  it.each(MUST_CONFIRM)("%s needs confirmation", (name) => {
+    expect(resolveActionName(name)).not.toBeNull()
+    expect(actionNeedsConfirmation(name)).toBe(true)
+  })
+
+  it("covers every requires_confirmation / destructive action in the catalog", () => {
+    for (const c of caps)
+      for (const a of c.actions)
+        if (a.requires_confirmation || a.destructive) expect(actionNeedsConfirmation(actionEventName(c.id, a.id))).toBe(true)
+  })
+
+  it("resolves the longest capability prefix and leaves plain actions alone", () => {
+    expect(resolveActionName("governance.approvals.approve")?.capability.id).toBe("governance.approvals")
+    expect(actionNeedsConfirmation("governance.approvals.approve")).toBe(false)
+    expect(actionNeedsConfirmation("nope.nothing.here")).toBe(false)
   })
 })
 
