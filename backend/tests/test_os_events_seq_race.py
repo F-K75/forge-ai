@@ -10,7 +10,7 @@ from tests.os_fakes import indexed_db
 
 
 @pytest.mark.asyncio
-async def test_concurrent_emitters_lose_event_for_live_subscriber(monkeypatch):
+async def test_b3_concurrent_emitters_do_not_lose_an_event_for_a_live_subscriber(monkeypatch):
     monkeypatch.setattr(events_module, "GAP_RETRY_SECONDS", 0.01)
     db = await indexed_db() if asyncio.iscoroutinefunction(indexed_db) else indexed_db()
     s = await SessionRepository(db).create(user_id="alice", title="t")
