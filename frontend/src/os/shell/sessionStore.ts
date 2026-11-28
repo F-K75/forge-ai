@@ -19,6 +19,7 @@ import type {
 } from "../contracts"
 
 export const DRAFT_SESSION = "__draft__"
+const MAX_ENDED_TURNS = 32
 
 export interface PlacementChip {
   surface_id: OsId
@@ -55,6 +56,13 @@ export interface SessionThread {
   /** True once the history is loaded (or the thread was created here). */
   loaded: boolean
   status: StreamStatus
+  /**
+   * Turns that already ended (turn.completed / turn.failed), newest last. A
+   * fast deterministic turn can finish on the live stream before the POST
+   * that started it resolves; sendPrompt checks this so it doesn't mark an
+   * already-finished turn as running (which left the composer stuck on Stop).
+   */
+  endedTurnIds?: OsId[]
 }
 
 export function emptyThread(loaded = false): SessionThread {
@@ -235,7 +243,11 @@ export function reduceThread(thread: SessionThread, event: OsEvent): { thread: S
     default:
       break
   }
-  return { thread: { ...thread, messages, runningTurnId, lastSeq: event.seq }, effects }
+  let endedTurnIds = thread.endedTurnIds
+  if ((event.type === "turn.completed" || event.type === "turn.failed") && turnId && !endedTurnIds?.includes(turnId)) {
+    endedTurnIds = [...(endedTurnIds ?? []), turnId].slice(-MAX_ENDED_TURNS)
+  }
+  return { thread: { ...thread, messages, runningTurnId, lastSeq: event.seq, endedTurnIds }, effects }
 }
 
 export function threadFromHistory(messages: SessionMessage[], lastSeq: number): SessionThread {

@@ -267,7 +267,9 @@ export async function sendPrompt(input: SendPromptInput): Promise<OsId | null> {
     store.updateThread(sid, (t) => ({
       ...t,
       loaded: true,
-      runningTurnId: accepted.turn_id,
+      // The stream may already have delivered this turn's end (fast
+      // deterministic turns finish before the POST resolves).
+      runningTurnId: t.endedTurnIds?.includes(accepted.turn_id) ? t.runningTurnId : accepted.turn_id,
       lastSeq: Math.max(t.lastSeq, accepted.after_seq),
       messages: t.messages.map((m) => (m.id === clientTurnId ? { ...m, turn_id: accepted.turn_id } : m)),
     }))

@@ -1,0 +1,57 @@
+import { afterEach, describe, expect, it, vi } from "vitest"
+import type { OsEvent, TurnAccepted } from "../contracts"
+import { osBackend } from "./adapters"
+import { detachSession, sendPrompt } from "./sessionController"
+import { emptyThread, reduceThread, useSessionStore } from "./sessionStore"
+import { useWindowStore } from "./windowStore"
+
+const SID = "ses_race"
+
+function ev(seq: number, type: OsEvent["type"], data: unknown, turn = "turn_fast"): OsEvent {
+  return { v: "forge-os/1", seq, session_id: SID, turn_id: turn, ts: "2026-11-28T10:00:00Z", type, data } as OsEvent
+}
+
+afterEach(() => {
+  detachSession()
+  vi.restoreAllMocks()
+})
+
+// QA (live, no key): a deterministic turn finished on the open stream before
+// the POST that started it resolved; sendPrompt then marked the finished turn
+// as running and the composer stayed on "Stop" for good.
+describe("sendPrompt vs a turn that already ended on the stream", () => {
+  it("does not mark an already-completed turn as running", async () => {
+    useWindowStore.getState().setActiveSession(SID)
+    useSessionStore.getState().setThread(SID, emptyThread(true))
+    vi.spyOn(osBackend, "createTurn").mockImplementation(async () => {
+      // The stream delivers the whole turn first…
+      for (const e of [
+        ev(1, "turn.started", { message_id: "msg_u", prompt_preview: "show my projects" }),
+        ev(2, "turn.completed", { status: "completed" }),
+      ]) {
+        useSessionStore.getState().updateThread(SID, (t) => reduceThread(t, e).thread)
+      }
+      // …then the POST resolves.
+      return { session_id: SID, turn_id: "turn_fast", stream_path: `/v1/os/sessions/${SID}/stream`, after_seq: 0 } as TurnAccepted
+    })
+    await sendPrompt({ prompt: "show my projects" })
+    expect(useSessionStore.getState().threads[SID]?.runningTurnId).toBeNull()
+  })
+
+  it("still marks a turn running when its end has not arrived yet", async () => {
+    useWindowStore.getState().setActiveSession(SID)
+    useSessionStore.getState().setThread(SID, emptyThread(true))
+    vi.spyOn(osBackend, "createTurn").mockResolvedValue({
+      session_id: SID, turn_id: "turn_slow", stream_path: `/v1/os/sessions/${SID}/stream`, after_seq: 0,
+    } as TurnAccepted)
+    await sendPrompt({ prompt: "tell me a joke" })
+    expect(useSessionStore.getState().threads[SID]?.runningTurnId).toBe("turn_slow")
+  })
+
+  it("reduceThread records ended turns (bounded)", () => {
+    let t = emptyThread(true)
+    for (let i = 1; i <= 40; i++) t = reduceThread(t, ev(i, "turn.completed", { status: "completed" }, `turn_${i}`)).thread
+    expect(t.endedTurnIds).toHaveLength(32)
+    expect(t.endedTurnIds?.at(-1)).toBe("turn_40")
+  })
+})
