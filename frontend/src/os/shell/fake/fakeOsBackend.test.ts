@@ -37,7 +37,8 @@ describe("fake OS backend (demo mode)", () => {
     const { events } = await runTurn(prompt)
     for (const e of events) expect(validateOsEvent(e).errors, `${e.type}`).toEqual([])
     expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i + 1))
-    expect(events.at(-1)!.type).toBe("turn.completed")
+    // Chat has no model in demo (as in live no-key mode): the turn fails with llm_unavailable.
+    expect(events.at(-1)!.type).toBe(prompt === "Tell me a joke" ? "turn.failed" : "turn.completed")
   })
 
   it("routes prompts to the owner-example capabilities and presentations", async () => {

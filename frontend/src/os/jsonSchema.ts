@@ -9,7 +9,7 @@
  *
  * Supported: $ref (document-local "#/..."), type (string or list), enum, const,
  * properties, required, additionalProperties (boolean or schema), items,
- * minItems, maxItems, minLength, maxLength (code points), pattern (unicode),
+ * minItems, maxItems, maxProperties, minLength, maxLength (code points), pattern (unicode),
  * minimum, maximum, oneOf, anyOf, allOf.
  * Ignored annotations: $schema, $id, $defs, title, description, format,
  * default, examples, and any "x-*".
@@ -38,6 +38,7 @@ const ASSERTIONS = new Set([
   "items",
   "minItems",
   "maxItems",
+  "maxProperties",
   "minLength",
   "maxLength",
   "pattern",
@@ -206,6 +207,9 @@ function check(
     const props = isPlainObject(schema.properties)
       ? (schema.properties as Record<string, JsonSchema>)
       : {}
+    if (typeof schema.maxProperties === "number" && Object.keys(value).length > schema.maxProperties) {
+      errors.push({ path, message: `more than ${schema.maxProperties} properties` })
+    }
     if (Array.isArray(schema.required)) {
       for (const req of schema.required as string[]) {
         if (!(req in value)) errors.push({ path, message: `missing required property "${req}"` })

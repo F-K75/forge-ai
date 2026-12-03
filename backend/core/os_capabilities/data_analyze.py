@@ -252,6 +252,27 @@ def _sort_key(value: Any) -> Any:
     return (2, 0, str(value))
 
 
+AXIS_RATIO = 20  # series whose peak is >20x smaller than the largest go on a second axis
+
+
+def assign_axes(kind: str, series: List[Dict[str, Any]], data: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Put series far smaller than the largest (deals next to revenue) on the right axis.
+
+    One chart with a secondary axis keeps the shared x and the filter/re-chart
+    paths (one ``chart`` component) intact; splitting would need several.
+    """
+    if kind == "pie" or len(series) < 2:
+        return series
+    peaks = {}
+    for s in series:
+        vals = [abs(r[s["key"]]) for r in data if isinstance(r.get(s["key"]), (int, float)) and not isinstance(r.get(s["key"]), bool)]
+        peaks[s["key"]] = max(vals) if vals else 0.0
+    top = max(peaks.values())
+    if top <= 0:
+        return series
+    return [{**s, "axis": "right"} if 0 < peaks[s["key"]] * AXIS_RATIO < top else s for s in series]
+
+
 def build_chart(ds_columns: Sequence[Column], rows: Sequence[Dict[str, Any]], x: Optional[Column], series: Sequence[Column],
                 kind: Optional[str] = None) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
     """Return ``(chart_props, chart_rows)``: aggregated, bounded and ready for the ``Chart`` component."""
@@ -265,7 +286,7 @@ def build_chart(ds_columns: Sequence[Column], rows: Sequence[Dict[str, Any]], x:
                 point[s.key] = rows[idx].get(s.key)
             data.append(point)
         keys = [{"key": s.key, "label": s.label[:80]} for s in series] or [{"key": "row", "label": "Row"}]
-        return {"kind": kind or "line", "x": "row", "series": keys}, data
+        return {"kind": kind or "line", "x": "row", "series": assign_axes(kind or "line", keys, data)}, data
     if not series:
         counts: Dict[Any, int] = {}
         for row in rows:
@@ -296,10 +317,11 @@ def build_chart(ds_columns: Sequence[Column], rows: Sequence[Dict[str, Any]], x:
         ordered = sorted(totals.items(), key=lambda kv: -kv[1][series[0].key])[:MAX_CATEGORIES]
         default_kind = "bar"
     data = [{x.key: k, **{s: round(v, 6) for s, v in vals.items()}} for k, vals in ordered]
+    chart_kind = kind if kind in CHART_KINDS else default_kind
     return {
-        "kind": kind if kind in CHART_KINDS else default_kind,
+        "kind": chart_kind,
         "x": x.key,
-        "series": [{"key": s.key, "label": s.label[:80]} for s in series],
+        "series": assign_axes(chart_kind, [{"key": s.key, "label": s.label[:80]} for s in series], data),
     }, data
 
 

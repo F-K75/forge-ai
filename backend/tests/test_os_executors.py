@@ -213,6 +213,37 @@ async def test_open_capability_places_capability(env):
     assert evs[0]["data"]["placement"]["capability_id"] == "projects.manage"
 
 
+async def test_open_capability_carries_prompt_param_without_server_params(env):
+    await execute_step(_ctx(env), _step("open_capability", "build.new", prompt="Build me a site for my bakery",
+                                        project_id="proj_a"))
+    evs = await _events(env)
+    placement = evs[0]["data"]["placement"]
+    assert placement["params"] == {"prompt": "Build me a site for my bakery"}
+    assert validate_os_event(evs[0]) == []
+    await execute_step(_ctx(env), _step("open_capability", "projects.manage"))
+    assert "params" not in (await _events(env))[-1]["data"]["placement"]
+
+
+@pytest.mark.parametrize("prompt,expected", [
+    ("Create an agent that triages bugs", {"role": "bug_triager", "department": "engineering"}),
+    ("Create an agent to review pull requests", {"role": "code_reviewer", "department": "engineering"}),
+    ("Make an agent named Scout that summarizes meetings",
+     {"display_name": "Scout", "role": "meeting_summarizer"}),
+    ("Create an agent", {}),
+])
+def test_agent_fields_from_prompt(prompt, expected):
+    assert executors.agent_fields_from_prompt(prompt) == expected
+
+
+async def test_agent_form_prefills_role_from_prompt(env):
+    ctx = _ctx(env, project={"id": "proj_a", "user_id": "alice"})
+    ctx.prompt = "Create an agent that triages bugs"
+    await execute_step(ctx, _step("render_surface", "agents.create", objective=ctx.prompt))
+    model = (await _events(env))[0]["data"]["message"]["createSurface"]["dataModel"]["agent"]
+    assert model["role"] == "bug_triager" and model["department"] == "engineering"
+    assert model["objective"] == "Create an agent that triages bugs"
+
+
 async def test_open_mcp_app(env):
     await execute_step(_ctx(env, project={"id": "proj_a", "user_id": "alice"}),
                        _step("open_mcp_app", "protocols.mcp_app", app_id="app_skill_router"))

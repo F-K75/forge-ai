@@ -25,9 +25,11 @@ export interface ChartCanvasProps {
   kind: string
   data: Record<string, unknown>[]
   x: string
-  series: { key: string; label?: string }[]
+  series: { key: string; label?: string; axis?: "left" | "right" }[]
   /** How values read: axis ticks are compact ("1.6M" / "$1.6M"), tooltips full ("1,600,000"). */
   valueKind?: NumberKind
+  /** How the right-axis series read (when any series has `axis: "right"`). */
+  rightValueKind?: NumberKind
 }
 
 const PALETTE = [COLORS.accent, ...HUE_CYCLE]
@@ -38,10 +40,22 @@ const tooltip = {
   itemStyle: { color: COLORS.ink },
 }
 
-export default function ChartCanvas({ kind, data, x, series, valueKind = "number" }: ChartCanvasProps) {
+export default function ChartCanvas({ kind, data, x, series, valueKind = "number", rightValueKind = "number" }: ChartCanvasProps) {
   const tick = (v: unknown) => (typeof v === "number" ? formatCompact(v, valueKind) : String(v ?? ""))
-  const tip = (v: unknown) => (typeof v === "number" ? formatValue(v, valueKind) : String(v ?? ""))
+  const rightTick = (v: unknown) => (typeof v === "number" ? formatCompact(v, rightValueKind) : String(v ?? ""))
   const valueAxis = { ...axis, tickFormatter: tick, width: 56 }
+  // Series far smaller than the others (deals next to revenue) get their own scale.
+  const dual = series.some((s) => s.axis === "right") && series.some((s) => s.axis !== "right")
+  const side = (s: { axis?: string }) => (dual && s.axis === "right" ? "right" : "left")
+  const kindOf = (name: unknown) =>
+    series.find((s) => (s.label ?? s.key) === name)?.axis === "right" && dual ? rightValueKind : valueKind
+  const tip = (v: unknown, name?: unknown) => (typeof v === "number" ? formatValue(v, kindOf(name)) : String(v ?? ""))
+  const yAxes = (
+    <>
+      <YAxis yAxisId="left" {...valueAxis} />
+      {dual && <YAxis yAxisId="right" orientation="right" {...axis} tickFormatter={rightTick} width={48} />}
+    </>
+  )
   const tipProps = { ...tooltip, formatter: tip }
   const color = (i: number) => PALETTE[i % PALETTE.length]
   const grid = <CartesianGrid stroke={COLORS.hairline} vertical={false} />
@@ -54,11 +68,11 @@ export default function ChartCanvas({ kind, data, x, series, valueKind = "number
         <LineChart data={data}>
           {grid}
           <XAxis dataKey={x} {...axis} />
-          <YAxis {...valueAxis} />
+          {yAxes}
           <Tooltip {...tipProps} />
           {legend}
           {series.map((s, i) => (
-            <Line key={s.key} type="monotone" dataKey={s.key} name={s.label ?? s.key} stroke={color(i)} strokeWidth={2} dot={false} />
+            <Line key={s.key} yAxisId={side(s)} type="monotone" dataKey={s.key} name={s.label ?? s.key} stroke={color(i)} strokeWidth={2} dot={false} />
           ))}
         </LineChart>
       )
@@ -68,11 +82,11 @@ export default function ChartCanvas({ kind, data, x, series, valueKind = "number
         <AreaChart data={data}>
           {grid}
           <XAxis dataKey={x} {...axis} />
-          <YAxis {...valueAxis} />
+          {yAxes}
           <Tooltip {...tipProps} />
           {legend}
           {series.map((s, i) => (
-            <Area key={s.key} type="monotone" dataKey={s.key} name={s.label ?? s.key} stroke={color(i)} fill={color(i)} fillOpacity={0.15} />
+            <Area key={s.key} yAxisId={side(s)} type="monotone" dataKey={s.key} name={s.label ?? s.key} stroke={color(i)} fill={color(i)} fillOpacity={0.15} />
           ))}
         </AreaChart>
       )
@@ -107,11 +121,11 @@ export default function ChartCanvas({ kind, data, x, series, valueKind = "number
         <BarChart data={data}>
           {grid}
           <XAxis dataKey={x} {...axis} />
-          <YAxis {...valueAxis} />
+          {yAxes}
           <Tooltip {...tipProps} cursor={{ fill: COLORS.hairline }} />
           {legend}
           {series.map((s, i) => (
-            <Bar key={s.key} dataKey={s.key} name={s.label ?? s.key} fill={color(i)} radius={[6, 6, 0, 0]} />
+            <Bar key={s.key} yAxisId={side(s)} dataKey={s.key} name={s.label ?? s.key} fill={color(i)} radius={[6, 6, 0, 0]} />
           ))}
         </BarChart>
       )

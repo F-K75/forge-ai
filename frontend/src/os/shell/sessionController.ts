@@ -193,6 +193,7 @@ export function placeSurface(p: SurfacePlacement, sessionId: OsId | null) {
       sessionId,
       sizeHint: p.size_hint,
       focus: p.focus !== false,
+      params: p.params,
     })
   }
 }

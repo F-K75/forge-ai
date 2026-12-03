@@ -57,7 +57,9 @@ describe("surfaceStore lifecycle", () => {
     VALID.forEach(apply)
     expect(store.getState().surfaces.srf_sales).toBeUndefined()
     expect(store.getState().placements.srf_sales).toBeUndefined()
-    expect(store.getState().lastSeq[FIXTURE_SESSION]).toBe(15)
+    expect(store.getState().lastSeq[FIXTURE_SESSION]).toBe(16)
+    // A capability placement keeps its params (build.new opens with the prompt).
+    expect(store.getState().placements.cap_build_1?.params).toEqual({ prompt: "Build me a site for my bakery" })
   })
 
   it("is idempotent under replay: events at or below the last seq are skipped", () => {

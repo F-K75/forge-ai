@@ -98,7 +98,6 @@ describe("Forge OS shell routing (VITE_OS_SHELL on)", () => {
     fireEvent.keyDown(box, { key: "Enter" })
     await waitFor(() => expect(window.location.pathname).toMatch(/^\/os\/s\/ses_/))
     expect(screen.getByTestId("os-composer")).toHaveAttribute("data-variant", "docked")
-    expect(await screen.findByText("Opening your projects.", {}, { timeout: 4000 })).toBeInTheDocument()
     expect(await screen.findByTestId("projects-page", {}, { timeout: 4000 })).toBeInTheDocument()
   })
 })

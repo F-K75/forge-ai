@@ -40,7 +40,7 @@ test.describe('Forge OS shell', () => {
     await expect(page).toHaveURL(/\/os\/s\/[A-Za-z0-9_.:-]+$/)
     const win = page.locator('[data-window-kind="surface"]')
     await expect(win).toBeVisible()
-    await expect(win.getByRole('heading', { name: 'Revenue by region' })).toBeVisible()
+    await expect(win.getByText(/Attach a CSV or JSON file/)).toBeVisible()
     await expect(page.getByTestId('os-nav-panel').getByRole('button', { name: 'Chart revenue by region' })).toBeVisible()
   })
 
@@ -77,7 +77,7 @@ test.describe('Forge OS shell', () => {
     await page.reload()
     await expect(page).toHaveURL(url)
     await expect(page.getByTestId('os-thread')).toContainText('Chart revenue by region')
-    await expect(page.locator('[data-window-kind="surface"]').getByRole('heading', { name: 'Revenue by region' })).toBeVisible()
+    await expect(page.locator('[data-window-kind="surface"]').getByText(/Attach a CSV or JSON file/)).toBeVisible()
   })
 
   test('command palette lists capabilities, sessions and actions', async ({ page }) => {

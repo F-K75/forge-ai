@@ -22,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
@@ -93,7 +94,7 @@ class TurnCtx:
         if await self.rt.turns.is_cancel_requested(self.turn_id):
             raise TurnCancelled()
 
-    async def place(self, step: StepSpec, surface_id: str, title: str) -> None:
+    async def place(self, step: StepSpec, surface_id: str, title: str, params: Optional[Dict[str, Any]] = None) -> None:
         placement = {
             "surface_id": surface_id,
             "presentation": step.presentation or "window",
@@ -102,6 +103,7 @@ class TurnCtx:
             "window_id": step.window_id,
             "size_hint": step.size_hint,
             "focus": step.focus,
+            "params": params or None,
         }
         # Optional placement fields are omitted, not null (closed schema).
         placement = {k: v for k, v in placement.items() if v is not None}
@@ -354,11 +356,56 @@ async def build_models_compare(ctx: TurnCtx, step: StepSpec):
     return [_create(sid, comps)], title[:200]
 
 
+# (keywords, role, department): first match wins. Deterministic, no LLM.
+_AGENT_ROLES = [
+    (("triag",), "bug_triager", "engineering"),
+    (("code review", "review code", "pull request", "review pr", "reviews pr"), "code_reviewer", "engineering"),
+    (("security", "vulnerab", "pentest"), "security_reviewer", "security"),
+    (("test", " qa", "regression"), "qa_tester", "qa"),
+    (("deploy", "release"), "release_manager", "operations"),
+    (("incident", "on-call", "on call", "outage", "monitor"), "incident_responder", "operations"),
+    (("support", "customer", "ticket"), "support_agent", "operations"),
+    (("document", " docs"), "technical_writer", "product"),
+    (("roadmap", "spec", "requirement", "user stor"), "product_manager", "product"),
+    (("design", " ui ", "ux"), "ui_designer", "design"),
+    (("data", "analytic", "sql", "report", "metric"), "data_analyst", "data"),
+]
+_AGENT_DEPARTMENTS = ("engineering", "product", "design", "qa", "operations", "security", "data")
+_AGENT_CLAUSE = re.compile(r"\bagents?\b.*?\b(?:that|which|who|to|for)\s+(.+)", re.I)
+
+
+def agent_fields_from_prompt(prompt: str) -> Dict[str, str]:
+    """Obvious AgentConfigForm fields from a prompt ("Create an agent that triages bugs")."""
+    text = " " + re.sub(r"\s+", " ", prompt or "").strip().lower() + " "
+    out: Dict[str, str] = {}
+    named = re.search(r"\b(?:named|called)\s+[\"']?([A-Za-z][\w\- ]{0,40}?)[\"']?(?:[,.;]|\s+(?:that|which|who|to|for)\b|$)",
+                      (prompt or "").strip())
+    if named:
+        out["display_name"] = named.group(1).strip()[:120]
+    for keywords, role, dept in _AGENT_ROLES:
+        if any(k in text for k in keywords):
+            out["role"], out["department"] = role, dept
+            return out
+    clause = _AGENT_CLAUSE.search(prompt or "")
+    words = re.findall(r"[a-z]+", clause.group(1).lower()) if clause else []
+    if len(words) >= 2 and words[0].endswith("s") and len(words[0]) > 3:
+        # "summarizes meetings" -> "meeting_summarizer"
+        verb = words[0][:-2] if words[0].endswith(("ches", "shes", "sses", "xes")) else words[0][:-1]
+        noun = words[1][:-1] if words[1].endswith("s") and len(words[1]) > 3 else words[1]
+        out["role"] = f"{noun}_{verb}{'r' if verb.endswith('e') else 'er'}"[:64]
+    for dept in _AGENT_DEPARTMENTS:
+        if f" {dept} " in text:
+            out["department"] = dept
+            break
+    return out
+
+
 async def build_agent_form(ctx: TurnCtx, step: StepSpec):
     sid = new_id("srf")
     objective = str(step.params.get("objective") or "")[:500]
     value = {"role": "", "department": "engineering", "model": models_catalog.DEFAULT_TIER,
              "skills": [], "budget_usd": 1.0, "objective": objective}
+    value.update(agent_fields_from_prompt(ctx.prompt or objective))
     ctxt = {"project_id": step.params["project_id"]} if step.params.get("project_id") else {}
     comps = [
         {"id": "root", "component": "Column", "children": ["title", "form"]},
@@ -530,10 +577,19 @@ async def render_surface(ctx: TurnCtx, step: StepSpec) -> None:
         await _save_assistant(ctx, new_id("msg"), None, "plain", surface_ids=[surface_id])
 
 
+# Step params a client-rendered capability may read from its placement (e.g. the
+# Launch page prefills its prompt box). Server-only params never leave the server.
+PLACEMENT_PARAM_KEYS = ("prompt",)
+
+
+def placement_params(step: StepSpec) -> Dict[str, Any]:
+    return {k: step.params[k] for k in PLACEMENT_PARAM_KEYS if isinstance(step.params.get(k), str) and step.params[k].strip()}
+
+
 async def open_capability(ctx: TurnCtx, step: StepSpec) -> None:
     desc = ctx.rt.registry.get(step.capability_id) or {}
     surface_id = new_id("cap")
-    await ctx.place(step, surface_id, desc.get("title") or step.title)
+    await ctx.place(step, surface_id, desc.get("title") or step.title, params=placement_params(step))
     await _save_assistant(ctx, new_id("msg"), None, "plain", surface_ids=[surface_id])
 
 
