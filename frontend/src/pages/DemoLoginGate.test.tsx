@@ -83,13 +83,13 @@ describe('demo sign-in shortcuts', () => {
     expect(screen.getByRole('button', { name: /auto-fill test account/i })).toBeInTheDocument()
   })
 
-  it('a normal sign-in still redirects to /command with the shortcuts hidden', async () => {
+  it('a normal sign-in still redirects to the signed-in home (/os) with the shortcuts hidden', async () => {
     flags.demoLogin = false
     render(<AuthPage />)
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'user@example.com' } })
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Password123!' } })
     fireEvent.click(screen.getAllByRole('button', { name: /^sign in$/i })[0])
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/command', { replace: true }))
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/os', { replace: true }))
     expect(mockLogin).toHaveBeenCalledWith('user@example.com', 'Password123!')
   })
 })
