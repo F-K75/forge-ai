@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { OsEvent, TurnAccepted } from "../contracts"
 import { osBackend } from "./adapters"
-import { detachSession, sendPrompt } from "./sessionController"
+import { STATIC_CAPABILITY_CATALOG } from "../capabilities"
+import { detachSession, launchCapability, launchPrompt, sendPrompt } from "./sessionController"
 import { emptyThread, reduceThread, useSessionStore } from "./sessionStore"
 import { useWindowStore } from "./windowStore"
 
@@ -48,7 +49,38 @@ describe("sendPrompt vs a turn that already ended on the stream", () => {
     expect(useSessionStore.getState().threads[SID]?.runningTurnId).toBe("turn_slow")
   })
 
-  it("reduceThread records ended turns (bounded)", () => {
+})
+
+// Review B-1: palette / library / sidebar opening an a2ui capability showed an
+// empty "ask in the prompt" window. It now requests the surface as an explicit turn.
+describe("launchCapability", () => {
+  const a2uiIds = STATIC_CAPABILITY_CATALOG.capabilities.filter((c) => c.renderer.kind === "a2ui").map((c) => c.id)
+
+  it.each(a2uiIds)("%s is requested from the server, not opened as a placeholder", async (id) => {
+    useWindowStore.getState().setActiveSession(SID)
+    useSessionStore.getState().setThread(SID, emptyThread(true))
+    const before = useWindowStore.getState().workspace.windows.length
+    const create = vi.spyOn(osBackend, "createTurn").mockResolvedValue({
+      session_id: SID, turn_id: "turn_l", stream_path: `/v1/os/sessions/${SID}/stream`, after_seq: 0,
+    } as TurnAccepted)
+    expect(launchCapability(id)).toBeNull()
+    await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+    const req = create.mock.calls[0]![1]
+    expect(req.prompt).toBe(launchPrompt(id))
+    expect(req.prompt).toMatch(new RegExp(`(^|\\s)/${id.replace(/\./g, "\\.")}$`))
+    expect(useWindowStore.getState().workspace.windows.length).toBe(before)
+  })
+
+  it("opens component and legacy capabilities directly, without a turn", () => {
+    const create = vi.spyOn(osBackend, "createTurn")
+    const id = launchCapability("projects.manage")
+    expect(id).toBeTruthy()
+    expect(create).not.toHaveBeenCalled()
+  })
+})
+
+describe("ended turn bookkeeping", () => {
+  it("is bounded", () => {
     let t = emptyThread(true)
     for (let i = 1; i <= 40; i++) t = reduceThread(t, ev(i, "turn.completed", { status: "completed" }, `turn_${i}`)).thread
     expect(t.endedTurnIds).toHaveLength(32)

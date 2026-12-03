@@ -84,6 +84,38 @@ export function openCapability(
   })
 }
 
+/**
+ * The text of an explicit launch turn (`/capability.id` skips classification
+ * on the server, which plans the capability's read-only surface).
+ */
+export function launchPrompt(capabilityId: CapabilityId): string {
+  const title = getCapability(capabilityId)?.title ?? capabilityId
+  return `Open ${title} /${capabilityId}`
+}
+
+/**
+ * Open a capability from a user entry point (palette, library, sidebar pin,
+ * a generated surface's launcher). Capabilities rendered as generated UI
+ * (`renderer.kind === "a2ui"`) have no client view of their own: opening them
+ * directly only showed an empty "ask in the prompt" window (review B-1), so
+ * they are requested from the server as an explicit turn whose surface then
+ * opens in a window. Everything else opens straight away.
+ *
+ * Not for stream placements: `placeSurface` keeps using `openCapability`, so a
+ * placement can never start another turn.
+ */
+export function launchCapability(
+  capabilityId: CapabilityId,
+  opts: Parameters<typeof openCapability>[1] = {},
+): OsId | null {
+  const cap = getCapability(capabilityId)
+  if (cap?.renderer.kind === "a2ui") {
+    void sendPrompt({ prompt: launchPrompt(capabilityId) })
+    return null
+  }
+  return openCapability(capabilityId, opts)
+}
+
 export function openLegacyRoute(route: string, title?: string): OsId {
   return useWindowStore.getState().open({
     kind: "legacy_route",

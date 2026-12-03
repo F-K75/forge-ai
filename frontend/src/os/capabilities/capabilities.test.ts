@@ -69,8 +69,12 @@ describe("resolveCapabilityRenderer", () => {
     expect(Object.keys(CAPABILITY_RENDERERS).filter((k) => !used.has(k))).toEqual([])
   })
 
-  it("returns null for A2UI and shell-owned capabilities", () => {
+  it("returns null for A2UI and shell-owned capabilities (the shell requests a2ui views from the server)", () => {
+    // B-1: a null renderer for an a2ui capability no longer means a placeholder
+    // window: launchCapability turns it into an explicit server turn
+    // (os/shell/sessionController.test.ts covers that path).
     expect(resolveCapabilityRenderer(getStaticCapability("data.analyze")!)).toBeNull()
+    expect(caps.filter((c) => c.renderer.kind === "a2ui").every((c) => resolveCapabilityRenderer(c) === null)).toBe(true)
     expect(resolveCapabilityRenderer(getStaticCapability("system.sessions")!)).toBeNull()
     expect(resolveCapabilityRenderer(getStaticCapability("projects.manage")!)).toBe(CAPABILITY_RENDERERS["pages.ProjectsPage"])
   })

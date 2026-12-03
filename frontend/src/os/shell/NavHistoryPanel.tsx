@@ -12,7 +12,7 @@ import { useUiStore } from "../../store/uiStore"
 import { getCapability, osBackend } from "./adapters"
 import { CATEGORY_ICON } from "./capabilityIcons"
 import { OS_HOME_PATH, osSessionPath } from "./osRoutes"
-import { newSession, openCapability, refreshSessions } from "./sessionController"
+import { launchCapability, newSession, openCapability, refreshSessions } from "./sessionController"
 import { useSessionStore } from "./sessionStore"
 import { useWindowStore } from "./windowStore"
 
@@ -236,7 +236,7 @@ export function NavHistoryPanel({ overlay = false, onClose }: NavHistoryPanelPro
                     <button
                       type="button"
                       onClick={() => {
-                        openCapability(c.id)
+                        launchCapability(c.id)
                         onClose?.()
                       }}
                       className={`${row} text-muted hover:bg-ink/[0.04] hover:text-ink`}

@@ -9,7 +9,7 @@ import { CAPABILITY_CATEGORIES, type CapabilityDescriptor } from "../contracts"
 import { useUiStore } from "../../store/uiStore"
 import { useCapabilities } from "./adapters"
 import { CATEGORY_ICON, CATEGORY_LABEL } from "./capabilityIcons"
-import { openCapability } from "./sessionController"
+import { launchCapability } from "./sessionController"
 
 export function matchCapability(c: CapabilityDescriptor, q: string): boolean {
   if (!q) return true
@@ -66,7 +66,7 @@ export function CapabilityLibrary({ embedded = false }: { embedded?: boolean }) 
                     <li key={c.id} className="group relative">
                       <button
                         type="button"
-                        onClick={() => openCapability(c.id)}
+                        onClick={() => launchCapability(c.id)}
                         className="flex w-full items-start gap-3 rounded-md px-3 py-2 pr-10 text-left transition-colors hover:bg-ink/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                       >
                         <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-ink/[0.06] text-muted">

@@ -32,6 +32,7 @@ import { PanelDock } from "./PanelDock"
 import {
   cancelActiveTurn,
   newSession,
+  launchCapability,
   openCapability,
   openLegacyRoute,
   openSession,
@@ -396,5 +397,5 @@ const postAction = (_sid: string, req: UserActionRequest) => {
   )
 }
 const openCapabilityFromSurface = (id: string, params?: Record<string, unknown>) => {
-  openCapability(id, { params: params ?? {} })
+  launchCapability(id, { params: params ?? {} })
 }
