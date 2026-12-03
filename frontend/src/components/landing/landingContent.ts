@@ -3,7 +3,7 @@
  *
  * Every number here is a product fact taken from the codebase, not a
  * marketing metric. Keep them in sync when the product changes:
- * - 40 skills / 9 domains: backend/skills/<skill>/SKILL.md and SkillDomain in
+ * - 104 skills / 9 domains: backend/skills/<skill>/SKILL.md and SkillDomain in
  *   backend/core/skill_engine.py
  * - 8 cloud providers: _register_default_providers in backend/core/llm/router.py
  *   (Anthropic, OpenAI, Azure OpenAI, Gemini, Groq, Mistral, OpenRouter,
@@ -19,7 +19,7 @@
 export const PROTOCOLS_LIVE = ["MCP", "MCP Apps", "A2A", "AG-UI", "A2UI", "AI SDK UI"] as const;
 
 export const STATS = [
-  { value: "40", label: "Skills in the engine", note: "SKILL.md, routed by task" },
+  { value: "104", label: "Skills in the engine", note: "SKILL.md, routed by task" },
   { value: "9", label: "Skill domains", note: "Engineering to design tools" },
   { value: "8", label: "Cloud model providers", note: "Plus Ollama, vLLM and LiteLLM" },
   { value: "6/13", label: "Protocols with adapters / in scope", note: "MCP, A2A, AG-UI and more" },

@@ -13,7 +13,7 @@ or replaced.
 
 | Claim | Verdict | Evidence | Action |
 |---|---|---|---|
-| 40 skills in the engine | True | 40 `skills/*/SKILL.md` directories | Kept |
+| 104 skills in the engine | True | 104 `skills/*/SKILL.md` directories | Updated from 40 |
 | 9 skill domains | True | `core/skill_engine.py:27` (`SkillDomain`, 9 members) | Kept |
 | Skills routed by task, permissions checked | True | `core/skill_engine.py:634` (`route_for_task`), `:47` (`SkillPermissionError`) | Kept |
 | 9 cloud model providers | False (8) | `core/llm/router.py:1320-1402` registers Anthropic, OpenAI, OpenRouter, Gemini, Groq, Together, Mistral, Azure OpenAI. The audit's "9" counts Ollama, which is self-hosted | Stat now 8, note "Plus Ollama, vLLM and LiteLLM"; FAQ and feature card say eight |

@@ -187,7 +187,7 @@ const FEATURES: { icon: LucideIcon; title: string; body: string; hue: Hue; at: s
   {
     icon: Sparkles,
     title: "Skills",
-    body: "40 skills across 9 domains. The engine routes each task to the skills it needs, with permissions checked.",
+    body: "104 skills across 9 domains. The engine routes each task to the skills it needs, with permissions checked.",
     hue: "teal",
     at: "30% 100%",
     Vignette: SkillsVignette,
