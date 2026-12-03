@@ -171,7 +171,7 @@ class TestFileBasedCatalog(unittest.TestCase):
     def test_catalog_loads_every_skill_directory(self) -> None:
         dirs = sorted(p.parent.name for p in DEFAULT_CATALOG_DIR.glob("*/SKILL.md"))
         self.assertEqual(DEFAULT_CATALOG_DIR, BACKEND_DIR / "skills")
-        self.assertGreaterEqual(len(dirs), 36)
+        self.assertGreaterEqual(len(dirs), 104)
         self.assertEqual(sorted(s.name for s in self.catalog), dirs)
         for skill in self.catalog:
             self.assertEqual(skill.source_path, f"{skill.name}/SKILL.md")
@@ -197,11 +197,11 @@ class TestFileBasedCatalog(unittest.TestCase):
             for candidate in prefixes + parts:
                 self.assertFalse(fnmatch.fnmatch(candidate, pat), f".dockerignore '{pat}' excludes {sample}")
 
-    def test_every_domain_has_at_least_four_skills(self) -> None:
+    def test_every_domain_has_at_least_eleven_skills(self) -> None:
         for domain in SkillDomain:
             with self.subTest(domain=domain.value):
                 count = sum(1 for s in self.catalog if s.domain == domain)
-                self.assertGreaterEqual(count, 4)
+                self.assertGreaterEqual(count, 11)
 
     def test_every_dependency_exists_and_graph_is_acyclic(self) -> None:
         for skill in self.catalog:
@@ -291,6 +291,9 @@ class TestFileBasedCatalog(unittest.TestCase):
             # data_engineering
             ("data_engineer", "engineering", "Stream order events through Kafka with a consumer group and watch consumer lag", "streaming-event-pipelines"),
             ("data_engineer", "engineering", "Rename a column with zero downtime using expand and contract in Alembic", "zero-downtime-migrations"),
+            # design_tools
+            ("designer", "design", "Add dark mode with semantic color tokens and a theme switch", "theming-dark-mode"),
+            ("designer", "design", "Redesign the checkout form with inline validation and clear field errors", "form-ux-patterns"),
         ]
         for role, dept, objective, expected in cases:
             with self.subTest(objective=objective):
