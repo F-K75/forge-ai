@@ -116,6 +116,29 @@ export function launchCapability(
   return openCapability(capabilityId, opts)
 }
 
+/**
+ * Project scope for a generated-surface action. A capability that requires a
+ * project (agents.create, …) was refused with "This capability needs a
+ * project" whenever the OS session is not project-bound, even though the user
+ * has an active project. Add the active project unless the surface already
+ * names one; the server still authorises it (load_project + permissions).
+ */
+export function withActionProject<T extends { a2ui: { action: { name: string; context: Record<string, unknown> } } }>(
+  req: T,
+  activeProjectId: string | null,
+): T {
+  const action = req.a2ui.action
+  if (!activeProjectId || typeof action.context.project_id === "string") return req
+  const parts = action.name.split(".")
+  let requires = false
+  for (let cut = parts.length - 1; cut >= 2 && !requires; cut--) {
+    const cap = getCapability(parts.slice(0, cut).join("."))
+    if (cap) requires = cap.requires_project === true
+  }
+  if (!requires) return req
+  return { ...req, a2ui: { ...req.a2ui, action: { ...action, context: { ...action.context, project_id: activeProjectId } } } }
+}
+
 export function openLegacyRoute(route: string, title?: string): OsId {
   return useWindowStore.getState().open({
     kind: "legacy_route",

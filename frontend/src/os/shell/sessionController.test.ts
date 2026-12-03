@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import type { OsEvent, TurnAccepted } from "../contracts"
 import { osBackend } from "./adapters"
 import { STATIC_CAPABILITY_CATALOG } from "../capabilities"
-import { detachSession, launchCapability, launchPrompt, sendPrompt } from "./sessionController"
+import { detachSession, launchCapability, launchPrompt, sendPrompt, withActionProject } from "./sessionController"
 import { emptyThread, reduceThread, useSessionStore } from "./sessionStore"
 import { useWindowStore } from "./windowStore"
 
@@ -85,5 +85,26 @@ describe("ended turn bookkeeping", () => {
     for (let i = 1; i <= 40; i++) t = reduceThread(t, ev(i, "turn.completed", { status: "completed" }, `turn_${i}`)).thread
     expect(t.endedTurnIds).toHaveLength(32)
     expect(t.endedTurnIds?.at(-1)).toBe("turn_40")
+  })
+})
+
+// Live QA: "Create agent" on a generated form was refused with "This capability
+// needs a project" because the OS session is not project-bound.
+describe("withActionProject", () => {
+  const req = (name: string, context: Record<string, unknown> = {}) => ({
+    action_id: "a1", session_id: SID,
+    a2ui: { version: "1.0" as const, action: { name, surfaceId: "srf", sourceComponentId: "b", timestamp: "2026-12-03T10:00:00Z", context } },
+  })
+
+  it("adds the active project to actions of project-bound capabilities", () => {
+    expect(withActionProject(req("agents.create.create", { role: "x" }), "p1").a2ui.action.context).toEqual({ role: "x", project_id: "p1" })
+  })
+
+  it("keeps a project the surface already names, and leaves other actions alone", () => {
+    expect(withActionProject(req("agents.create.create", { project_id: "p0" }), "p1").a2ui.action.context.project_id).toBe("p0")
+    const plain = req("models.compare.compare")
+    expect(withActionProject(plain, "p1")).toBe(plain)
+    const none = req("agents.create.create")
+    expect(withActionProject(none, null)).toBe(none)
   })
 })

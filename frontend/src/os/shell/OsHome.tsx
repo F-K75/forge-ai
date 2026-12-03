@@ -19,6 +19,7 @@ import { DemoBanner } from "../../components/DemoBanner"
 import { NotificationsBell } from "../../components/NotificationsBell"
 import { openCommandPalette } from "../../lib/commandPalette"
 import { useAuthStore } from "../../store/authStore"
+import { useActiveProject } from "../../hooks/useActiveProject"
 import type { UserActionRequest } from "../contracts"
 import { GenUIProvider, actionNeedsConfirmation, osBackend, surfaceStore } from "./adapters"
 import { ConfirmDialogHost, consumeConfirmation, requestConfirm } from "./ConfirmDialog"
@@ -33,7 +34,7 @@ import {
   cancelActiveTurn,
   newSession,
   launchCapability,
-  openCapability,
+  withActionProject,
   reattachActiveSession,
   openLegacyRoute,
   openSession,
@@ -192,6 +193,10 @@ export default function OsHome() {
 
   useUrlSync()
   useShellShortcuts(composerRef)
+  const { activeProjectId } = useActiveProject()
+  useEffect(() => {
+    activeProjectForActions = activeProjectId ?? null
+  }, [activeProjectId])
 
   // Coming back to the tab re-attaches a stream that closed meanwhile (S-3).
   useEffect(() => {
@@ -405,7 +410,11 @@ export default function OsHome() {
 }
 
 /** Generated-surface actions go through the same backend as turns (the fake in demo mode). */
-const postAction = (_sid: string, req: UserActionRequest) => {
+/** Kept current by OsHome (useActiveProject) for postAction, which lives outside React. */
+let activeProjectForActions: string | null = null
+
+const postAction = (_sid: string, raw: UserActionRequest) => {
+  const req = withActionProject(raw, activeProjectForActions)
   const a = req.a2ui.action
   const confirmed = consumeConfirmation(a.surfaceId, a.sourceComponentId)
   return osBackend.sendAction(
