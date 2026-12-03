@@ -270,6 +270,9 @@ class TestFileBasedCatalog(unittest.TestCase):
             # software_engineering
             ("backend_engineer", "engineering", "Move the slow PDF export into a background job queue with a dead letter queue", "background-jobs-queues"),
             ("backend_engineer", "engineering", "Ship a v2 endpoint without a breaking change and deprecate v1 with a sunset header", "api-versioning-compatibility"),
+            # ai_engineering
+            ("ml_engineer", "engineering", "Fine-tune a smaller model with LoRA on our support transcripts", "fine-tuning-workflows"),
+            ("ml_engineer", "engineering", "Add Langfuse LLM tracing with token usage and prompt version per call", "llm-observability-tracing"),
         ]
         for role, dept, objective, expected in cases:
             with self.subTest(objective=objective):
