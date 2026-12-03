@@ -1,7 +1,8 @@
 # Forge — Backend API Reference
 
-Base URL: `http://localhost:8000` in development. Interactive OpenAPI docs at
-`/docs`.
+Base URL: your Forge API host, e.g. `https://api.<your-domain>` in production
+(`http://localhost:8000` in local development). Interactive OpenAPI docs are
+served at `/docs` on the same host.
 
 **Versioning:** every route below is canonically served under the `/v1/`
 prefix (e.g. `/v1/builds`). The legacy root-level paths (e.g. `/builds`) still
