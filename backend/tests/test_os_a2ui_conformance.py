@@ -30,16 +30,19 @@ def _load(name: str) -> Any:
     return json.loads((VENDOR / name).read_text(encoding="utf-8"))
 
 
+def _catalog() -> Any:
+    return json.loads((SHARED / "forge-ember.catalog.json").read_text(encoding="utf-8"))
+
+
 def _registry() -> Registry:
     # The official envelope resolves components through "catalog.json#/$defs/anyComponent".
-    # Plug the Forge Ember catalog into that slot, so components are checked against
-    # the official envelope (ComponentCommon + unevaluatedProperties) and our catalog.
-    catalog = json.loads((SHARED / "forge-ember.catalog.json").read_text(encoding="utf-8"))
-    catalog.pop("$id")
-    catalog["$defs"]["anyComponent"] = {"oneOf": [{"$ref": f"#/components/{n}"} for n in catalog["components"]]}
+    # Plug the Forge Ember catalog document, unmodified, into that slot (and under its
+    # own $id, which its internal refs resolve against), so components are checked
+    # against the official envelope (ComponentCommon + unevaluatedProperties) and our catalog.
+    catalog = Resource.from_contents(_catalog())
     resources = [(BASE + n, Resource.from_contents(_load(n))) for n in
-                 ("agent_to_renderer.json", "renderer_to_agent.json", "common_types.json")]
-    resources.append((BASE + "catalog.json", Resource.from_contents(catalog)))
+                 ("agent_to_renderer.json", "renderer_to_agent.json", "common_types.json", "catalog_definition.json")]
+    resources += [(BASE + "catalog.json", catalog), (_catalog()["$id"], catalog)]
     return Registry().with_resources(resources)
 
 
@@ -97,6 +100,17 @@ def test_forge_catalog_components_fit_the_official_envelope(component: Any) -> N
 @pytest.mark.parametrize("action", _user_actions() if VENDOR.is_dir() else [])
 def test_forge_user_actions_are_official_a2ui_v1(action: Any) -> None:
     assert _errors("renderer_to_agent.json", action) == []
+
+
+def test_forge_catalog_is_an_official_a2ui_v1_catalog_document() -> None:
+    # Validated as-is: no test-time patching of $defs.anyComponent / anyFunction.
+    assert _errors("catalog_definition.json", _catalog()) == []
+
+
+def test_catalog_any_component_covers_every_component() -> None:
+    catalog = _catalog()
+    refs = [r["$ref"] for r in catalog["$defs"]["anyComponent"]["oneOf"]]
+    assert refs == [f"#/components/{n}" for n in catalog["components"]]
 
 
 def test_official_schema_rejects_legacy_forge_a2ui_v1_surface() -> None:

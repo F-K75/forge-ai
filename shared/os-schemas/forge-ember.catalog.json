@@ -1575,6 +1575,129 @@
   },
   "functions": {},
   "$defs": {
+    "anyComponent": {
+      "description": "Any Forge Ember component (the official A2UI envelope resolves components through this definition).",
+      "oneOf": [
+        {
+          "$ref": "#/components/Column"
+        },
+        {
+          "$ref": "#/components/Row"
+        },
+        {
+          "$ref": "#/components/Card"
+        },
+        {
+          "$ref": "#/components/Tabs"
+        },
+        {
+          "$ref": "#/components/Divider"
+        },
+        {
+          "$ref": "#/components/Text"
+        },
+        {
+          "$ref": "#/components/Heading"
+        },
+        {
+          "$ref": "#/components/Callout"
+        },
+        {
+          "$ref": "#/components/Badge"
+        },
+        {
+          "$ref": "#/components/KeyValueList"
+        },
+        {
+          "$ref": "#/components/MetricRow"
+        },
+        {
+          "$ref": "#/components/ProgressBar"
+        },
+        {
+          "$ref": "#/components/LinkList"
+        },
+        {
+          "$ref": "#/components/CodeView"
+        },
+        {
+          "$ref": "#/components/DataTable"
+        },
+        {
+          "$ref": "#/components/Chart"
+        },
+        {
+          "$ref": "#/components/FilterBar"
+        },
+        {
+          "$ref": "#/components/ComparisonTable"
+        },
+        {
+          "$ref": "#/components/Checklist"
+        },
+        {
+          "$ref": "#/components/StatusList"
+        },
+        {
+          "$ref": "#/components/Timeline"
+        },
+        {
+          "$ref": "#/components/AgentRoster"
+        },
+        {
+          "$ref": "#/components/ApprovalCard"
+        },
+        {
+          "$ref": "#/components/ConflictList"
+        },
+        {
+          "$ref": "#/components/EvalTable"
+        },
+        {
+          "$ref": "#/components/CostBreakdown"
+        },
+        {
+          "$ref": "#/components/Button"
+        },
+        {
+          "$ref": "#/components/TextField"
+        },
+        {
+          "$ref": "#/components/Select"
+        },
+        {
+          "$ref": "#/components/Toggle"
+        },
+        {
+          "$ref": "#/components/Form"
+        },
+        {
+          "$ref": "#/components/LivePreview"
+        },
+        {
+          "$ref": "#/components/DeployPanel"
+        },
+        {
+          "$ref": "#/components/ExecutionTimeline"
+        },
+        {
+          "$ref": "#/components/WorkflowCanvas"
+        },
+        {
+          "$ref": "#/components/AgentConfigForm"
+        },
+        {
+          "$ref": "#/components/ProjectGrid"
+        },
+        {
+          "$ref": "#/components/CapabilityLauncher"
+        }
+      ]
+    },
+    "anyFunction": {
+      "description": "Forge exposes no renderer-side functions, so no function call is valid.",
+      "not": {}
+    },
     "ComponentId": {
       "type": "string",
       "pattern": "^[A-Za-z_][A-Za-z0-9_-]{0,63}$"
