@@ -85,4 +85,39 @@ describe("startWorkspaceSync", () => {
     expect(useWindowStore.getState().workspace.version).toBe(7)
     h.stop()
   })
+
+  // Review S-5: the local default id could win the first sync (client clock
+  // ahead / never-saved server workspace) and every PUT then 404ed.
+  it("adopts the server id when the local mirror on ws_default wins the first sync", async () => {
+    const server = ws(0, [], { id: "wsp_server", updated_at: "2000-01-01T00:00:00.000Z" })
+    const put = vi.fn(async (body: WorkspaceState) => ({ ...body, version: body.version + 1 }))
+    const transport: WorkspaceTransport = { getCurrent: vi.fn(async () => server), put }
+    localStorage.clear()
+    useWindowStore.getState().hydrate({ ...emptyWorkspace(), id: "ws_default", windows: [win("local")], updated_at: "2099-01-01T00:00:00.000Z" })
+    localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(useWindowStore.getState().workspace))
+    const h = startWorkspaceSync({ transport, debounceMs: 50 })
+    await vi.runOnlyPendingTimersAsync()
+    await h.flush()
+    expect(put).toHaveBeenCalled()
+    expect(put.mock.calls.every(([b]) => b.id === "wsp_server")).toBe(true)
+    expect(useWindowStore.getState().workspace.id).toBe("wsp_server")
+    expect(useWindowStore.getState().workspace.windows.map((w) => w.surface_id)).toEqual(["local"])
+    h.stop()
+  })
+
+  it("never pushes another workspace's mirror (other account / device): the server wins", async () => {
+    const server = ws(0, [win("theirs")], { id: "wsp_b" })
+    const put = vi.fn(async (body: WorkspaceState) => ({ ...body, version: body.version + 1 }))
+    const transport: WorkspaceTransport = { getCurrent: vi.fn(async () => server), put }
+    localStorage.clear()
+    useWindowStore.getState().hydrate({ ...emptyWorkspace(), id: "wsp_a", version: 9, windows: [win("old")], updated_at: "2099-01-01T00:00:00.000Z" })
+    localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(useWindowStore.getState().workspace))
+    const h = startWorkspaceSync({ transport, debounceMs: 50 })
+    await vi.runOnlyPendingTimersAsync()
+    await h.flush()
+    expect(put).not.toHaveBeenCalled()
+    expect(useWindowStore.getState().workspace.id).toBe("wsp_b")
+    expect(useWindowStore.getState().workspace.windows.map((w) => w.surface_id)).toEqual(["theirs"])
+    h.stop()
+  })
 })
