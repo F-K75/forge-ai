@@ -584,6 +584,19 @@ export interface CompositeComponentProps<P extends JsonObject = JsonObject> {
   dispatch: (actionProp: string, context?: JsonObject) => void
   /** Write a value back to a bound data-model path (inputs only). */
   write: (binding: A2UIDataBinding, value: unknown) => void
+  /**
+   * Two-way binding (A2UI v1.0): for every top-level prop the surface bound
+   * with `{"@path"}`, the concrete (scope-resolved) data-model pointer it
+   * resolved from. `props` carries the resolved values; write edits back with
+   * `setValue(bindings.<prop>, value)`. Optional (additive).
+   */
+  bindings?: Readonly<Record<string, JsonPointer>>
+  /**
+   * Write `value` at data-model pointer `path` of this surface. Only pointers
+   * at or below one of `bindings` are accepted. Returns false when the write
+   * is refused (unbound path, malformed pointer, data-model size cap).
+   */
+  setValue?: (path: JsonPointer, value: unknown) => boolean
 }
 
 /** Stream subscription API (WS-B `os/stream`) consumed by the shell (WS-A). */

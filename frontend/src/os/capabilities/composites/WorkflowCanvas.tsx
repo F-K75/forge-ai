@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import ReactFlow, {
   Background,
   Controls,
@@ -81,11 +81,14 @@ export function WorkflowCanvasView({
   edges: rawEdges,
   editable = true,
   onSave,
+  onChange,
 }: {
   nodes?: unknown
   edges?: unknown
   editable?: boolean
   onSave?: (graph: JsonObject) => void
+  /** Called with the edited graph after each user change. */
+  onChange?: (graph: { nodes: WorkflowNode[]; edges: WorkflowEdge[] }) => void
 }) {
   const [nodes, setNodes] = useState<Node[]>(() => toFlowNodes(rawNodes))
   const [edges, setEdges] = useState<Edge[]>(() => toFlowEdges(rawEdges))
@@ -103,6 +106,15 @@ export function WorkflowCanvasView({
       return [...ns, { id: `step_${n}`, position: { x: 40 + (ns.length % 4) * 220, y: 40 + Math.floor(ns.length / 4) * 140 }, data: { label: `Step ${n}` } }]
     })
   const graph = useMemo(() => toWorkflowGraph(nodes, edges), [nodes, edges])
+  // Report user edits (not React Flow's own measuring passes) to the host.
+  const lastGraph = useRef<string | null>(null)
+  useEffect(() => {
+    const serialized = JSON.stringify(graph)
+    if (lastGraph.current === null) lastGraph.current = serialized
+    if (serialized === lastGraph.current) return
+    lastGraph.current = serialized
+    onChange?.(graph)
+  }, [graph, onChange])
   return (
     <div className="flex h-full min-h-[420px] flex-col gap-2" data-testid="os-workflow-canvas">
       {editable || onSave ? (
@@ -152,14 +164,25 @@ export function WorkflowCanvasView({
 /**
  * Node canvas for workflow.design. "Save workflow" dispatches the surface's
  * `save` action with `{nodes, edges}`; the server turns it into a kernel plan
- * template (backend/core/os_capabilities/workflow.py).
+ * template (backend/core/os_capabilities/workflow.py). Edits are written back
+ * to the data-model paths bound to `nodes` / `edges`, when bound.
  */
-export default function WorkflowCanvas({ props, dispatch }: CompositeComponentProps<WorkflowCanvasProps>) {
+export default function WorkflowCanvas({ props, dispatch, bindings, setValue }: CompositeComponentProps<WorkflowCanvasProps>) {
+  const nodesPath = bindings?.nodes
+  const edgesPath = bindings?.edges
+  const onChange =
+    setValue && (nodesPath !== undefined || edgesPath !== undefined)
+      ? (graph: { nodes: WorkflowNode[]; edges: WorkflowEdge[] }) => {
+          if (nodesPath !== undefined) setValue(nodesPath, graph.nodes)
+          if (edgesPath !== undefined) setValue(edgesPath, graph.edges)
+        }
+      : undefined
   return (
     <WorkflowCanvasView
       nodes={props.nodes}
       edges={props.edges}
       editable={props.editable !== false}
+      onChange={onChange}
       onSave={props.save ? (graph) => dispatch("save", graph) : undefined}
     />
   )

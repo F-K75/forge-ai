@@ -69,6 +69,21 @@ function componentActionState(actions: Record<string, ActionEntry>, surfaceId: s
   return { pending, error }
 }
 
+/** Concrete pointer of every top-level composite prop that is a `{"@path"}` binding. */
+function compositeBindings(rawProps: Record<string, unknown>, binding: BindingContext): Record<string, JsonPointer> {
+  const out: Record<string, JsonPointer> = {}
+  for (const [key, value] of Object.entries(rawProps)) {
+    if (isDataBinding(value)) out[key] = resolvePointer(value["@path"], binding)
+  }
+  return out
+}
+
+/** A composite may only write at or below a pointer the surface bound for it. */
+function isWithinBindings(pointer: JsonPointer, bindings: Record<string, JsonPointer>): boolean {
+  if (typeof pointer !== "string") return false
+  return Object.values(bindings).some((b) => pointer === b || (b !== "" && pointer.startsWith(b + "/")) || b === "")
+}
+
 function useRegistryVersion() {
   const [version, bump] = useReducer((n: number) => n + 1, 0)
   useEffect(() => onRegistryChange(bump), [])
@@ -130,13 +145,16 @@ function SurfaceTree({
   const { surfaceId, components, dataModel } = surface
   let budget = MAX_NODES
 
-  const write = (pointer: JsonPointer, value: unknown) => {
-    store.getState().writeData(surfaceId, pointer, value)
-  }
+  const write = (pointer: JsonPointer, value: unknown): boolean => store.getState().writeData(surfaceId, pointer, value)
 
+  // Action contexts resolve their `{"@path"}` entries against the data model
+  // as it is when the action fires (A2UI v1.0), not the render-time snapshot,
+  // so values the user just typed are always carried.
   const dispatchFor =
     (node: A2UIComponent) => (action: unknown, binding: BindingContext, extraContext?: JsonObject, hint?: DispatchHint) => {
-      void dispatcher.dispatch({ surfaceId, componentId: node.id, action, binding, extraContext, hint })
+      const latest = store.getState().surfaces[surfaceId]?.dataModel ?? binding.dataModel
+      const current: BindingContext = { ...binding, dataModel: latest }
+      void dispatcher.dispatch({ surfaceId, componentId: node.id, action, binding: current, extraContext, hint })
     }
 
   const renderNode = (id: string, scope: JsonPointer | null, key: string, ancestors: readonly string[]): ReactNode => {
@@ -181,6 +199,7 @@ function SurfaceTree({
       delete rawProps.id
       delete rawProps.component
       const props = resolveDeep(rawProps, binding) as JsonObject
+      const bindings = compositeBindings(rawProps, binding)
       element = (
         <entry.Component
           surfaceId={surfaceId}
@@ -190,6 +209,8 @@ function SurfaceTree({
           write={(b: A2UIDataBinding, value: unknown) => {
             if (isDataBinding(b)) write(resolvePointer(b["@path"], binding), value)
           }}
+          bindings={bindings}
+          setValue={(pointer: JsonPointer, value: unknown) => isWithinBindings(pointer, bindings) && write(pointer, value)}
         />
       )
     }

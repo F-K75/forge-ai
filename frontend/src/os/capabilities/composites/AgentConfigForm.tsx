@@ -114,17 +114,42 @@ export function AgentConfigFormView({
   )
 }
 
+/** The bound value with the form's fields applied; keys the form doesn't own are kept. */
+function mergeAgentConfig(base: unknown, config: AgentConfig): JsonObject {
+  const out: JsonObject =
+    base && typeof base === "object" && !Array.isArray(base) && !isBinding(base) ? { ...(base as JsonObject) } : {}
+  out.role = config.role
+  if (config.department !== undefined) out.department = config.department
+  if (config.display_name !== undefined) out.display_name = config.display_name
+  if (config.model !== undefined) out.model = config.model
+  if (config.skills !== undefined) out.skills = config.skills
+  if (typeof config.budget_usd === "number" && Number.isFinite(config.budget_usd)) out.budget_usd = config.budget_usd
+  else delete out.budget_usd
+  return out
+}
+
 /**
- * Agent configuration form. Edits are written back to the bound data-model
- * path when the surface bound `value`; "Create agent" dispatches the
- * surface's `submit` action (`agents.create.create`) with the config.
+ * Agent configuration form. Two-way bound: when the surface bound `value`
+ * (`{"@path": "/agent"}`), every edit is written back to that data-model
+ * path with `setValue(bindings.value, …)` (keys the form doesn't own, such
+ * as `objective`, are kept); "Create agent" dispatches the surface's
+ * `submit` action (`agents.create.create`) with the current config as its
+ * context.
  */
-export default function AgentConfigForm({ props, dispatch, write }: CompositeComponentProps<AgentConfigFormProps>) {
-  const binding = isBinding(props.value) ? props.value : null
+export default function AgentConfigForm({ props, dispatch, write, bindings, setValue }: CompositeComponentProps<AgentConfigFormProps>) {
+  const pointer = bindings?.value
+  // Older hosts passed the raw binding through instead of a resolved value.
+  const rawBinding = isBinding(props.value) ? props.value : null
+  const onChange =
+    pointer !== undefined && setValue
+      ? (config: AgentConfig) => void setValue(pointer, mergeAgentConfig(props.value, config))
+      : rawBinding
+        ? (config: AgentConfig) => write(rawBinding, toAgentConfigPayload(config))
+        : undefined
   return (
     <AgentConfigFormView
       value={props.value}
-      onChange={binding ? (config) => write(binding, toAgentConfigPayload(config)) : undefined}
+      onChange={onChange}
       onSubmit={(config) => dispatch("submit", toAgentConfigPayload(config))}
     />
   )
