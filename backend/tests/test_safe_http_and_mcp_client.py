@@ -782,3 +782,335 @@ async def test_mcp_client_blocks_unsafe_endpoints_before_any_request(mcp_resolve
 
 def test_a2a_url_validator_keeps_messages():
     assert validate_a2a_remote_url("http://agent.example/rpc")[1] == "Remote A2A agents must use https://"
+
+
+# --------------------------------------------------------------------------- #
+# tools/list pagination, SSE resumption (Last-Event-ID), server->client requests
+# --------------------------------------------------------------------------- #
+
+import threading  # noqa: E402
+
+import mcp.types as mt  # noqa: E402
+import uvicorn  # noqa: E402
+from mcp import MCPError  # noqa: E402
+from mcp.server.mcpserver import Context  # noqa: E402
+from mcp.shared.message import ServerMessageMetadata  # noqa: E402
+
+import core.protocol_gateway as pg  # noqa: E402
+
+
+def _rpc_server(on_request, *, log: Optional[list] = None):
+    """Mock stateful server: lifecycle handled here, other traffic routed to `on_request(request, payload)`."""
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content) if request.content else {}
+        if log is not None:
+            log.append(
+                {
+                    "verb": request.method,
+                    "payload": payload,
+                    "headers": {k.lower(): v for k, v in request.headers.items()},
+                    "pinned": request.extensions.get("forge_pinned_addresses"),
+                }
+            )
+        if request.method == "POST" and payload.get("method") == "initialize":
+            return httpx.Response(
+                200,
+                headers={"Mcp-Session-Id": "s-1"},
+                json={"jsonrpc": "2.0", "id": payload["id"], "result": {"protocolVersion": "2025-11-25"}},
+            )
+        if request.method == "POST" and payload.get("method") == "notifications/initialized":
+            return httpx.Response(202)
+        return await on_request(request, payload)
+
+    return httpx.MockTransport(handler)
+
+
+def _sse(*parts: str, error: Optional[Exception] = None) -> httpx.Response:
+    async def gen():
+        for p in parts:
+            yield p.encode()
+        if error is not None:
+            raise error
+
+    return httpx.Response(200, headers={"Content-Type": "text/event-stream"}, content=gen())
+
+
+def _ev(msg: Dict[str, Any], event_id: Optional[str] = None) -> str:
+    head = f"id: {event_id}\n" if event_id else ""
+    return head + "event: message\ndata: " + json.dumps(msg) + "\n\n"
+
+
+async def test_mcp_tools_list_follows_next_cursor(mcp_resolver):
+    pages = {None: (["a", "b"], "c1"), "c1": (["c"], "c2"), "c2": (["d"], None)}
+    log: list = []
+
+    async def on_request(request, payload):
+        tools, nxt = pages[(payload.get("params") or {}).get("cursor")]
+        result: Dict[str, Any] = {"tools": [{"name": n} for n in tools]}
+        if nxt:
+            result["nextCursor"] = nxt
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": payload["id"], "result": result})
+
+    client = StreamableHTTPMCPClient(transport=_rpc_server(on_request, log=log), resolver=mcp_resolver)
+    assert [t["name"] for t in await client.list_tools(ENDPOINT)] == ["a", "b", "c", "d"]
+    listed = [e["payload"]["params"] for e in log if e["payload"].get("method") == "tools/list"]
+    assert listed == [{}, {"cursor": "c1"}, {"cursor": "c2"}]
+
+
+async def test_mcp_tools_list_pagination_is_capped_and_stops_on_repeated_cursor(mcp_resolver, monkeypatch):
+    monkeypatch.setattr(pg, "MCP_LIST_TOOLS_MAX_PAGES", 4)
+    calls: list = []
+
+    async def endless(request, payload):
+        calls.append(payload["params"])
+        n = len(calls)
+        result = {"tools": [{"name": f"t{n}"}], "nextCursor": f"c{n}"}
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": payload["id"], "result": result})
+
+    client = StreamableHTTPMCPClient(transport=_rpc_server(endless), resolver=mcp_resolver)
+    assert [t["name"] for t in await client.list_tools(ENDPOINT)] == ["t1", "t2", "t3", "t4"]
+    assert len(calls) == 4
+
+    looping: list = []
+
+    async def loop_cursor(request, payload):
+        looping.append(payload["params"])
+        result = {"tools": [{"name": "x"}], "nextCursor": "same"}
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": payload["id"], "result": result})
+
+    client = StreamableHTTPMCPClient(transport=_rpc_server(loop_cursor), resolver=mcp_resolver)
+    assert len(await client.list_tools(ENDPOINT)) == 2
+    assert looping == [{}, {"cursor": "same"}]
+
+
+async def test_mcp_sse_resumes_with_last_event_id_after_stream_closes(mcp_resolver):
+    log: list = []
+
+    async def on_request(request, payload):
+        if request.method == "POST":
+            # priming event (id, empty data) + a progress notification, then the server closes the stream
+            return _sse(
+                "id: ev-1\nretry: 10\ndata: \n\n",
+                _ev({"jsonrpc": "2.0", "method": "notifications/progress", "params": {}}, "ev-2"),
+            )
+        assert request.method == "GET"
+        rid = next(e["payload"]["id"] for e in log if e["payload"].get("method") == "tools/list")
+        return _sse(_ev({"jsonrpc": "2.0", "id": rid, "result": {"tools": [{"name": "resumed"}]}}, "ev-3"))
+
+    client = StreamableHTTPMCPClient(transport=_rpc_server(on_request, log=log), resolver=mcp_resolver)
+    assert await client.list_tools(ENDPOINT) == [{"name": "resumed"}]
+    get = log[-1]
+    assert get["verb"] == "GET"
+    assert get["headers"]["last-event-id"] == "ev-2"
+    assert get["headers"]["accept"] == "text/event-stream"
+    assert get["headers"]["mcp-session-id"] == "s-1"
+    assert get["headers"]["mcp-protocol-version"] == "2025-11-25"
+    assert "content-type" not in get["headers"]
+    assert get["pinned"] == (PUBLIC_IP,)
+
+
+async def test_mcp_sse_resumes_after_dropped_connection(mcp_resolver):
+    log: list = []
+
+    async def on_request(request, payload):
+        if request.method == "POST":
+            return _sse(
+                _ev({"jsonrpc": "2.0", "method": "notifications/message", "params": {}}, "e-7"),
+                error=httpx.ReadError("connection reset"),
+            )
+        rid = next(e["payload"]["id"] for e in log if e["payload"].get("method") == "tools/call")
+        return _sse(_ev({"jsonrpc": "2.0", "id": rid, "result": {"content": [{"type": "text", "text": "ok"}]}}))
+
+    client = StreamableHTTPMCPClient(transport=_rpc_server(on_request, log=log), resolver=mcp_resolver)
+    res = await client.call_tool(ENDPOINT, "x", {})
+    assert res["content"][0]["text"] == "ok"
+    assert [e["verb"] for e in log][-2:] == ["POST", "GET"]
+    assert log[-1]["headers"]["last-event-id"] == "e-7"
+
+
+async def test_mcp_drop_without_event_id_is_a_transport_error(mcp_resolver):
+    log: list = []
+
+    async def on_request(request, payload):
+        return _sse(_ev({"jsonrpc": "2.0", "method": "notifications/message"}), error=httpx.ReadError("reset"))
+
+    client = StreamableHTTPMCPClient(transport=_rpc_server(on_request, log=log), resolver=mcp_resolver)
+    with pytest.raises(MCPClientError, match="transport error"):
+        await client.list_tools(ENDPOINT)
+    assert "GET" not in [e["verb"] for e in log]
+
+
+async def test_mcp_sse_resumption_is_bounded(mcp_resolver):
+    log: list = []
+    counter = {"n": 0}
+
+    async def on_request(request, payload):
+        counter["n"] += 1
+        return _sse(f"id: p-{counter['n']}\ndata: \n\n")  # never delivers the response
+
+    client = StreamableHTTPMCPClient(transport=_rpc_server(on_request, log=log), resolver=mcp_resolver)
+    with pytest.raises(MCPClientError, match="after 2 resumption attempt"):
+        await client.list_tools(ENDPOINT)
+    gets = [e for e in log if e["verb"] == "GET"]
+    assert len(gets) == pg.MCP_MAX_SSE_RESUME_ATTEMPTS == 2
+    assert [g["headers"]["last-event-id"] for g in gets] == ["p-1", "p-2"]
+
+
+async def test_mcp_sse_resumption_rejected_by_server(mcp_resolver):
+    async def on_request(request, payload):
+        if request.method == "GET":
+            return httpx.Response(405)
+        return _sse("id: p-1\ndata: \n\n")
+
+    client = StreamableHTTPMCPClient(transport=_rpc_server(on_request), resolver=mcp_resolver)
+    with pytest.raises(MCPClientError, match=r"resumption failed \(HTTP 405\)"):
+        await client.list_tools(ENDPOINT)
+
+
+async def test_mcp_sse_resumption_ignores_unsafe_event_ids(mcp_resolver):
+    log: list = []
+
+    async def on_request(request, payload):
+        return _sse("id: bad id\x7f\ndata: \n\n")
+
+    client = StreamableHTTPMCPClient(transport=_rpc_server(on_request, log=log), resolver=mcp_resolver)
+    with pytest.raises(MCPClientError, match="ended without a response$"):
+        await client.list_tools(ENDPOINT)
+    assert "GET" not in [e["verb"] for e in log]
+
+
+async def test_mcp_sse_resumption_uses_dns_pinning():
+    class RebindOnFourth:
+        def __init__(self):
+            self.calls = 0
+
+        def __call__(self, host, port):
+            self.calls += 1
+            return _gai(PUBLIC_IP if self.calls < 4 else PRIVATE_IP, port=port)
+
+    log: list = []
+
+    async def on_request(request, payload):
+        return _sse("id: p-1\ndata: \n\n")
+
+    resolver = RebindOnFourth()
+    client = StreamableHTTPMCPClient(transport=_rpc_server(on_request, log=log), resolver=resolver)
+    with pytest.raises(BlockedDestinationError):
+        await client.list_tools(ENDPOINT)  # init, notified, tools/list POST, then the GET resolves privately
+    assert resolver.calls == 4
+    assert "GET" not in [e["verb"] for e in log]  # never dialled
+
+
+async def test_mcp_server_requests_on_post_stream_are_answered(mcp_resolver):
+    log: list = []
+
+    async def on_request(request, payload):
+        if "method" not in payload:  # our replies
+            return httpx.Response(202)
+        rid = payload["id"]
+        return _sse(
+            _ev({"jsonrpc": "2.0", "id": 41, "method": "sampling/createMessage", "params": {}}),
+            _ev({"jsonrpc": "2.0", "id": "p-1", "method": "ping"}),
+            _ev({"jsonrpc": "2.0", "id": rid, "result": {"tools": [{"name": "t"}]}}),
+        )
+
+    client = StreamableHTTPMCPClient(transport=_rpc_server(on_request, log=log), resolver=mcp_resolver)
+    assert await client.list_tools(ENDPOINT) == [{"name": "t"}]
+    replies = [e for e in log if "method" not in e["payload"]]
+    assert [r["payload"] for r in replies] == [
+        {"jsonrpc": "2.0", "id": 41, "error": {"code": -32601, "message": "Method not supported"}},
+        {"jsonrpc": "2.0", "id": "p-1", "result": {}},
+    ]
+    for r in replies:
+        assert r["verb"] == "POST"
+        assert r["headers"]["mcp-session-id"] == "s-1"
+        assert r["headers"]["content-type"] == "application/json"
+        assert r["pinned"] == (PUBLIC_IP,)
+
+
+async def test_mcp_server_request_flood_is_capped(mcp_resolver, monkeypatch):
+    monkeypatch.setattr(pg, "MCP_MAX_SERVER_REQUESTS_PER_EXCHANGE", 3)
+    replies: list = []
+
+    async def on_request(request, payload):
+        if "method" not in payload:
+            replies.append(payload)
+            return httpx.Response(202)
+        return _sse(*[_ev({"jsonrpc": "2.0", "id": i, "method": "roots/list"}) for i in range(10)])
+
+    client = StreamableHTTPMCPClient(transport=_rpc_server(on_request), resolver=mcp_resolver)
+    with pytest.raises(MCPClientError, match="too many server-to-client requests"):
+        await client.list_tools(ENDPOINT)
+    assert len(replies) == 3
+
+
+class _LiveServer:
+    """Run an ASGI app on 127.0.0.1 with uvicorn (real streaming, unlike TestClient)."""
+
+    def __init__(self, app) -> None:
+        self.server = uvicorn.Server(
+            uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning", lifespan="on")
+        )
+        self.thread = threading.Thread(target=self.server.run, daemon=True)
+
+    async def __aenter__(self) -> int:
+        self.thread.start()
+        for _ in range(500):
+            if self.server.started:
+                break
+            await asyncio.sleep(0.01)
+        assert self.server.started
+        return self.server.servers[0].sockets[0].getsockname()[1]
+
+    async def __aexit__(self, *exc) -> None:
+        self.server.should_exit = True
+        await asyncio.to_thread(self.thread.join, 5)
+
+
+class _StreamingBridge(httpx.AsyncBaseTransport):
+    """Inner transport seam forwarding (after policy + pinning) to the live local server, streaming."""
+
+    def __init__(self, port: int) -> None:
+        self.port, self.inner, self.log = port, httpx.AsyncHTTPTransport(), []
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        body = await request.aread()
+        payload = json.loads(body) if body else {}
+        self.log.append({"verb": request.method, "payload": payload})
+        url = request.url.copy_with(scheme="http", host="127.0.0.1", port=self.port)
+        return await self.inner.handle_async_request(
+            httpx.Request(request.method, url, headers=request.headers, content=body)
+        )
+
+async def test_mcp_sdk_server_requests_on_post_stream_do_not_hang(mcp_resolver):
+
+    srv = MCPServer("server-requests")
+
+    @srv.tool(description="Ping the client, then ask for roots")
+    async def probe(ctx: Context) -> str:
+        session = ctx.request_context.session
+        meta = ServerMessageMetadata(related_request_id=ctx.request_id)
+        await session.send_request(mt.PingRequest(), mt.EmptyResult, metadata=meta)
+        try:
+            await session.send_request(mt.ListRootsRequest(), mt.ListRootsResult, metadata=meta)
+        except MCPError as exc:
+            return f"pong; roots refused: {exc.error.code} {exc.error.message}"
+        return "pong; roots answered"
+
+    app = srv.streamable_http_app(
+        json_response=False,
+        stateless_http=False,
+        transport_security=TransportSecuritySettings(allowed_hosts=["mcp.test"]),
+    )
+    async with _LiveServer(app) as port:
+        bridge = _StreamingBridge(port)
+        client = _client(bridge, mcp_resolver, timeout_seconds=5)
+        try:
+            result = await client.call_tool(ENDPOINT, "probe", {})
+        finally:
+            await client.aclose()
+            await bridge.inner.aclose()
+    assert result["content"][0]["text"] == "pong; roots refused: -32601 Method not supported"
+    replies = [e["payload"] for e in bridge.log if e["verb"] == "POST" and "method" not in e["payload"]]
+    assert [("result" in r, r.get("error", {}).get("code")) for r in replies] == [(True, None), (False, -32601)]

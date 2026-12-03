@@ -223,6 +223,12 @@ MCP_CLIENT_INFO: Dict[str, str] = {"name": "forge-ai-mcp-gateway", "version": "1
 _MCP_ACCEPT = "application/json, text/event-stream"
 _MCP_SESSION_ID_RE = re.compile(r"^[\x21-\x7e]{1,256}$")
 JSONRPC_METHOD_NOT_FOUND_CODE = -32601
+_MCP_EVENT_ID_RE = re.compile(r"^[\x21-\x7e]{1,256}$")  # echoed back in the Last-Event-ID header
+MCP_MAX_SSE_RESUME_ATTEMPTS = 2  # GET + Last-Event-ID reconnects per request
+MCP_MAX_SSE_RETRY_DELAY_SECONDS = 1.0  # cap on a server-requested `retry:` delay
+MCP_MAX_SERVER_REQUESTS_PER_EXCHANGE = 16  # server->client requests answered per request
+MCP_LIST_TOOLS_MAX_PAGES = 20  # tools/list pages followed via nextCursor
+MCP_MAX_CURSOR_LENGTH = 1024
 
 
 class MCPClientError(ValueError):
@@ -248,6 +254,25 @@ class _MCPHTTPResult:
     status: int
     headers: httpx.Headers
     message: Optional[Dict[str, Any]] = None
+    sse: bool = False
+
+
+@dataclass
+class _SSEExchange:
+    """Per-request state shared by a POST's SSE stream and its GET resumptions."""
+
+    endpoint_url: str
+    headers: Dict[str, str]
+    expect_id: Any = None
+    last_event_id: Optional[str] = None
+    retry_ms: Optional[int] = None
+    bytes_read: int = 0
+    resuming: bool = False
+    resumes: int = 0
+    server_requests_answered: int = 0
+
+    def awaiting_resume(self, result: _MCPHTTPResult) -> bool:
+        return self.expect_id is not None and result.status == 200 and result.sse and result.message is None
 
 
 class StreamableHTTPMCPClient:
@@ -325,6 +350,50 @@ class StreamableHTTPMCPClient:
         payload: Optional[Dict[str, Any]] = None,
         expect_id: Any = None,
     ) -> _MCPHTTPResult:
+        """One JSON-RPC exchange, resuming a dropped SSE response stream if possible.
+
+        When a POST's SSE stream ends (or the connection drops) before the
+        response arrives and the server tagged its events with `id`, the
+        stream is resumed with `GET` + `Last-Event-ID` (MCP Streamable HTTP
+        "Resumability and Redelivery"), at most MCP_MAX_SSE_RESUME_ATTEMPTS
+        times. Every resume goes through the same pinned transport, URL
+        policy, byte budget (shared across the whole exchange) and deadline.
+        """
+        exch = _SSEExchange(endpoint_url=endpoint_url, headers=headers, expect_id=expect_id)
+        result = await self._send_once(method, endpoint_url, headers=headers, payload=payload, exch=exch)
+        if not exch.awaiting_resume(result):
+            return result
+        for _attempt in range(MCP_MAX_SSE_RESUME_ATTEMPTS):
+            if not exch.last_event_id:
+                break
+            delay = min(MCP_MAX_SSE_RETRY_DELAY_SECONDS, max(0.0, (exch.retry_ms or 0) / 1000.0))
+            if delay:
+                await asyncio.sleep(delay)
+            resume_headers = {k: v for k, v in headers.items() if k.lower() != "content-type"}
+            resume_headers["Accept"] = "text/event-stream"
+            resume_headers["Last-Event-ID"] = exch.last_event_id
+            exch.resuming = True
+            exch.resumes += 1
+            resumed = await self._send_once("GET", endpoint_url, headers=resume_headers, payload=None, exch=exch)
+            if resumed.status != 200:
+                raise MCPClientError(f"External MCP SSE stream resumption failed (HTTP {resumed.status})")
+            if resumed.message is not None:
+                return resumed
+        if exch.resumes:
+            raise MCPClientError(
+                f"External MCP SSE stream ended without a response after {exch.resumes} resumption attempt(s)"
+            )
+        raise MCPClientError("External MCP SSE stream ended without a response")
+
+    async def _send_once(
+        self,
+        method: str,
+        endpoint_url: str,
+        *,
+        headers: Dict[str, str],
+        payload: Optional[Dict[str, Any]],
+        exch: "_SSEExchange",
+    ) -> _MCPHTTPResult:
         ok, err = check_url_static(endpoint_url, allowlisted_hosts=self._transport.allowlisted_hosts, label="MCP")
         if not ok:
             raise BlockedDestinationError(err or "Invalid external MCP endpoint URL")
@@ -341,14 +410,15 @@ class StreamableHTTPMCPClient:
                             f"External MCP server attempted disallowed HTTP redirect ({resp.status_code})"
                         )
                     result = _MCPHTTPResult(status=resp.status_code, headers=resp.headers)
-                    if expect_id is None or resp.status_code != 200:
+                    if exch.expect_id is None or resp.status_code != 200:
                         return result
                     ctype = resp.headers.get("content-type", "").split(";")[0].strip().lower()
                     if ctype == "text/event-stream":
-                        result.message = await self._read_sse_response(resp, expect_id)
-                    elif ctype == "application/json":
+                        result.sse = True
+                        result.message = await self._read_sse_response(resp, exch)
+                    elif ctype == "application/json" and not exch.resuming:
                         raw = await read_capped_body(resp, self.MAX_RESPONSE_BYTES, label="External MCP")
-                        result.message = self._match_json_response(raw, expect_id)
+                        result.message = self._match_json_response(raw, exch.expect_id)
                     else:
                         raise MCPClientError("External MCP server returned an unsupported content type")
                     return result
@@ -369,6 +439,16 @@ class StreamableHTTPMCPClient:
             and ("result" in msg or "error" in msg)
         )
 
+    @staticmethod
+    def _is_server_request(msg: Any) -> bool:
+        return (
+            isinstance(msg, dict)
+            and isinstance(msg.get("method"), str)
+            and "id" in msg
+            and "result" not in msg
+            and "error" not in msg
+        )
+
     def _match_json_response(self, raw: bytes, expect_id: Any) -> Dict[str, Any]:
         try:
             parsed = json.loads(raw.decode("utf-8"))
@@ -382,35 +462,80 @@ class StreamableHTTPMCPClient:
             raise MCPClientError("External MCP server returned non-object JSON-RPC payload")
         raise MCPClientError("External MCP server returned no response matching the request id")
 
-    async def _read_sse_response(self, resp: httpx.Response, expect_id: Any) -> Dict[str, Any]:
-        """Parse an SSE stream and return the JSON-RPC response matching `expect_id`.
+    async def _answer_server_request(self, exch: "_SSEExchange", msg: Dict[str, Any]) -> None:
+        """Reply to a server->client request seen on a response stream.
 
-        Server notifications / requests interleaved before the response are
-        skipped. The whole stream is capped at MAX_RESPONSE_BYTES; the caller's
-        deadline bounds its duration.
+        `ping` is answered with an empty result; anything else (sampling,
+        elicitation, roots, ...) gets JSON-RPC -32601 so the server does not
+        wait forever on a client that will never handle it. Replies are POSTed
+        through the same pinned transport and capped per exchange.
+        """
+        rid = msg.get("id")
+        if isinstance(rid, bool) or not isinstance(rid, (str, int)):
+            return  # not a valid JSON-RPC request id; nothing addressable to answer
+        if exch.server_requests_answered >= MCP_MAX_SERVER_REQUESTS_PER_EXCHANGE:
+            raise MCPClientError("External MCP server sent too many server-to-client requests")
+        exch.server_requests_answered += 1
+        if msg.get("method") == "ping":
+            reply: Dict[str, Any] = {"jsonrpc": "2.0", "id": rid, "result": {}}
+        else:
+            reply = {
+                "jsonrpc": "2.0",
+                "id": rid,
+                "error": {"code": JSONRPC_METHOD_NOT_FOUND_CODE, "message": "Method not supported"},
+            }
+        reply_headers = {k: v for k, v in exch.headers.items() if k.lower() != "last-event-id"}
+        reply_headers["Accept"] = _MCP_ACCEPT
+        reply_headers["Content-Type"] = "application/json"
+        try:
+            sent = await self._send_once(
+                "POST",
+                exch.endpoint_url,
+                headers=reply_headers,
+                payload=reply,
+                exch=_SSEExchange(endpoint_url=exch.endpoint_url, headers=reply_headers, expect_id=None),
+            )
+            if sent.status not in (200, 202, 204):
+                logger.debug("MCP server rejected reply to %r (HTTP %s)", msg.get("method"), sent.status)
+        except (MCPClientError, SafeHTTPError):
+            logger.debug("MCP reply to server request %r failed", msg.get("method"), exc_info=True)
+
+    async def _read_sse_response(self, resp: httpx.Response, exch: "_SSEExchange") -> Optional[Dict[str, Any]]:
+        """Parse an SSE stream and return the JSON-RPC response matching the exchange.
+
+        Server notifications are skipped; server->client requests are answered
+        (see `_answer_server_request`). `id` / `retry` fields are tracked for
+        resumption. Returns None when the stream ends (or drops after an event
+        id was seen) before the response, so the caller can resume. The byte
+        budget is shared by every stream of the exchange; the caller's
+        deadline bounds each stream's duration.
         """
         decoder = codecs.getincrementaldecoder("utf-8")(errors="strict")
-        total = 0
         pending = ""
         data_lines: List[str] = []
         event_type = ""
 
-        def _dispatch() -> Optional[Dict[str, Any]]:
+        async def _dispatch() -> Optional[Dict[str, Any]]:
             nonlocal data_lines, event_type
             data, etype = "\n".join(data_lines), event_type
             data_lines, event_type = [], ""
             if not data or etype not in ("", "message"):
                 return None
             try:
-                msg = json.loads(data)
+                parsed = json.loads(data)
             except json.JSONDecodeError as exc:
                 raise MCPClientError("External MCP server sent a malformed SSE event") from exc
-            return msg if self._is_response_for(msg, expect_id) else None
+            for msg in parsed if isinstance(parsed, list) else [parsed]:
+                if self._is_response_for(msg, exch.expect_id):
+                    return msg
+                if self._is_server_request(msg):
+                    await self._answer_server_request(exch, msg)
+            return None
 
-        def _feed_line(line: str) -> Optional[Dict[str, Any]]:
+        async def _feed_line(line: str) -> Optional[Dict[str, Any]]:
             nonlocal event_type
             if line == "":
-                return _dispatch()
+                return await _dispatch()
             if line.startswith(":"):
                 return None
             name, _, value = line.partition(":")
@@ -420,12 +545,20 @@ class StreamableHTTPMCPClient:
                 data_lines.append(value)
             elif name == "event":
                 event_type = value
-            return None  # `id` / `retry` are not needed without resumption
+            elif name == "id":
+                if value == "":
+                    exch.last_event_id = None
+                elif _MCP_EVENT_ID_RE.match(value):
+                    exch.last_event_id = value
+                # else: unusable as a header value -> keep the previous id
+            elif name == "retry" and value.isdigit():
+                exch.retry_ms = int(value[:9])
+            return None
 
         try:
             async for chunk in resp.aiter_bytes():
-                total += len(chunk)
-                if total > self.MAX_RESPONSE_BYTES:
+                exch.bytes_read += len(chunk)
+                if exch.bytes_read > self.MAX_RESPONSE_BYTES:
                     raise MCPClientError("External MCP SSE response exceeded 512 KB safety limit")
                 pending += decoder.decode(chunk)
                 # Hold a trailing CR: it may be the first half of a CRLF.
@@ -434,17 +567,24 @@ class StreamableHTTPMCPClient:
                 lines = work.replace("\r\n", "\n").replace("\r", "\n").split("\n")
                 pending = lines.pop() + pending
                 for line in lines:
-                    found = _feed_line(line)
+                    found = await _feed_line(line)
                     if found is not None:
                         return found
             pending += decoder.decode(b"", final=True)
         except UnicodeDecodeError as exc:
             raise MCPClientError("External MCP server sent non-UTF-8 SSE data") from exc
+        except httpx.TimeoutException:
+            raise
+        except httpx.TransportError:
+            # Dropped connection: resumable only if the server gave us an event id.
+            if exch.last_event_id:
+                return None
+            raise
         for line in pending.replace("\r\n", "\n").replace("\r", "\n").split("\n") + [""]:
-            found = _feed_line(line)
+            found = await _feed_line(line)
             if found is not None:
                 return found
-        raise MCPClientError("External MCP SSE stream ended without a response")
+        return None
 
     # ---- lifecycle -------------------------------------------------------- #
 
@@ -573,11 +713,29 @@ class StreamableHTTPMCPClient:
         raise MCPClientError("External MCP session could not be re-established")
 
     async def list_tools(self, endpoint_url: str) -> List[Dict[str, Any]]:
-        res = await self._request(endpoint_url, "tools/list", {})
-        if "error" in res:
-            raise ValueError(str(res["error"])[:240])
-        tools = (res.get("result") or {}).get("tools") or []
-        return [t for t in tools if isinstance(t, dict) and t.get("name")]
+        """`tools/list`, following `nextCursor` for at most MCP_LIST_TOOLS_MAX_PAGES pages."""
+        collected: List[Dict[str, Any]] = []
+        seen_cursors: Set[str] = set()
+        params: Dict[str, Any] = {}
+        for _page in range(MCP_LIST_TOOLS_MAX_PAGES):
+            res = await self._request(endpoint_url, "tools/list", params)
+            if "error" in res:
+                raise ValueError(str(res["error"])[:240])
+            result = res.get("result") if isinstance(res.get("result"), dict) else {}
+            tools = result.get("tools") if isinstance(result.get("tools"), list) else []
+            collected.extend(t for t in tools if isinstance(t, dict) and t.get("name"))
+            cursor = result.get("nextCursor")
+            if not isinstance(cursor, str) or not cursor:
+                return collected
+            if len(cursor) > MCP_MAX_CURSOR_LENGTH or cursor in seen_cursors:
+                logger.warning("MCP tools/list pagination stopped: invalid or repeated cursor from %s", endpoint_url)
+                return collected
+            seen_cursors.add(cursor)
+            params = {"cursor": cursor}
+        logger.warning(
+            "MCP tools/list pagination stopped after %d pages for %s", MCP_LIST_TOOLS_MAX_PAGES, endpoint_url
+        )
+        return collected
 
     async def call_tool(
         self, endpoint_url: str, tool_name: str, arguments: Dict[str, Any]
