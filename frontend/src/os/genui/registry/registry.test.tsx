@@ -271,7 +271,9 @@ describe("registry component behaviour", () => {
 
     renderSample("ApprovalCard", onDispatch)
     fireEvent.click(screen.getByRole("button", { name: "Approve" }))
-    expect(onDispatch.mock.lastCall?.[2]).toEqual({ gateId: "g1" })
+    // QA (live): the extra key must match the action input_schema (gate_id), or the
+    // server refuses the decision with "Action input failed validation".
+    expect(onDispatch.mock.lastCall?.[2]).toEqual({ gate_id: "g1" })
     expect(onDispatch.mock.lastCall?.[3]).toMatchObject({ riskLevel: "high" })
     fireEvent.click(screen.getByRole("button", { name: "Reject" }))
     expect(onDispatch.mock.lastCall?.[0]).toEqual({ event: { name: "reject_gate" } })
