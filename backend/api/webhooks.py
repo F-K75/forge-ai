@@ -8,6 +8,7 @@ from core.models import User, PaginationParams, utcnow
 from core.database import get_db, paginated_query
 from core.security import validate_webhook_url
 from core.audit import record_audit_log
+from core.encryption import encrypt_field
 from api.auth import get_current_user
 
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
@@ -62,11 +63,15 @@ async def create_webhook(
 
     db = await get_db()
 
+    # The plaintext is returned exactly once (below); at rest it is stored
+    # Fernet-encrypted and only decrypted when a delivery is signed.
+    signing_secret = _generate_secret()
     webhook = {
         "id": f"wh_{secrets.token_urlsafe(16)}",
         "user_id": current_user.id,
         "url": req.url,
-        "secret": _generate_secret(),
+        "secret": encrypt_field(signing_secret),
+        "secret_encrypted": True,
         "events": req.events,
         "active": req.active,
         "created_at": utcnow(),
@@ -87,7 +92,7 @@ async def create_webhook(
         active=webhook["active"],
         created_at=webhook["created_at"],
         last_triggered=None,
-        secret=webhook["secret"],
+        secret=signing_secret,
     )
 
 
@@ -103,7 +108,7 @@ async def list_webhooks(
         page=params.page,
         per_page=params.per_page,
         sort=[("created_at", -1)],
-        projection={"_id": 0, "secret": 0},
+        projection={"_id": 0, "secret": 0, "secret_encrypted": 0},
     )
     return PaginatedWebhooks(
         webhooks=result.items,

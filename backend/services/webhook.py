@@ -9,6 +9,7 @@ import httpx
 
 from core.config import get_settings
 from core.database import get_db, get_redis
+from core.encryption import cipher
 from core.security import validate_webhook_url
 
 settings = get_settings()
@@ -48,6 +49,18 @@ async def deliver_webhook(url: str, payload: Dict[str, Any], secret: str) -> boo
         return False
 
 
+def signing_secret(stored: str, encrypted: bool) -> str:
+    """Return the plaintext signing secret for a stored webhook secret.
+
+    Secrets are Fernet-encrypted at rest (``secret_encrypted: True``); rows
+    created before that (and not yet migrated) hold plaintext. Raises if an
+    encrypted secret can't be decrypted rather than signing with ciphertext.
+    """
+    if not encrypted:
+        return stored
+    return cipher.decrypt(stored.encode()).decode()
+
+
 async def queue_webhook_delivery(
     user_id: str,
     event_type: str,
@@ -65,7 +78,10 @@ async def queue_webhook_delivery(
             "id": f"wh_{utcnow().timestamp()}",
             "webhook_id": webhook["id"],
             "url": webhook["url"],
+            # Stored form (ciphertext) only: the plaintext never sits in Redis;
+            # it's decrypted by the worker right before signing.
             "secret": webhook["secret"],
+            "secret_encrypted": bool(webhook.get("secret_encrypted")),
             "event_type": event_type,
             "payload": payload,
             "attempts": 0,
@@ -92,7 +108,7 @@ async def process_webhook_queue() -> None:
             success = await deliver_webhook(
                 item["url"],
                 item["payload"],
-                item["secret"]
+                signing_secret(item["secret"], item.get("secret_encrypted", False)),
             )
             
             if not success:

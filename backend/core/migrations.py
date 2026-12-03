@@ -193,6 +193,29 @@ async def _migration_os_indexes(db) -> None:
     await ensure_os_indexes(db)
 
 
+@migration(7, "encrypt_webhook_secrets", "Encrypt outgoing-webhook signing secrets at rest.")
+async def _migration_encrypt_webhook_secrets(db) -> None:
+    # Rows created before secrets were encrypted hold plaintext and no
+    # ``secret_encrypted`` flag. Encrypt each in place; the update is guarded
+    # on the flag so a rerun (or a concurrent run) never double-encrypts.
+    from core.encryption import encrypt_field
+
+    unflagged = {"secret_encrypted": {"$ne": True}}
+    encrypted = 0
+    webhooks = db["webhooks"]
+    async for doc in webhooks.find(unflagged, {"_id": 0, "id": 1, "secret": 1}):
+        secret = doc.get("secret")
+        if not secret or not doc.get("id"):
+            continue
+        result = await webhooks.update_one(
+            {"id": doc["id"], "secret": secret, **unflagged},
+            {"$set": {"secret": encrypt_field(secret), "secret_encrypted": True}},
+        )
+        encrypted += result.modified_count
+    if encrypted:
+        logger.info("Migration v7 (encrypt_webhook_secrets) encrypted %d webhook secret(s)", encrypted)
+
+
 async def run_downgrades(db, target_version: int = 0) -> List[dict]:
     """Roll back applied migrations down to *target_version* (exclusive).
 

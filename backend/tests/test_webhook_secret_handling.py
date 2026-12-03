@@ -45,7 +45,13 @@ def test_create_returns_the_stored_secret_once(webhook_client):
     body = r.json()
     (stored,) = db.webhooks.docs
 
-    assert body["secret"] == stored["secret"]
+    # Encrypted at rest; only the creation response carries the plaintext.
+    from core.encryption import decrypt_field
+
+    assert stored["secret_encrypted"] is True
+    assert stored["secret"] != body["secret"]
+    assert body["secret"] not in str(stored)
+    assert decrypt_field(stored["secret"]) == body["secret"]
     assert len(body["secret"]) >= 40  # secrets.token_urlsafe(32)
 
     # A second webhook gets its own secret -- never a shared value.
@@ -79,7 +85,8 @@ async def test_deliveries_are_signed_with_the_secret_returned_at_creation(webhoo
         "/webhooks/", json={"url": "https://hooks.example.com/a", "events": ["build.completed"]}
     ).json()
 
-    # 1. Queueing copies the stored secret onto the delivery item.
+    # 1. Queueing copies the stored (encrypted) secret onto the delivery item:
+    #    the plaintext never lands in Redis.
     pushed = []
 
     class _Redis:
@@ -110,7 +117,9 @@ async def test_deliveries_are_signed_with_the_secret_returned_at_creation(webhoo
     monkeypatch.setattr(webhook_service, "get_db", _get_db)
     await webhook_service.queue_webhook_delivery("u1", "build.completed", {"build_id": "b1"})
     (item,) = pushed
-    assert item["secret"] == created["secret"]
+    assert item["secret"] != created["secret"]
+    assert item["secret_encrypted"] is True
+    assert created["secret"] not in json.dumps(item)
 
     # 2. Delivery signs with that secret; a receiver holding the value from
     #    creation can verify the signature.
@@ -138,8 +147,90 @@ async def test_deliveries_are_signed_with_the_secret_returned_at_creation(webhoo
 
     monkeypatch.setattr(webhook_service, "validate_webhook_url", _valid)
     monkeypatch.setattr(webhook_service.httpx, "AsyncClient", _Client)
-    assert await webhook_service.deliver_webhook(item["url"], item["payload"], item["secret"]) is True
+    plaintext = webhook_service.signing_secret(item["secret"], item["secret_encrypted"])
+    assert plaintext == created["secret"]
+    assert await webhook_service.deliver_webhook(item["url"], item["payload"], plaintext) is True
 
     ts = sent["headers"]["X-Forge-Timestamp"]
     expected = hmac.new(created["secret"].encode(), f"{ts}.{sent['data']}".encode(), hashlib.sha256).hexdigest()
     assert sent["headers"]["X-Forge-Signature"] == f"v1={expected}"
+
+
+def test_signing_secret_passes_legacy_plaintext_through_and_rejects_bad_ciphertext():
+    import services.webhook as webhook_service
+    from cryptography.fernet import InvalidToken
+
+    assert webhook_service.signing_secret("legacy-plain", False) == "legacy-plain"
+    with pytest.raises(InvalidToken):
+        webhook_service.signing_secret("not-a-fernet-token", True)
+
+
+class _MigCursor:
+    def __init__(self, docs):
+        self._docs = docs
+
+    def __aiter__(self):
+        async def gen():
+            for d in list(self._docs):
+                yield dict(d)
+        return gen()
+
+
+class _MigResult:
+    def __init__(self, n):
+        self.modified_count = n
+
+
+class _MigWebhooks:
+    def __init__(self, docs):
+        self.docs = docs
+
+    @staticmethod
+    def _match(doc, query):
+        for k, v in query.items():
+            if isinstance(v, dict) and "$ne" in v:
+                if doc.get(k) == v["$ne"]:
+                    return False
+            elif doc.get(k) != v:
+                return False
+        return True
+
+    def find(self, query, _projection=None):
+        return _MigCursor([d for d in self.docs if self._match(d, query)])
+
+    async def update_one(self, query, update):
+        for d in self.docs:
+            if self._match(d, query):
+                d.update(update["$set"])
+                return _MigResult(1)
+        return _MigResult(0)
+
+
+async def test_migration_encrypts_plaintext_secrets_in_place_idempotently():
+    from core.encryption import decrypt_field, encrypt_field
+    from core.migrations import _migration_encrypt_webhook_secrets
+
+    already = encrypt_field("new-secret")
+    hooks = _MigWebhooks([
+        {"id": "wh_old", "secret": "legacy-plain"},
+        {"id": "wh_new", "secret": already, "secret_encrypted": True},
+        {"id": "wh_empty", "secret": None},
+    ])
+
+    class _DB:
+        def __getitem__(self, name):
+            assert name == "webhooks"
+            return hooks
+
+    await _migration_encrypt_webhook_secrets(_DB())
+    old, new, empty = hooks.docs
+    assert old["secret_encrypted"] is True and old["secret"] != "legacy-plain"
+    assert decrypt_field(old["secret"]) == "legacy-plain"
+    assert new["secret"] == already  # untouched
+    assert "secret_encrypted" not in empty
+
+    # Second run is a no-op: nothing is double-encrypted.
+    snapshot = old["secret"]
+    await _migration_encrypt_webhook_secrets(_DB())
+    assert old["secret"] == snapshot
+    assert decrypt_field(old["secret"]) == "legacy-plain"
