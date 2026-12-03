@@ -250,20 +250,41 @@ export function reduceThread(thread: SessionThread, event: OsEvent): { thread: S
   return { thread: { ...thread, messages, runningTurnId, lastSeq: event.seq, endedTurnIds }, effects }
 }
 
-export function threadFromHistory(messages: SessionMessage[], lastSeq: number): SessionThread {
+/**
+ * Thread from stored history. Non-inline placements come back as reopen chips
+ * exactly as the live stream built them (review B-4): a surface placed in a
+ * window / panel is not rendered inline, and `cap_…` placements (capability
+ * windows, no snapshot) are chips, never an inline "Preparing view…".
+ * Older messages without `placements` fall back to: ids without a snapshot
+ * are dropped from the inline list (`hasSnapshot`).
+ */
+export function threadFromHistory(
+  messages: SessionMessage[],
+  lastSeq: number,
+  hasSnapshot: (surfaceId: OsId) => boolean = () => true,
+): SessionThread {
   return {
-    messages: messages.map((m) => ({
-      id: m.id,
-      turn_id: m.turn_id,
-      role: m.role,
-      text: m.text ?? "",
-      format: m.format,
-      attachments: m.attachments,
-      surface_ids: m.surface_ids,
-      placements: [],
-      streaming: false,
-      created_at: m.created_at,
-    })),
+    messages: messages.map((m) => {
+      const placed = (m.placements ?? []).filter((p) => p.presentation !== "inline")
+      const placedIds = new Set(placed.map((p) => p.surface_id))
+      return {
+        id: m.id,
+        turn_id: m.turn_id,
+        role: m.role,
+        text: m.text ?? "",
+        format: m.format,
+        attachments: m.attachments,
+        surface_ids: m.surface_ids.filter((id) => !placedIds.has(id) && hasSnapshot(id)),
+        placements: placed.map((p) => ({
+          surface_id: p.surface_id,
+          title: p.title,
+          presentation: p.presentation,
+          capability_id: p.capability_id ?? null,
+        })),
+        streaming: false,
+        created_at: m.created_at,
+      }
+    }),
     lastSeq,
     runningTurnId: null,
     loaded: true,

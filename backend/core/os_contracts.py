@@ -555,6 +555,7 @@ class SessionMessage(_Strict):
     format: Literal["plain", "markdown"]
     attachments: Annotated[List[AttachmentRef], Field(max_length=10)]
     surface_ids: Annotated[List[OsId], Field(max_length=20)]
+    placements: Optional[Annotated[List["SurfacePlacement"], Field(max_length=20)]] = None
     intent: Optional[IntentKind]
 
 

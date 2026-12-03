@@ -198,6 +198,7 @@ class MessageRepository:
         surface_ids: Optional[List[str]] = None,
         intent: Optional[str] = None,
         message_id: Optional[str] = None,
+        placements: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         doc = {
             "id": message_id or new_id("msg"),
@@ -212,6 +213,8 @@ class MessageRepository:
             "surface_ids": list(surface_ids or [])[:20],
             "intent": intent,
         }
+        if placements:
+            doc["placements"] = list(placements)[:20]
         await self.col.insert_one(dict(doc))
         return doc
 
@@ -226,7 +229,7 @@ class MessageRepository:
 
     @staticmethod
     def to_wire(doc: Dict[str, Any]) -> Dict[str, Any]:
-        return {
+        wire = {
             "id": doc["id"],
             "session_id": doc["session_id"],
             "turn_id": doc["turn_id"],
@@ -238,6 +241,9 @@ class MessageRepository:
             "surface_ids": doc.get("surface_ids") or [],
             "intent": doc.get("intent"),
         }
+        if doc.get("placements"):
+            wire["placements"] = doc["placements"][:20]
+        return wire
 
 
 class TurnRepository:

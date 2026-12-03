@@ -228,7 +228,11 @@ export async function openSession(sessionId: OsId): Promise<boolean> {
     try {
       const d = await osBackend.getSession(sessionId)
       for (const s of d.surfaces) hydrateSurface(s)
-      useSessionStore.getState().setThread(sessionId, { ...threadFromHistory(d.messages, d.last_seq), runningTurnId: d.active_turn_id ?? null })
+      const snapshots = new Set(d.surfaces.map((x) => x.surface_id))
+      useSessionStore.getState().setThread(sessionId, {
+        ...threadFromHistory(d.messages, d.last_seq, (id) => snapshots.has(id) || hasSurface(id)),
+        runningTurnId: d.active_turn_id ?? null,
+      })
       useSessionStore.getState().upsertSession(d.session)
     } catch {
       return false

@@ -310,6 +310,27 @@ def test_session_lifecycle(make_env):
     assert env.client.get("/v1/os/sessions").json()["total"] == 0
 
 
+def test_restored_messages_keep_their_window_placements(make_env):
+    """Review B-4: a restored session must know a surface lived in a window,
+    including capability windows (``cap_…``, no snapshot)."""
+    env = make_env()
+    ref = env.client.post("/v1/os/attachments", files={"file": ("sales.csv", CSV, "text/csv")}).json()
+    a = post_turn(env, "Chart revenue by region", attachments=[ref]).json()
+    wait_turn(env, a["turn_id"])
+    b = post_turn(env, "Show my projects", session_id=a["session_id"]).json()
+    wait_turn(env, b["turn_id"])
+    detail = env.client.get(f"/v1/os/sessions/{a['session_id']}").json()
+    for m in detail["messages"]:
+        assert validate_contract("SessionMessage", m) == []
+    placed = [p for m in detail["messages"] for p in m.get("placements") or []]
+    by_cap = {p["capability_id"]: p for p in placed}
+    assert by_cap["data.analyze"]["presentation"] == "window"
+    assert by_cap["projects.manage"]["presentation"] == "window"
+    assert by_cap["projects.manage"]["surface_id"].startswith("cap_")
+    user_msgs = [m for m in detail["messages"] if m["role"] == "user"]
+    assert all("placements" not in m for m in user_msgs)
+
+
 def test_cross_tenant_isolation_on_every_session_route(make_env):
     env = make_env()
     ref = env.client.post("/v1/os/attachments", files={"file": ("sales.csv", CSV, "text/csv")}).json()
