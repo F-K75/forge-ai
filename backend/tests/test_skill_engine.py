@@ -288,6 +288,9 @@ class TestFileBasedCatalog(unittest.TestCase):
             # product_business
             ("product_manager", "business", "Plan customer discovery interviews to validate the pain point with jobs to be done", "customer-discovery-interviews"),
             ("product_manager", "business", "Build a business case with CAC, LTV and payback period for the enterprise tier", "unit-economics-business-case"),
+            # data_engineering
+            ("data_engineer", "engineering", "Stream order events through Kafka with a consumer group and watch consumer lag", "streaming-event-pipelines"),
+            ("data_engineer", "engineering", "Rename a column with zero downtime using expand and contract in Alembic", "zero-downtime-migrations"),
         ]
         for role, dept, objective, expected in cases:
             with self.subTest(objective=objective):
