@@ -15,6 +15,7 @@ import { useAuthStore, API_URL } from "../store/authStore";
 import BrandLogo from "../components/BrandLogo";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { DEMO_LOGIN_ENABLED } from "../lib/env";
+import { authenticatedHomePath } from "../os/shell/osRoutes";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -128,7 +129,9 @@ export default function AuthPage() {
         setMfaToken(result.mfaToken);
         return;
       }
-      navigate("/command", { replace: true });
+      // Signed-in home: the prompt-first OS shell (/os), or the classic
+      // Command Center when VITE_OS_SHELL=false.
+      navigate(authenticatedHomePath(), { replace: true });
     } catch (err: unknown) {
       const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
       setErrors({
@@ -148,7 +151,9 @@ export default function AuthPage() {
     setLoading(true);
     try {
       await verifyMfa(mfaToken, mfaCode.trim());
-      navigate("/command", { replace: true });
+      // Signed-in home: the prompt-first OS shell (/os), or the classic
+      // Command Center when VITE_OS_SHELL=false.
+      navigate(authenticatedHomePath(), { replace: true });
     } catch (err: unknown) {
       const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
       setMfaError(detail || "The code you entered is invalid. Please try again.");

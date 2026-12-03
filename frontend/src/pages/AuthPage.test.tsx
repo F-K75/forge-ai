@@ -1,9 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import AuthPage from './AuthPage'
 
+const mockNavigate = vi.fn()
 vi.mock('react-router-dom', () => ({
-  useNavigate: () => vi.fn(),
+  useNavigate: () => mockNavigate,
   Link: ({ children, to, ...props }: any) => <a href={to} {...props}>{children}</a>,
 }))
 
@@ -25,6 +26,7 @@ vi.mock('../store/authStore', () => ({
 
 describe('AuthPage', () => {
   beforeEach(() => {
+    cleanup()
     vi.clearAllMocks()
     mockLogin.mockResolvedValue(undefined)
     mockVerifyMfa.mockResolvedValue(undefined)
@@ -88,5 +90,15 @@ describe('AuthPage', () => {
     await waitFor(() => {
       expect(screen.getByLabelText('Authentication code')).toBeTruthy()
     })
+  })
+
+  // QA (live): sign-in went to /command, so the Command Center dashboard
+  // opened as a window on every login instead of the minimal prompt-first home.
+  it('lands on the OS home after signing in', async () => {
+    render(<AuthPage />)
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@example.com' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'SuperSecret123!' } })
+    fireEvent.click(screen.getAllByRole('button', { name: /sign in/i })[0])
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/os', { replace: true }))
   })
 })
