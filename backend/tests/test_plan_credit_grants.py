@@ -46,8 +46,9 @@ def _matches(doc, query):
 
 
 class _Res:
-    def __init__(self, n):
-        self.matched_count = self.modified_count = n
+    def __init__(self, n, modified=None):
+        self.matched_count = n
+        self.modified_count = n if modified is None else modified
 
 
 class FakeCollection:
@@ -70,10 +71,13 @@ class FakeCollection:
     async def update_one(self, query, update, upsert=False):
         for d in self.docs:
             if _matches(d, query):
+                before = dict(d)
                 d.update(update.get("$set", {}))
                 for k, inc in update.get("$inc", {}).items():
                     d[k] = d.get(k, 0) + inc
-                return _Res(1)
+                # Like MongoDB: a matched update that changes nothing (``$inc`` by 0,
+                # ``$set`` to the current value) reports modified_count == 0.
+                return _Res(1, modified=int(d != before))
         if upsert:
             self.docs.append({**query, **update.get("$set", {})})
         return _Res(0)
@@ -203,6 +207,22 @@ async def test_stripe_renewal_grants_new_period_and_expires_unused(monkeypatch):
     renewal = db.grants()[-1]
     assert renewal["grant_id"] == "stripe:invoice:in_2"
     assert renewal["expired_credits"] == 50
+
+
+@pytest.mark.asyncio
+async def test_stripe_renewal_with_whole_grant_unused_expires_it(monkeypatch):
+    # Nothing spent: the expiry exactly cancels the new grant, so the balance
+    # update is ``$inc: 0`` -- which MongoDB reports as modified_count == 0.
+    # Found against real MongoDB (scripts/integration/multiworker_check.py):
+    # the compare-and-swap read that as a lost race and granted without expiring.
+    db = FakeDB(credits=10)
+    await _stripe_activate(db, monkeypatch)
+    assert db.balance == 10 + STANDARD
+
+    await handle_invoice_payment_succeeded(db, _invoice("in_2", [(STD_PRICE, 2000, 1702592000)]))
+
+    assert db.balance == 10 + STANDARD
+    assert db.grants()[-1]["expired_credits"] == STANDARD
 
 
 @pytest.mark.asyncio

@@ -220,6 +220,23 @@ async def _migration_encrypt_webhook_secrets(db) -> None:
         logger.info("Migration v7 (encrypt_webhook_secrets) encrypted %d webhook secret(s)", encrypted)
 
 
+@migration(8, "optional_unique_provider_ids", "Unique Stripe ids only where set, so non-Stripe rows don't collide on null.")
+async def _migration_optional_unique_provider_ids(db) -> None:
+    # The plain unique index treated every Razorpay/Cashfree subscription and
+    # credit purchase (no Stripe id) as the same null key. Create the partial
+    # index first (so the id is never unprotected), then drop the legacy one.
+    from core.database import OPTIONAL_UNIQUE_INDEXES, optional_unique_index
+
+    for collection, field, name in OPTIONAL_UNIQUE_INDEXES:
+        coll = db[collection]
+        await optional_unique_index(coll, field, name)
+        legacy = f"{field}_1"
+        info = await coll.index_information()
+        if legacy in info and not info[legacy].get("partialFilterExpression"):
+            await coll.drop_index(legacy)
+            logger.info("Migration v8 dropped legacy null-colliding index %s.%s", collection, legacy)
+
+
 async def run_downgrades(db, target_version: int = 0) -> List[dict]:
     """Roll back applied migrations down to *target_version* (exclusive).
 

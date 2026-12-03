@@ -119,6 +119,26 @@ async def apply_retention_ttl_indexes(db) -> None:
             logger.warning("Failed to create retention TTL index on %s", collection)
 
 
+# Provider-specific ids that only some documents carry: a Razorpay/Cashfree
+# subscription has no ``stripe_subscription_id``, a Razorpay/Cashfree credit
+# purchase no ``stripe_payment_intent_id``. A plain unique index counts every
+# missing/null value as the same key, so the second non-Stripe subscription
+# (or purchase) in the whole database failed with E11000. Unique only where
+# the id is set. (collection, field, index name) -- migration v8 drops the
+# legacy plain ``<field>_1`` index on existing databases.
+OPTIONAL_UNIQUE_INDEXES = (
+    ("subscriptions", "stripe_subscription_id", "stripe_subscription_id_unique_when_set"),
+    ("credit_purchases", "stripe_payment_intent_id", "stripe_payment_intent_id_unique_when_set"),
+)
+
+
+def optional_unique_index(coll, field: str, name: str):
+    """``create_index`` coroutine: unique on ``field`` among documents where it is a string."""
+    return coll.create_index(
+        field, unique=True, name=name, partialFilterExpression={field: {"$type": "string"}}
+    )
+
+
 async def _ensure_indexes(db):
     try:
         # Centralized data-retention TTL indexes (DB-003) — applied from the
@@ -168,13 +188,13 @@ async def _ensure_indexes(db):
             db.semantic_chunks.create_index([("source_id", 1)]),
             db.semantic_chunks.create_index([("org_id", 1), ("project_id", 1), ("source_type", 1)]),
             # Subscription indexes
-            db.subscriptions.create_index("stripe_subscription_id", unique=True),
+            optional_unique_index(db.subscriptions, *OPTIONAL_UNIQUE_INDEXES[0][1:]),
             db.subscriptions.create_index([("user_id", 1)]),
             # Invitation indexes
             db.invitations.create_index("hashed_token", unique=True),
             db.invitations.create_index([("org_id", 1)]),
             # Credit purchase indexes
-            db.credit_purchases.create_index("stripe_payment_intent_id", unique=True),
+            optional_unique_index(db.credit_purchases, *OPTIONAL_UNIQUE_INDEXES[1][1:]),
             # One plan-credit grant per provider billing event (core/billing/plan_credits.py).
             db.plan_credit_grants.create_index("grant_id", unique=True),
             db.plan_credit_grants.create_index([("provider", 1), ("subscription_id", 1), ("created_at", -1)]),
