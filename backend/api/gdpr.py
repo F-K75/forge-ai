@@ -84,6 +84,7 @@ _DIRECT_USER_COLLECTIONS = (
     "api_keys",
     "build_dead_letters",
     "credit_purchases",
+    "plan_credit_grants",
     "deployments",
     "initiative_integrations",
     "invoices",
