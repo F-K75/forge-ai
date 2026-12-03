@@ -225,6 +225,12 @@ async def razorpay_webhook(request: Request, x_razorpay_signature: str = Header(
             {"razorpay_subscription_id": sub_id},
             {"$set": {"status": "active", "razorpay_plan_id": plan_id}},
         )
+        await _grant_razorpay_plan_credits(db, entity, event_type, None)
+
+    elif event_type == "subscription.charged":
+        # Fired for every successful subscription charge (first and renewals).
+        payment = event.get("payload", {}).get("payment", {}).get("entity", {}) or {}
+        await _grant_razorpay_plan_credits(db, entity, event_type, payment.get("id"))
 
     elif event_type == "subscription.updated":
         sub_id = entity.get("id")
@@ -270,3 +276,40 @@ async def razorpay_webhook(request: Request, x_razorpay_signature: str = Header(
                     logging.exception("Failed to send Razorpay dunning email to %s", user_doc.get("email"))
 
     return RazorpayWebhookResponse(status="ok", event=event_type)
+
+
+async def _grant_razorpay_plan_credits(db: Any, sub: Dict[str, Any], event_type: str, payment_id: Optional[str]) -> int:
+    """Grant the plan allowance for the subscription's current paid period.
+
+    subscription.activated and the first subscription.charged describe the
+    same period, so the grant is keyed on (subscription, current_start,
+    plan_id): whichever arrives first grants, the other is a duplicate. A
+    plan change inside a period gets a new key and only an upgrade grants.
+    """
+    from api.billing import plan_period_credits, resolve_provider_plan  # avoids a load-time cycle
+    from core.billing.plan_credits import grant_plan_credits
+
+    sub_id = sub.get("id")
+    plan_id = sub.get("plan_id")
+    period_start = sub.get("current_start")
+    resolved = resolve_provider_plan("razorpay", plan_id)
+    if not sub_id or not period_start or not resolved:
+        if sub_id:
+            logger.warning("Razorpay %s for %s: no grantable plan/period (plan_id=%s)", event_type, sub_id, plan_id)
+        return 0
+    plan, annual = resolved
+
+    sub_doc = await db.subscriptions.find_one({"razorpay_subscription_id": sub_id}, {"_id": 0, "user_id": 1})
+    user_id = (sub_doc or {}).get("user_id") or (sub.get("notes") or {}).get("user_id")
+    return await grant_plan_credits(
+        db,
+        provider="razorpay",
+        grant_id=f"razorpay:{sub_id}:{period_start}:{plan_id}",
+        user_id=user_id,
+        subscription_id=sub_id,
+        plan=plan,
+        credits=plan_period_credits(plan, annual=annual),
+        period_id=str(period_start),
+        annual=annual,
+        details={"event": event_type, "razorpay_plan_id": plan_id, "razorpay_payment_id": payment_id},
+    )

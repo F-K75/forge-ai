@@ -232,3 +232,114 @@ async def test_stripe_incomplete_checkout_grants_nothing(monkeypatch):
     db = FakeDB(credits=10)
     await _stripe_activate(db, monkeypatch, status="incomplete")
     assert db.balance == 10
+
+
+# --- Razorpay / Cashfree: real webhook route, real signature check --------
+
+import hashlib
+import hmac
+import json
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+import api.cashfree as cashfree_module
+import api.razorpay as razorpay_module
+
+WEBHOOK_SECRET = "whsec_plan_credit_test"
+
+
+@pytest.fixture
+def provider_env(monkeypatch):
+    """Settings with provider plan ids + webhook secrets, and a FakeDB behind both webhooks."""
+    patched = billing_module.get_settings().model_copy(update={
+        "razorpay_webhook_secret": WEBHOOK_SECRET,
+        "razorpay_standard_monthly_plan_id": "plan_rzp_std",
+        "razorpay_pro_monthly_plan_id": "plan_rzp_pro",
+        "razorpay_pro_annual_plan_id": "plan_rzp_pro_yr",
+        "cashfree_webhook_secret": WEBHOOK_SECRET,
+        "cashfree_standard_monthly_plan_id": "plan_cf_std",
+        "cashfree_pro_monthly_plan_id": "plan_cf_pro",
+    })
+    for mod in (billing_module, razorpay_module, cashfree_module):
+        monkeypatch.setattr(mod, "get_settings", lambda: patched)
+    monkeypatch.setattr(razorpay_module, "_razorpay_client", object())
+
+    db = FakeDB(credits=0)
+
+    async def _get_db():
+        return db
+
+    monkeypatch.setattr(razorpay_module, "get_db", _get_db)
+    monkeypatch.setattr(cashfree_module, "get_db", _get_db)
+    app = FastAPI()
+    app.include_router(razorpay_module.router)
+    app.include_router(cashfree_module.router)
+    return db, TestClient(app)
+
+
+def _post(client, path, header, body, secret=WEBHOOK_SECRET):
+    raw = json.dumps(body)
+    sig = hmac.new(secret.encode(), raw.encode(), hashlib.sha256).hexdigest()
+    return client.post(path, content=raw, headers={header: sig, "Content-Type": "application/json"})
+
+
+def _rzp(client, event, plan_id="plan_rzp_std", current_start=1700000000, payment_id="pay_1", secret=WEBHOOK_SECRET):
+    body = {
+        "event": event,
+        "payload": {
+            "subscription": {"entity": {
+                "id": "sub_rzp", "plan_id": plan_id, "status": "active",
+                "current_start": current_start, "notes": {"user_id": "user-1"},
+            }},
+            "payment": {"entity": {"id": payment_id, "status": "captured"}},
+        },
+    }
+    return _post(client, "/razorpay/webhook", "X-Razorpay-Signature", body, secret)
+
+
+def test_razorpay_activation_and_first_charge_grant_once(provider_env):
+    db, client = provider_env
+    assert _rzp(client, "subscription.activated").status_code == 200
+    assert _rzp(client, "subscription.charged").status_code == 200
+    assert _rzp(client, "subscription.charged").status_code == 200  # redelivery
+    assert db.balance == STANDARD
+    [grant] = db.grants()
+    assert grant["grant_id"] == "razorpay:sub_rzp:1700000000:plan_rzp_std"
+    assert (grant["provider"], grant["plan"], grant["status"]) == ("razorpay", "standard", "applied")
+
+
+def test_razorpay_renewal_grants_again(provider_env):
+    db, client = provider_env
+    _rzp(client, "subscription.charged")
+    _rzp(client, "subscription.charged", current_start=1702592000, payment_id="pay_2")
+    assert len(db.grants()) == 2
+    assert db.balance == STANDARD  # previous period's unused credits expired, new allowance granted
+
+
+def test_razorpay_failed_payment_and_halt_grant_nothing(provider_env):
+    db, client = provider_env
+    _rzp(client, "payment.failed")
+    _rzp(client, "subscription.halted")
+    assert db.balance == 0 and db.grants(applied_only=False) == []
+
+
+def test_razorpay_upgrade_grants_new_plan_downgrade_nothing(provider_env):
+    db, client = provider_env
+    _rzp(client, "subscription.charged")
+    _rzp(client, "subscription.charged", plan_id="plan_rzp_pro", payment_id="pay_up")
+    assert db.balance == STANDARD + PRO
+    _rzp(client, "subscription.charged", plan_id="plan_rzp_std", payment_id="pay_down")
+    assert db.balance == STANDARD + PRO
+
+
+def test_razorpay_annual_plan_grants_twelve_months(provider_env):
+    db, client = provider_env
+    _rzp(client, "subscription.charged", plan_id="plan_rzp_pro_yr")
+    assert db.balance == PRO * 12
+
+
+def test_razorpay_bad_signature_rejected_and_grants_nothing(provider_env):
+    db, client = provider_env
+    assert _rzp(client, "subscription.charged", secret="wrong").status_code == 400
+    assert db.balance == 0
