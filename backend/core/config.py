@@ -265,6 +265,10 @@ class Settings(BaseSettings):
     onboarding_emails_enabled: bool = False
     onboarding_max_age_days: int = 14
     onboarding_batch_size: int = 200
+    # Soft-deleted projects are hard-deleted (project data purged) this many
+    # days after deletion by a daily Celery beat task. 0 or less disables it.
+    project_purge_after_days: int = 30
+    project_purge_batch_size: int = 100
 
     # Database credentials (used by docker-compose)
     mongo_password: str = ""

@@ -48,6 +48,12 @@ celery_app.conf.beat_schedule = {
         "task": "backend.tasks.onboarding_tasks.send_onboarding_emails",
         "schedule": crontab(minute=17),
     },
+    # Idempotent and re-checks each project before purging, so duplicate
+    # beat runs (several worker replicas) are harmless.
+    "purge-deleted-projects-daily": {
+        "task": "backend.tasks.maintenance_tasks.purge_deleted_projects",
+        "schedule": crontab(hour=3, minute=41),
+    },
 }
 
 celery_app.conf.task_serializer = "json"
@@ -56,6 +62,7 @@ celery_app.conf.result_serializer = "json"
 import tasks.build_tasks  # noqa: E402,F401 - registers tasks on this app instance
 import tasks.pm_tasks  # noqa: E402,F401 - registers tasks on this app instance
 import tasks.onboarding_tasks  # noqa: E402,F401 - registers tasks on this app instance
+import tasks.maintenance_tasks  # noqa: E402,F401 - registers tasks on this app instance
 
 
 @task_prerun.connect

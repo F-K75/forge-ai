@@ -371,6 +371,32 @@ def anonymised_subject_id(user_id: str) -> str:
     return "deleted:" + hashlib.sha256(user_id.encode()).hexdigest()[:16]
 
 
+def anonymised_project_id(project_id: str) -> str:
+    return "deleted-project:" + hashlib.sha256(project_id.encode()).hexdigest()[:16]
+
+
+async def purge_project_data(db, project_id: str) -> Dict[str, int]:
+    """Hard-delete one project's data, using the same project-keyed inventory
+    as the account-erasure cascade. Idempotent; the projects row goes last so
+    an interrupted purge can be retried. MCP/A2A audit trails are kept but
+    detached from the project id, as on account erasure."""
+    pid = project_id
+    counts: Dict[str, int] = {}
+    counts["project_artifacts"] = await _delete_many(db, _PROJECT_COLLECTIONS, {"project_id": pid})
+    counts["decision_log"] = (await db.decision_log.delete_many({"project_id": pid})).deleted_count
+    counts["budget_limits"] = (await db.budget_limits.delete_many({"scope_id": pid})).deleted_count
+    anon_pid = anonymised_project_id(pid)
+    for name in ("mcp_audit_logs", "a2a_audit_logs"):
+        await getattr(db, name).update_many({"project_id": pid}, {"$set": {"project_id": anon_pid}})
+    builds = await db.builds.find({"project_id": pid}, {"_id": 0, "id": 1}).to_list(None)
+    build_ids = [b["id"] for b in builds if b.get("id")]
+    counts["build_files"] = (await db.build_files.delete_many({"build_id": {"$in": build_ids}})).deleted_count
+    counts["messages"] = (await db.messages.delete_many({"project_id": pid})).deleted_count
+    counts["builds"] = (await db.builds.delete_many({"project_id": pid})).deleted_count
+    counts["projects"] = (await db.projects.delete_many({"id": pid})).deleted_count
+    return counts
+
+
 async def delete_user_data_cascade(db, user_id: str, email: str) -> Dict[str, int]:
     """Idempotently erase one user's data without orphaning shared tenants.
 
@@ -464,7 +490,7 @@ async def delete_user_data_cascade(db, user_id: str, email: str) -> Dict[str, in
     # MCP/A2A audit trails are security records: keep them, but detach them
     # from the erased user and their projects.
     anonymised_project = {
-        pid: "deleted-project:" + hashlib.sha256(pid.encode()).hexdigest()[:16]
+        pid: anonymised_project_id(pid)
         for pid in project_ids
     }
     for pid, anon_pid in anonymised_project.items():
