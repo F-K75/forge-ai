@@ -88,8 +88,15 @@ class FakeDB:
 
     def __init__(self, seed):
         self.operations = []
-        for name in self.COLLECTIONS:
+        for name in self.COLLECTIONS | set(seed):
             setattr(self, name, Collection(name, seed.get(name, []), self.operations))
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        collection = Collection(name, [], self.operations)
+        setattr(self, name, collection)
+        return collection
 
 
 @pytest.mark.asyncio

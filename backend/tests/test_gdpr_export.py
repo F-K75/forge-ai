@@ -62,8 +62,15 @@ class FakeDB:
 
     def __init__(self, seed):
         self.operations = []
-        for name in self.COLLECTIONS:
+        for name in self.COLLECTIONS | set(seed):
             setattr(self, name, Collection(name, seed.get(name, []), self.operations))
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        collection = Collection(name, [], self.operations)
+        setattr(self, name, collection)
+        return collection
 
 
 class FakeUser:
@@ -158,7 +165,7 @@ async def test_export_includes_all_owned_categories_and_strips_secrets():
     assert export["initiative_artifacts"]["risk_reports"]
     assert export["initiative_artifacts"]["tech_debt_summaries"]
     assert export["initiative_artifacts"]["agent_executions"]
-    assert export["initiative_artifacts"]["decision_log"]
+    assert export["decision_log"]
 
     # Direct collections grouped under "direct".
     assert export["direct"]["api_keys"]
@@ -201,7 +208,8 @@ async def test_export_omits_other_users_data():
     )
     export = await _collect_user_data(db, FakeUser("u1", "u1@x.com"))
     assert [p["id"] for p in export["projects"]] == ["p1"]
-    assert [k["key_hash"] for k in export["direct"]["api_keys"]] == ["a"]
+    (only_key,) = export["direct"]["api_keys"]
+    assert "key_hash" not in only_key  # credential hashes never leave the server
     # Other user's data must not appear anywhere in the export.
     payload = str(export)
     assert "u2" not in payload

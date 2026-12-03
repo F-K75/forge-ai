@@ -32,10 +32,155 @@ _EXPORT_STRIP_FIELDS = {
     "mfa_backup_codes",
 }
 
+# Secret-bearing keys dropped from every exported document, at any depth:
+# credential hashes, signing secrets, OAuth/API tokens and revocation ids.
+_EXPORT_SECRET_KEYS = _EXPORT_STRIP_FIELDS | {
+    "key_hash",
+    "hashed_token",
+    "secret",
+    "access_token",
+    "refresh_token",
+    "api_key",
+    "token",
+    "password",
+    "jti",
+}
+_EXPORT_SECRET_PREFIXES = ("hashed_", "encrypted_")
+_EXPORT_SECRET_SUFFIXES = ("_hash", "_encrypted", "_secret", "_token")
+
+# Upper bound per collection so one export can't hold a worker indefinitely.
+# Hitting it is reported in the export's "_truncated" list.
+EXPORT_MAX_DOCS_PER_COLLECTION = 50_000
+
+
+def _is_secret_key(key: str) -> bool:
+    return (
+        key in _EXPORT_SECRET_KEYS
+        or key.startswith(_EXPORT_SECRET_PREFIXES)
+        or key.endswith(_EXPORT_SECRET_SUFFIXES)
+    )
+
+
+def _scrub(value: Any) -> Any:
+    """Recursively drop secret-bearing keys from an exported document."""
+    if isinstance(value, dict):
+        return {k: _scrub(v) for k, v in value.items() if not _is_secret_key(str(k))}
+    if isinstance(value, list):
+        return [_scrub(v) for v in value]
+    return value
+
+
+# ---------------------------------------------------------------------------
+# Collection inventory. Every MongoDB collection the backend touches must be
+# listed in exactly one place below (tests/test_gdpr_coverage.py enforces it):
+# covered (exported + erased/anonymised) or exempt with a reason.
+# ---------------------------------------------------------------------------
+
+# Keyed directly on user_id: exported under "direct", deleted outright.
+_DIRECT_USER_COLLECTIONS = (
+    "agent_executions",
+    "ai_usage",
+    "analytics_events",
+    "api_keys",
+    "build_dead_letters",
+    "credit_purchases",
+    "deployments",
+    "initiative_integrations",
+    "invoices",
+    "notifications",
+    "onboarding_progress",
+    "security_events",
+    "sessions",
+    "subscriptions",
+    "support_tickets",
+    "webhooks",
+    # Forge OS shell (core/os): every document carries user_id.
+    "os_sessions",
+    "os_messages",
+    "os_turns",
+    "os_surfaces",
+    "os_workspaces",
+    "os_events",
+    "os_attachments",
+)
+
+# Deleted by user_id but not exported: raw attachment bytes (ephemeral, 30-day
+# TTL). Their metadata is exported via os_attachments.
+_DELETE_ONLY_USER_COLLECTIONS = ("os_attachment_chunks",)
+
+# Keyed on project_id of a project the user owns: kernel runs and traces,
+# memory/knowledge nodes, retrieval chunks, agent-org state, A2A task state.
+_PROJECT_COLLECTIONS = (
+    "a2a_task_slots",
+    "a2a_tasks",
+    "agent_profiles",
+    "benchmark_reports",
+    "change_requests",
+    "engineering_orgs",
+    "kernel_runs",
+    "kernel_traces",
+    "knowledge_fabric_nodes",
+    "knowledge_nodes",
+    "marketplace_installations",
+    "monitoring_findings",
+    "plans",
+    "repository_memory",
+    "semantic_chunks",
+    "team_messages",
+    "tenant_governance_policies",
+)
+
+_SPRINT_COLLECTIONS = ("standups", "sprint_reviews", "sprint_retros")
+
+_INITIATIVE_COLLECTIONS = (
+    "prds", "epics", "stories", "tasks", "releases", "risk_reports",
+    "tech_debt_summaries", "agent_executions", "initiative_comments",
+    "initiative_approvals", "prd_comments", "prd_approvals",
+)
+
+# Security/legal audit trails: kept, but the subject is anonymised on erasure.
+_ANONYMISED_AUDIT_COLLECTIONS = ("audit_logs", "mcp_audit_logs", "a2a_audit_logs")
+
+# Collections handled by bespoke queries in the export plan / cascade.
+_SPECIAL_COLLECTIONS = (
+    "users", "projects", "builds", "build_files", "messages", "initiatives",
+    "sprints", "decision_log", "marketplace_items", "referrals", "invitations",
+    "team_members", "organizations", "waitlist", "budget_limits",
+    "llm_org_policy_overrides", "feature_flags",
+)
+
+# Collections with no per-user/per-project personal data, with the reason.
+GDPR_EXEMPT_COLLECTIONS: Dict[str, str] = {
+    "__forge_migrations": "schema migration bookkeeping",
+    "few_shot_examples": "global prompt-engineering corpus, not user-owned",
+    "prompt_versions": "global prompt registry",
+    "prompt_templates": "global role prompt templates",
+    "loop_results": "global loop-engineer evaluation results",
+    "harness_ab_tests": "global harness evaluation data",
+    "harness_baselines": "global harness evaluation data",
+    "harness_benchmarks": "global harness evaluation data",
+    "harness_evaluations": "global harness evaluation data",
+    "gateway_audit_log": "LLM gateway routing audit: request id/provider/model only, no user or project id",
+    "llm_agent_overrides": "global per-agent model overrides (admin config)",
+    "marketplace_packages": "global skill package registry",
+    "rate_limits": "short-lived (5 min TTL) counters keyed by request key",
+    "token_blacklist": "revoked-JWT ids retained until expiry for security; no user id",
+}
+
+GDPR_COVERED_COLLECTIONS = frozenset(
+    _DIRECT_USER_COLLECTIONS
+    + _DELETE_ONLY_USER_COLLECTIONS
+    + _PROJECT_COLLECTIONS
+    + _SPRINT_COLLECTIONS
+    + _INITIATIVE_COLLECTIONS
+    + _ANONYMISED_AUDIT_COLLECTIONS
+    + _SPECIAL_COLLECTIONS
+)
+
 
 async def _user_owned_ids(db, user_id: str) -> Dict[str, List[str]]:
-    """Resolve the project/build/initiative/sprint id sets that scope a user's
-    derived documents. Mirrors the id derivation in delete_user_data_cascade so
+    """Resolve the project/build/initiative/sprint/org id sets that scope a
+    user's derived documents. delete_user_data_cascade uses the same helper so
     export and deletion cover exactly the same documents."""
     projects = await db.projects.find(
         {"user_id": user_id}, {"_id": 0, "id": 1}
@@ -58,113 +203,159 @@ async def _user_owned_ids(db, user_id: str) -> Dict[str, List[str]]:
     ).to_list(None)
     sprint_ids = [s["id"] for s in sprints]
 
+    orgs = await db.organizations.find(
+        {"owner_id": user_id}, {"_id": 0, "id": 1}
+    ).to_list(None)
+    org_ids = [o["id"] for o in orgs if o.get("id")]
+
     return {
         "project_ids": project_ids,
         "build_ids": build_ids,
         "initiative_ids": initiative_ids,
         "sprint_ids": sprint_ids,
+        "org_ids": org_ids,
     }
 
 
-async def _collect_user_data(db, user: User) -> Dict[str, Any]:
-    """Gather every data category the deletion cascade erases, so a data-subject
-    access request is complete (GDPR Art. 15 / 20)."""
-    ids = await _user_owned_ids(db, user.id)
+def _decision_log_query(ids: Dict[str, List[str]]) -> dict:
+    return {"$or": [
+        {"initiative_id": {"$in": ids["initiative_ids"]}},
+        {"project_id": {"$in": ids["project_ids"]}},
+    ]}
 
+
+def _budget_limits_query(user_id: str, ids: Dict[str, List[str]]) -> dict:
+    return {"scope_id": {"$in": [user_id, *ids["project_ids"], *ids["org_ids"]]}}
+
+
+def _export_plan(user: User, ids: Dict[str, List[str]]):
+    """(section, sub_key or None, collection, query) in export order. Entries
+    sharing a section are consecutive and nest under it by sub_key."""
+    uid = user.id
+    plan = [
+        ("projects", None, "projects", {"id": {"$in": ids["project_ids"]}}),
+        ("builds", None, "builds", {"id": {"$in": ids["build_ids"]}}),
+        ("build_files", None, "build_files", {"build_id": {"$in": ids["build_ids"]}}),
+        ("messages", None, "messages",
+         {"$or": [{"user_id": uid}, {"project_id": {"$in": ids["project_ids"]}}]}),
+        ("initiatives", None, "initiatives", {"id": {"$in": ids["initiative_ids"]}}),
+        ("sprints", None, "sprints", {"id": {"$in": ids["sprint_ids"]}}),
+    ]
+    plan += [("sprint_artifacts", c, c, {"sprint_id": {"$in": ids["sprint_ids"]}})
+             for c in _SPRINT_COLLECTIONS]
+    plan += [("initiative_artifacts", c, c, {"initiative_id": {"$in": ids["initiative_ids"]}})
+             for c in _INITIATIVE_COLLECTIONS]
+    plan.append(("decision_log", None, "decision_log", _decision_log_query(ids)))
+    plan += [("project_artifacts", c, c, {"project_id": {"$in": ids["project_ids"]}})
+             for c in _PROJECT_COLLECTIONS]
+    plan += [("direct", c, c, {"user_id": uid}) for c in _DIRECT_USER_COLLECTIONS]
+    plan += [
+        ("marketplace_items", None, "marketplace_items", {"author_id": uid}),
+        ("referrals", None, "referrals",
+         {"$or": [{"referrer_id": uid}, {"referred_email": user.email}]}),
+        ("invitations", None, "invitations",
+         {"$or": [{"email": user.email}, {"invited_by": uid}]}),
+        ("team_members", None, "team_members", {"user_id": uid}),
+        ("organizations", None, "organizations", {"owner_id": uid}),
+        ("llm_org_policy_overrides", None, "llm_org_policy_overrides",
+         {"org_id": {"$in": ids["org_ids"]}}),
+        ("budget_limits", None, "budget_limits", _budget_limits_query(uid, ids)),
+        ("waitlist", None, "waitlist", {"email": user.email}),
+        ("audit", "audit_logs", "audit_logs",
+         {"$or": [{"actor_id": uid}, {"resource_id": uid}]}),
+        ("audit", "mcp_audit_logs", "mcp_audit_logs",
+         {"project_id": {"$in": ids["project_ids"]}}),
+        ("audit", "a2a_audit_logs", "a2a_audit_logs",
+         {"$or": [{"actor": uid}, {"project_id": {"$in": ids["project_ids"]}}]}),
+    ]
+    return plan
+
+
+async def _as_async(items):
+    for item in items:
+        yield item
+
+
+async def _iter_docs(db, collection: str, query: dict, truncated: List[str]):
+    """Yield scrubbed documents, streaming from the cursor when supported and
+    stopping at EXPORT_MAX_DOCS_PER_COLLECTION."""
+    cursor = getattr(db, collection).find(query, {"_id": 0})
+    if hasattr(cursor, "__aiter__"):
+        source = cursor
+    else:  # test doubles without async iteration
+        source = _as_async(await cursor.to_list(None))
+    count = 0
+    async for doc in source:
+        if count >= EXPORT_MAX_DOCS_PER_COLLECTION:
+            truncated.append(collection)
+            break
+        count += 1
+        yield _scrub(doc)
+
+
+async def _user_document(db, user: User):
     user_doc = await db.users.find_one(
         {"id": user.id},
         {"_id": 0, **{f: 0 for f in _EXPORT_STRIP_FIELDS}},
     )
     # Also strip defensively in Python so the export is privacy-safe even if
     # the underlying driver/projection doesn't drop the fields.
-    if user_doc:
-        user_doc = {k: v for k, v in user_doc.items() if k not in _EXPORT_STRIP_FIELDS}
+    return _scrub(user_doc) if user_doc else user_doc
 
+
+async def _collect_user_data(db, user: User) -> Dict[str, Any]:
+    """Gather every data category the deletion cascade erases, so a data-subject
+    access request is complete (GDPR Art. 15 / 20). In-memory twin of
+    _stream_user_data (same plan)."""
+    ids = await _user_owned_ids(db, user.id)
+    truncated: List[str] = []
     export: Dict[str, Any] = {
-        "user": user_doc,
+        "user": await _user_document(db, user),
         "exported_at": utcnow().isoformat(),
-        "projects": await db.projects.find(
-            {"id": {"$in": ids["project_ids"]}}, {"_id": 0}
-        ).to_list(None),
-        "builds": await db.builds.find(
-            {"id": {"$in": ids["build_ids"]}}, {"_id": 0}
-        ).to_list(None),
-        "build_files": await db.build_files.find(
-            {"build_id": {"$in": ids["build_ids"]}}, {"_id": 0}
-        ).to_list(None),
-        "messages": await db.messages.find(
-            {
-                "$or": [
-                    {"user_id": user.id},
-                    {"project_id": {"$in": ids["project_ids"]}},
-                ]
-            },
-            {"_id": 0},
-        ).to_list(None),
-        "initiatives": await db.initiatives.find(
-            {"id": {"$in": ids["initiative_ids"]}}, {"_id": 0}
-        ).to_list(None),
-        "sprints": await db.sprints.find(
-            {"id": {"$in": ids["sprint_ids"]}}, {"_id": 0}
-        ).to_list(None),
-        "sprint_artifacts": await _collect_many(
-            db,
-            ("standups", "sprint_reviews", "sprint_retros"),
-            {"sprint_id": {"$in": ids["sprint_ids"]}},
-        ),
-        "initiative_artifacts": await _collect_many(
-            db,
-            (
-                "prds", "epics", "stories", "tasks", "releases", "risk_reports",
-                "tech_debt_summaries", "agent_executions", "decision_log",
-            ),
-            {"initiative_id": {"$in": ids["initiative_ids"]}},
-        ),
-        "direct": await _collect_many(
-            db,
-            _DIRECT_USER_COLLECTIONS,
-            {"user_id": user.id},
-        ),
-        "marketplace_items": await db.marketplace_items.find(
-            {"author_id": user.id}, {"_id": 0}
-        ).to_list(None),
-        "referrals": await db.referrals.find(
-            {"$or": [{"referrer_id": user.id}, {"referred_email": user.email}]},
-            {"_id": 0},
-        ).to_list(None),
-        "team_members": await db.team_members.find(
-            {"user_id": user.id}, {"_id": 0}
-        ).to_list(None),
-        "organizations": await db.organizations.find(
-            {"owner_id": user.id}, {"_id": 0}
-        ).to_list(None),
     }
+    for section, sub, collection, query in _export_plan(user, ids):
+        docs = [d async for d in _iter_docs(db, collection, query, truncated)]
+        if sub is None:
+            export[section] = docs
+        else:
+            export.setdefault(section, {})[sub] = docs
+    export["_truncated"] = truncated
     return export
 
 
-async def _collect_many(db, collection_names: Iterable[str], query: dict) -> Dict[str, List[dict]]:
-    out: Dict[str, List[dict]] = {}
-    for name in collection_names:
-        out[name] = await getattr(db, name).find(query, {"_id": 0}).to_list(None)
-    return out
+async def _stream_user_data(db, user: User):
+    """Yield the export as JSON text one document at a time, so large accounts
+    never buffer entirely in memory."""
+    ids = await _user_owned_ids(db, user.id)
+    truncated: List[str] = []
 
+    def dumps(value: Any) -> str:
+        return json.dumps(value, default=str)
 
-_DIRECT_USER_COLLECTIONS = (
-    "agent_executions",
-    "ai_usage",
-    "analytics_events",
-    "api_keys",
-    "credit_purchases",
-    "deployments",
-    "invoices",
-    "notifications",
-    "onboarding_progress",
-    "security_events",
-    "sessions",
-    "subscriptions",
-    "support_tickets",
-    "webhooks",
-)
+    yield '{"user": ' + dumps(await _user_document(db, user))
+    yield ', "exported_at": ' + dumps(utcnow().isoformat())
+    open_section = None
+    first_sub = True
+    for section, sub, collection, query in _export_plan(user, ids):
+        if open_section is not None and section != open_section:
+            yield "}"
+            open_section = None
+        if sub is None:
+            yield ", " + dumps(section) + ": ["
+        else:
+            if open_section is None:
+                yield ", " + dumps(section) + ": {"
+                open_section, first_sub = section, True
+            yield ("" if first_sub else ", ") + dumps(sub) + ": ["
+            first_sub = False
+        first = True
+        async for doc in _iter_docs(db, collection, query, truncated):
+            yield ("" if first else ", ") + dumps(doc)
+            first = False
+        yield "]"
+    if open_section is not None:
+        yield "}"
+    yield ', "_truncated": ' + dumps(truncated) + "}"
 
 
 async def _delete_many(db, collection_names: Iterable[str], query: dict) -> int:
@@ -173,6 +364,10 @@ async def _delete_many(db, collection_names: Iterable[str], query: dict) -> int:
         result = await getattr(db, name).delete_many(query)
         deleted += result.deleted_count
     return deleted
+
+
+def anonymised_subject_id(user_id: str) -> str:
+    return "deleted:" + hashlib.sha256(user_id.encode()).hexdigest()[:16]
 
 
 async def delete_user_data_cascade(db, user_id: str, email: str) -> Dict[str, int]:
@@ -242,26 +437,44 @@ async def delete_user_data_cascade(db, user_id: str, email: str) -> Dict[str, in
                     detail="Cashfree subscription cancellation failed; account deletion was not started",
                 ) from exc
 
-    projects = await db.projects.find(
-        {"user_id": user_id}, {"_id": 0, "id": 1}
-    ).to_list(None)
-    project_ids = [project["id"] for project in projects]
-    builds = await db.builds.find(
-        {"$or": [{"user_id": user_id}, {"project_id": {"$in": project_ids}}]},
-        {"_id": 0, "id": 1},
-    ).to_list(None)
-    build_ids = [build["id"] for build in builds]
-
-    initiatives = await db.initiatives.find(
-        {"user_id": user_id}, {"_id": 0, "id": 1}
-    ).to_list(None)
-    initiative_ids = [initiative["id"] for initiative in initiatives]
-    sprints = await db.sprints.find(
-        {"initiative_id": {"$in": initiative_ids}}, {"_id": 0, "id": 1}
-    ).to_list(None)
-    sprint_ids = [sprint["id"] for sprint in sprints]
+    ids = await _user_owned_ids(db, user_id)
+    project_ids = ids["project_ids"]
+    build_ids = ids["build_ids"]
+    initiative_ids = ids["initiative_ids"]
+    sprint_ids = ids["sprint_ids"]
+    anonymized_id = anonymised_subject_id(user_id)
 
     counts: Dict[str, int] = {}
+
+    # Project-keyed data goes first: once the projects row is gone a retry
+    # could no longer resolve these ids.
+    counts["project_artifacts"] = await _delete_many(
+        db, _PROJECT_COLLECTIONS, {"project_id": {"$in": project_ids}}
+    )
+    counts["decision_log"] = (
+        await db.decision_log.delete_many(_decision_log_query(ids))
+    ).deleted_count
+    counts["budget_limits"] = (
+        await db.budget_limits.delete_many(_budget_limits_query(user_id, ids))
+    ).deleted_count
+    counts["llm_org_policy_overrides"] = (
+        await db.llm_org_policy_overrides.delete_many({"org_id": {"$in": owned_org_ids}})
+    ).deleted_count
+    # MCP/A2A audit trails are security records: keep them, but detach them
+    # from the erased user and their projects.
+    anonymised_project = {
+        pid: "deleted-project:" + hashlib.sha256(pid.encode()).hexdigest()[:16]
+        for pid in project_ids
+    }
+    for pid, anon_pid in anonymised_project.items():
+        for name in ("mcp_audit_logs", "a2a_audit_logs"):
+            await getattr(db, name).update_many(
+                {"project_id": pid}, {"$set": {"project_id": anon_pid}}
+            )
+    await db.a2a_audit_logs.update_many(
+        {"actor": user_id}, {"$set": {"actor": anonymized_id}}
+    )
+
     counts["build_files"] = (
         await db.build_files.delete_many({"build_id": {"$in": build_ids}})
     ).deleted_count
@@ -272,15 +485,11 @@ async def delete_user_data_cascade(db, user_id: str, email: str) -> Dict[str, in
     ).deleted_count
 
     counts["sprint_artifacts"] = await _delete_many(
-        db, ("standups", "sprint_reviews", "sprint_retros"),
-        {"sprint_id": {"$in": sprint_ids}},
+        db, _SPRINT_COLLECTIONS, {"sprint_id": {"$in": sprint_ids}},
     )
     counts["initiative_artifacts"] = await _delete_many(
         db,
-        (
-            "prds", "epics", "stories", "tasks", "sprints", "risk_reports",
-            "tech_debt_summaries", "agent_executions", "releases", "decision_log",
-        ),
+        _INITIATIVE_COLLECTIONS + ("sprints",),
         {"initiative_id": {"$in": initiative_ids}},
     )
     counts["initiatives"] = (
@@ -296,7 +505,7 @@ async def delete_user_data_cascade(db, user_id: str, email: str) -> Dict[str, in
         await db.projects.delete_many({"user_id": user_id})
     ).deleted_count
     counts["direct"] = await _delete_many(
-        db, _DIRECT_USER_COLLECTIONS, {"user_id": user_id}
+        db, _DIRECT_USER_COLLECTIONS + _DELETE_ONLY_USER_COLLECTIONS, {"user_id": user_id}
     )
     counts["marketplace_items"] = (
         await db.marketplace_items.delete_many({"author_id": user_id})
@@ -306,6 +515,7 @@ async def delete_user_data_cascade(db, user_id: str, email: str) -> Dict[str, in
             {"$or": [{"referrer_id": user_id}, {"referred_email": email}]}
         )
     ).deleted_count
+    counts["waitlist"] = (await db.waitlist.delete_many({"email": email})).deleted_count
     counts["invitations"] = (
         await db.invitations.delete_many(
             {
@@ -326,7 +536,6 @@ async def delete_user_data_cascade(db, user_id: str, email: str) -> Dict[str, in
         await db.organizations.delete_many({"id": {"$in": owned_org_ids}})
     ).deleted_count
 
-    anonymized_id = "deleted:" + hashlib.sha256(user_id.encode()).hexdigest()[:16]
     await db.audit_logs.update_many(
         {"actor_id": user_id},
         {"$set": {"actor_id": anonymized_id, "actor_email": "[deleted]"}},
@@ -346,18 +555,16 @@ async def export_user_data(current_user: User = Depends(get_current_user)):
     """Export all user-owned data for GDPR right of access / portability.
 
     Returns a downloadable JSON file containing every category the account
-    deletion cascade erases. Password hashes and encrypted secrets are stripped
-    before serialization. The payload is streamed so large accounts don't
-    buffer entirely in memory.
+    deletion cascade erases (see the collection inventory above). Password
+    hashes, credential hashes, signing secrets, tokens and encrypted secrets
+    are stripped. The payload is streamed document by document so large
+    accounts don't buffer in memory; each collection is capped at
+    EXPORT_MAX_DOCS_PER_COLLECTION (listed under "_truncated" if hit).
     """
     db = await get_db()
-    export_data = await _collect_user_data(db, current_user)
-
-    async def _stream():
-        yield json.dumps(export_data, default=str, indent=2)
 
     return StreamingResponse(
-        _stream(),
+        _stream_user_data(db, current_user),
         media_type="application/json",
         headers={
             "Content-Disposition": (
@@ -379,7 +586,7 @@ async def delete_user_data(
             status_code=400,
             detail="Must set confirm=true to delete account"
         )
-    
+
     db = await get_db()
     counts = await delete_user_data_cascade(db, current_user.id, current_user.email)
     await record_audit_log(
