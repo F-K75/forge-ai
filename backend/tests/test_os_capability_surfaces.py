@@ -68,6 +68,25 @@ def test_dataset_summary_numbers_have_no_trailing_zero() -> None:
     assert "total 3,000,000," in summary and ".0," not in summary
 
 
+def _chart(messages):
+    comps = messages[0]["createSurface"]["components"]
+    return next(c for c in comps if c["component"] == "Chart")
+
+
+def test_small_series_goes_on_a_secondary_axis() -> None:
+    # QA: deals (tens) next to revenue (hundreds of thousands) was a flat line at zero.
+    csv = "month,revenue,deals\n2026-01,120000,12\n2026-02,150000,15\n2026-03,180000,21\n"
+    messages, _, _ = data_analyze.analyze_dataset(csv)
+    chart = _chart(messages)
+    assert chart["series"] == [{"key": "revenue", "label": "revenue"}, {"key": "deals", "label": "deals", "axis": "right"}]
+    assert validate_a2ui_message(messages[0]) == []
+
+
+def test_similar_series_share_one_axis() -> None:
+    messages, _, _ = data_analyze.analyze_dataset("month,a,b\n2026-01,100,40\n2026-02,120,30\n")
+    assert all("axis" not in s for s in _chart(messages)["series"])
+
+
 def test_json_dataset() -> None:
     doc = json.dumps({"data": [{"name": "a", "score": 3}, {"name": "b", "score": 5}]})
     messages, places, meta = data_analyze.analyze_dataset(doc.encode())

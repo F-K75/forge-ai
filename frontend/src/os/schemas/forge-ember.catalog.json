@@ -601,6 +601,14 @@
                 "type": "string",
                 "maxLength": 80,
                 "minLength": 1
+              },
+              "axis": {
+                "type": "string",
+                "enum": [
+                  "left",
+                  "right"
+                ],
+                "description": "Value axis for this series (default left). A series far smaller than the others goes on the right axis so it stays readable."
               }
             },
             "required": [

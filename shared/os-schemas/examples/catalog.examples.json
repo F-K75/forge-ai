@@ -2,6 +2,7 @@
   "def": "catalog:component",
   "description": "Components checked against forge-ember.catalog.json (the trusted registry allowlist).",
   "valid": [
+    { "id": "deals_rev", "component": "Chart", "kind": "line", "data": { "@path": "/chart" }, "x": "month", "series": [{ "key": "revenue", "label": "Revenue" }, { "key": "deals", "label": "Deals", "axis": "right" }] },
     { "id": "root", "component": "Column", "children": ["a", "b"], "gap": "md" },
     { "id": "rows", "component": "Column", "children": { "componentId": "row_tpl", "path": "/items" } },
     { "id": "a", "component": "Text", "text": { "@path": "/summary" }, "variant": "muted" },
@@ -16,6 +17,7 @@
     { "id": "launch", "component": "CapabilityLauncher", "capabilityId": "plan.initiatives", "label": "Open initiatives" }
   ],
   "invalid": [
+    { "reason": "Chart series axis outside left/right", "payload": { "id": "c", "component": "Chart", "kind": "bar", "data": { "@path": "/chart" }, "x": "month", "series": [{ "key": "deals", "axis": "top" }] } },
     { "reason": "unknown component (closed allowlist)", "payload": { "id": "x", "component": "Script", "src": "https://evil.example/x.js" } },
     { "reason": "raw HTML prop is not declared", "payload": { "id": "x", "component": "Text", "text": "hi", "html": "<img src=x onerror=alert(1)>" } },
     { "reason": "renderer-side functionCall actions are not allowed", "payload": { "id": "b", "component": "Button", "label": "Go", "action": { "functionCall": { "call": "openUrl", "args": { "url": "javascript:alert(1)" } } } } },

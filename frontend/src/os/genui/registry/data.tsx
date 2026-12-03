@@ -198,6 +198,7 @@ const ChartCanvas = lazyWithRetry(() => import("./ChartCanvas"))
 export interface ChartSeries {
   key: string
   label?: string
+  axis?: "left" | "right"
 }
 
 /** Currency only when the series read as money (e.g. "Cost ($)"); else plain numbers. */
@@ -231,7 +232,14 @@ export function Chart({ node, ctx }: CoreComponentProps) {
       )}
       <div aria-hidden="true" className="h-64 w-full">
         <Suspense fallback={<div className="h-full w-full animate-pulse rounded-lg bg-ink/[0.04]" />}>
-          <ChartCanvas kind={kind} data={data} x={x} series={series} valueKind={chartValueKind(series, title)} />
+          <ChartCanvas
+            kind={kind}
+            data={data}
+            x={x}
+            series={series}
+            valueKind={chartValueKind(series.filter((s) => s.axis !== "right"), title)}
+            rightValueKind={chartValueKind(series.filter((s) => s.axis === "right"), "")}
+          />
         </Suspense>
       </div>
       {/* Screen-reader equivalent of the chart. */}
