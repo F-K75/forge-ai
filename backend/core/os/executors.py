@@ -554,7 +554,8 @@ class DefaultKernelRunner:
 
         async def _execute():
             try:
-                await get_agent_kernel().execute_run(run, shared_context={"user_id": user.id, "org_id": project.get("org_id")})
+                await get_agent_kernel().execute_run(run, shared_context={"user_id": user.id, "org_id": project.get("org_id")},
+                                                    run_store=repo)
                 await repo.save(run)
                 await record_kernel_run_outcomes(run)
             except Exception:

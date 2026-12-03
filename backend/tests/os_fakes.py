@@ -111,12 +111,19 @@ def _positional_index(doc: Dict[str, Any], array_key: str, query: Optional[Dict[
 def _apply_update(
     doc: Dict[str, Any], update: Dict[str, Any], *, inserting: bool = False, query: Optional[Dict[str, Any]] = None
 ) -> None:
+    # Like Mongo, resolve ``$`` against the document as matched, before any change.
+    positions: Dict[str, int] = {}
+    for k in (update.get("$set") or {}):
+        if ".$." in k:
+            array_key = k.split(".$.", 1)[0]
+            if array_key not in positions:
+                positions[array_key] = _positional_index(doc, array_key, query)
     for op, fields in update.items():
         if op == "$set":
             for k, v in fields.items():
                 if ".$." in k:
                     array_key, sub = k.split(".$.", 1)
-                    doc[array_key][_positional_index(doc, array_key, query)][sub] = copy.deepcopy(v)
+                    doc[array_key][positions[array_key]][sub] = copy.deepcopy(v)
                     continue
                 doc[k] = copy.deepcopy(v)
         elif op == "$setOnInsert":
