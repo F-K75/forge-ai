@@ -37,14 +37,58 @@ def test_register_with_demo_admin_email_is_not_admin_by_default(app_client, monk
     assert db.users.docs[0].get("is_admin") is not True
 
 
-def test_register_with_configured_admin_email_is_admin(app_client, monkeypatch):  # noqa: F811
+def _verify_email(client, db, monkeypatch):
+    """Drive GET /auth/verify-email with a known token for the only user."""
+    token = "known-verification-token"
+    db.users.docs[0]["verification_token"] = auth_module._hash_token(token)
+    monkeypatch.setattr(auth_module, "_send_welcome_email_once", lambda *_a, **_k: None)
+    resp = client.get("/auth/verify-email", params={"token": token})
+    assert resp.status_code == 200
+
+
+def test_unverified_allowlisted_signup_is_not_admin_until_verified(app_client, monkeypatch):  # noqa: F811
     client, db = app_client
+    monkeypatch.delenv("SMOKE_TEST_MODE", raising=False)
     monkeypatch.setattr(auth_module.settings, "admin_emails", "ops@example.com")
     resp = client.post(
         "/auth/register",
         json={"email": "ops@example.com", "name": "Ops", "password": STRONG_PASSWORD},
     )
     assert resp.status_code == 200
+    assert db.users.docs[0].get("email_verified") is not True
+    assert db.users.docs[0].get("is_admin") is not True
+
+    # Logging in before verification still doesn't grant it.
+    login = client.post("/auth/login", json={"email": "ops@example.com", "password": STRONG_PASSWORD})
+    assert login.status_code == 200
+    assert db.users.docs[0].get("is_admin") is not True
+
+    _verify_email(client, db, monkeypatch)
+    assert db.users.docs[0]["email_verified"] is True
+    assert db.users.docs[0].get("is_admin") is True
+
+
+def test_verification_of_non_allowlisted_email_does_not_grant_admin(app_client, monkeypatch):  # noqa: F811
+    client, db = app_client
+    monkeypatch.delenv("SMOKE_TEST_MODE", raising=False)
+    monkeypatch.setattr(auth_module.settings, "admin_emails", "ops@example.com")
+    client.post("/auth/register", json={"email": "dev@example.com", "name": "Dev", "password": STRONG_PASSWORD})
+    _verify_email(client, db, monkeypatch)
+    assert db.users.docs[0].get("is_admin") is not True
+
+
+def test_login_of_already_verified_allowlisted_user_syncs_admin(app_client, monkeypatch):  # noqa: F811
+    client, db = app_client
+    monkeypatch.delenv("SMOKE_TEST_MODE", raising=False)
+    monkeypatch.setattr(auth_module.settings, "admin_emails", "")
+    client.post("/auth/register", json={"email": "ops@example.com", "name": "Ops", "password": STRONG_PASSWORD})
+    _verify_email(client, db, monkeypatch)
+    assert db.users.docs[0].get("is_admin") is not True
+
+    # ADMIN_EMAILS set after the user verified: applied on next login.
+    monkeypatch.setattr(auth_module.settings, "admin_emails", "ops@example.com")
+    login = client.post("/auth/login", json={"email": "ops@example.com", "password": STRONG_PASSWORD})
+    assert login.status_code == 200
     assert db.users.docs[0].get("is_admin") is True
 
 

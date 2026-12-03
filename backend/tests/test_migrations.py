@@ -32,6 +32,10 @@ def _matches(doc, query):
                 if cond["$exists"] != (k in doc):
                     return False
                 continue
+            if "$ne" in cond:
+                if val == cond["$ne"]:
+                    return False
+                continue
             return False
         elif val != cond:
             return False
@@ -47,6 +51,15 @@ class FakeCollection:
         # Index-only migrations (v6, os_* indexes) just need this to succeed.
         self.indexes.append((keys, kwargs))
         return kwargs.get("name") or "idx"
+
+    def find(self, query, projection=None):
+        docs = [dict(d) for d in self.docs if _matches(d, query)]
+
+        async def _iter():
+            for d in docs:
+                yield d
+
+        return _iter()
 
     async def find_one(self, query, projection=None):
         for d in self.docs:
