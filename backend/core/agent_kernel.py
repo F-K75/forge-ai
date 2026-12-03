@@ -35,6 +35,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import secrets
+import socket
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -79,6 +82,20 @@ def _utc_now() -> str:
 
 def _new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:12]}"
+
+
+def _utc_iso_before(seconds: float) -> str:
+    from datetime import timedelta
+
+    return (datetime.now(timezone.utc) - timedelta(seconds=seconds)).isoformat().replace("+00:00", "Z")
+
+
+# Identifies this process as the executor of a run (lease on the run document),
+# so other workers can tell a live executor from a run orphaned by a restart.
+KERNEL_WORKER_ID = f"{socket.gethostname()}:{os.getpid()}:{secrets.token_hex(4)}"
+# A parked executor renews its lease every ``gate_poll_interval_seconds`` (2s);
+# a lease older than this means the executing worker is gone.
+EXECUTOR_LEASE_SECONDS = 15.0
 
 
 # --------------------------------------------------------------------------- #
@@ -686,6 +703,112 @@ class KernelRun:
         }
 
 
+def find_gate(gates: Any, gate_id: str) -> Optional[Dict[str, Any]]:
+    for gate in gates or []:
+        if isinstance(gate, dict) and gate.get("gate_id") == gate_id:
+            return gate
+    return None
+
+
+def _gate_already_approved(run: KernelRun, gate_name: str, wave_index: int) -> bool:
+    return any(
+        isinstance(g, dict)
+        and g.get("gate_name") == gate_name
+        and g.get("wave_index") == wave_index
+        and g.get("status") == ApprovalStatus.APPROVED.value
+        for g in run.approval_gates
+    )
+
+
+_TASK_FIELDS = {f for f in KernelTask.__dataclass_fields__}  # type: ignore[attr-defined]
+_DELEGATION_FIELDS = {f for f in DelegationRecord.__dataclass_fields__}  # type: ignore[attr-defined]
+_CONFIG_FIELDS = {f for f in KernelExecutionConfig.__dataclass_fields__} - {"delegation_policy"}  # type: ignore[attr-defined]
+_RUN_LIST_FIELDS = (
+    "artifacts", "conflicts", "repair_cycles", "approval_gates", "skill_activations", "worktrees",
+    "reconciliations", "evaluations", "knowledge_hits", "policy_enforcements",
+)
+
+
+class RunRehydrationError(KernelError):
+    """A persisted run document cannot be turned back into an executable KernelRun."""
+
+
+def kernel_run_from_dict(doc: Dict[str, Any]) -> KernelRun:
+    """Re-hydrate a ``KernelRun`` from its persisted ``to_dict()`` document.
+
+    Raises ``RunRehydrationError`` when the document lacks a valid task DAG, so
+    callers never resume a run they cannot reconstruct faithfully.
+    """
+    try:
+        raw_tasks = doc.get("tasks") or []
+        if not raw_tasks:
+            raise RunRehydrationError("run has no tasks")
+        tasks = []
+        for t in raw_tasks:
+            fields = {k: v for k, v in t.items() if k in _TASK_FIELDS}
+            fields["status"] = KernelTaskStatus(fields.get("status", "pending"))
+            fields["depends_on"] = list(fields.get("depends_on") or [])
+            tasks.append(KernelTask(**fields))
+        cfg_doc = doc.get("config") or {}
+        pol = cfg_doc.get("delegation_policy") or {}
+        config = KernelExecutionConfig(
+            **{k: v for k, v in cfg_doc.items() if k in _CONFIG_FIELDS},
+            delegation_policy=DelegationPolicy(
+                **{k: pol[k] for k in ("max_delegations_per_run", "max_depth", "timeout_seconds", "max_question_chars") if k in pol}
+            ),
+        )
+        delegations = []
+        for d in doc.get("delegations") or []:
+            fields = {k: v for k, v in d.items() if k in _DELEGATION_FIELDS}
+            fields["status"] = DelegationStatus(fields["status"])
+            delegations.append(DelegationRecord(**fields))
+        run = KernelRun(
+            id=str(doc["id"]),
+            project_id=str(doc["project_id"]),
+            objective=str(doc.get("objective") or ""),
+            status=KernelRunStatus(doc.get("status") or "planned"),
+            tasks=tasks,
+            delegations=delegations,
+            config=config,
+            plan_id=doc.get("plan_id"),
+            risk_level=doc.get("risk_level") or "low",
+            risk_notes=doc.get("risk_notes") or "",
+            created_at=doc.get("created_at") or _utc_now(),
+            started_at=doc.get("started_at"),
+            trace_summary=dict(doc.get("trace_summary") or {}),
+            cost_summary=dict(doc.get("cost_summary") or {}),
+        )
+        for name in _RUN_LIST_FIELDS:
+            setattr(run, name, list(doc.get(name) or []))
+        run.waves = compute_execution_waves(run.tasks)
+        return run
+    except RunRehydrationError:
+        raise
+    except (KeyError, TypeError, ValueError, KernelError) as exc:
+        raise RunRehydrationError(f"cannot re-hydrate run: {exc}") from exc
+
+
+def halt_run_after_rejection(run: KernelRun, gate: Dict[str, Any]) -> KernelRun:
+    """Apply a rejected gate to a run with no live executor (mirrors the live path).
+
+    Downstream (still pending) tasks are skipped -- marked BLOCKED with the
+    same reason the executor uses -- and the run gets its terminal status.
+    """
+    reason = (
+        "Blocked: escalation gate rejected due to unresolved blocking findings"
+        if gate.get("gate_name") == "escalation_review"
+        else "Blocked: pre-delivery approval gate was rejected or timed out"
+    )
+    for t in run.tasks:
+        if t.status in (KernelTaskStatus.PENDING, KernelTaskStatus.RUNNING):
+            t.status = KernelTaskStatus.BLOCKED
+            t.error = reason
+    completed = sum(1 for t in run.tasks if t.status == KernelTaskStatus.COMPLETED)
+    run.status = KernelRunStatus.PARTIAL_FAILURE if completed > 0 else KernelRunStatus.FAILED
+    run.finished_at = _utc_now()
+    return run
+
+
 # --------------------------------------------------------------------------- #
 # 3. DAG Topological Wave Scheduler & Objective Planner
 # --------------------------------------------------------------------------- #
@@ -1040,6 +1163,11 @@ class AgentKernel:
         self._cancel_events: Dict[str, asyncio.Event] = {}
         self._active_runs: Dict[str, KernelRun] = {}
         self._approval_waiters: Dict[Tuple[str, str], Tuple[ApprovalGate, asyncio.Event]] = {}
+        # run_id -> durable run store (KernelRunRepository-like) for runs started with one.
+        self._run_stores: Dict[str, Any] = {}
+        # While parked at a gate, how often the executor re-reads the persisted
+        # gate (decisions taken on other workers) and renews its executor lease.
+        self.gate_poll_interval_seconds: float = 2.0
 
     def get_active_run(self, run_id: str) -> Optional[KernelRun]:
         return self._active_runs.get(run_id)
@@ -1063,6 +1191,7 @@ class AgentKernel:
         approved: bool,
         actor: str,
         note: str = "",
+        decided_at: Optional[str] = None,
     ) -> Optional[ApprovalGate]:
         """Resolve a pending human-in-the-loop approval gate and wake the paused run."""
         entry = self._approval_waiters.get((run_id, gate_id))
@@ -1074,7 +1203,7 @@ class AgentKernel:
         gate.status = ApprovalStatus.APPROVED if approved else ApprovalStatus.REJECTED
         gate.decided_by = actor
         gate.note = (note or "")[:1000]
-        gate.decided_at = _utc_now()
+        gate.decided_at = decided_at or _utc_now()
         active_run = self._active_runs.get(run_id)
         if active_run is not None:
             self._sync_gate_on_run(active_run, gate)
@@ -1095,9 +1224,19 @@ class AgentKernel:
         *,
         shared_context: Optional[Dict[str, Any]] = None,
         event_sink: Optional[EventSinkFn] = None,
+        run_store: Optional[Any] = None,
+        resume: bool = False,
     ) -> KernelRun:
         """Execute all DAG waves in `run`, respecting dependencies, blackboard,
-        autonomous critique-repair loops, and human-in-the-loop approval gates."""
+        autonomous critique-repair loops, and human-in-the-loop approval gates.
+
+        ``run_store`` (a ``KernelRunRepository``) makes approval gates durable:
+        the run is persisted when it parks at a gate, the executor holds a lease
+        on the run document and picks up decisions taken on other workers.
+        ``resume=True`` continues a run re-hydrated from its persisted state:
+        waves with no pending task are skipped (their tasks already ran) and a
+        gate already approved for a wave is not asked again.
+        """
         # Re-validate DAG invariants before starting execution
         run.waves = compute_execution_waves(run.tasks)
         task_map: Dict[str, KernelTask] = {t.id: t for t in run.tasks}
@@ -1106,9 +1245,16 @@ class AgentKernel:
         cancel_event = asyncio.Event()
         self._cancel_events[run.id] = cancel_event
         self._active_runs[run.id] = run
+        if run_store is not None:
+            self._run_stores[run.id] = run_store
 
         run.status = KernelRunStatus.RUNNING
-        run.started_at = _utc_now()
+        if resume:
+            for t in run.tasks:
+                if t.status == KernelTaskStatus.RUNNING:
+                    t.status = KernelTaskStatus.PENDING
+        if not (resume and run.started_at):
+            run.started_at = _utc_now()
         run_start = time.monotonic()
 
         await self._emit(
@@ -1119,6 +1265,7 @@ class AgentKernel:
                 "objective": run.objective,
                 "wave_count": len(run.waves),
                 "total_tasks": len(run.tasks),
+                "resumed": bool(resume),
             },
             sink=active_sink,
         )
@@ -1169,6 +1316,14 @@ class AgentKernel:
         )
 
         upstream_outputs: Dict[str, Dict[str, Any]] = {}
+        if resume:
+            # Re-hydrate what earlier (persisted) waves produced.
+            for t in run.tasks:
+                if t.status == KernelTaskStatus.COMPLETED:
+                    upstream_outputs[t.id] = dict(t.output or {})
+                    if t.cost_usd:
+                        budget_guard.record_cost(t.id, float(t.cost_usd))
+            run.cost_summary = budget_guard.summary()
         base_context: Dict[str, Any] = {
             "project_id": run.project_id,
             "run_id": run.id,
@@ -1188,6 +1343,19 @@ class AgentKernel:
                     self._mark_remaining_cancelled(run.tasks)
                     break
 
+                if resume and not any(
+                    task_map[tid].status == KernelTaskStatus.PENDING for tid in wave_task_ids
+                ):
+                    # Already executed before the run was persisted at its gate.
+                    if run.config.fail_fast and any(
+                        task_map[tid].status == KernelTaskStatus.FAILED for tid in wave_task_ids
+                    ):
+                        self._block_remaining_pending(
+                            run.tasks, "Halted by fail-fast policy after upstream wave failure"
+                        )
+                        break
+                    continue
+
                 wave_span = trace_collector.start_child_span(
                     run_trace,
                     parent_span_id=root_span.span_id,
@@ -1201,7 +1369,11 @@ class AgentKernel:
                     and task_map[tid].status == KernelTaskStatus.PENDING
                     for tid in wave_task_ids
                 )
-                if run.config.require_delivery_approval and has_delivery_task:
+                if (
+                    run.config.require_delivery_approval
+                    and has_delivery_task
+                    and not _gate_already_approved(run, "pre_delivery_approval", wave_idx)
+                ):
                     approved = await self._await_approval_gate(
                         run=run,
                         gate_name="pre_delivery_approval",
@@ -1523,6 +1695,7 @@ class AgentKernel:
                 logger.debug("KnowledgeFabric run ingestion failed open", exc_info=True)
             self._cancel_events.pop(run.id, None)
             self._active_runs.pop(run.id, None)
+            self._run_stores.pop(run.id, None)
             for key in [k for k in self._approval_waiters if k[0] == run.id]:
                 self._approval_waiters.pop(key, None)
 
@@ -1632,6 +1805,15 @@ class AgentKernel:
         self._approval_waiters[(run.id, gate.gate_id)] = (gate, gate_event)
         self._sync_gate_on_run(run, gate)
         run.status = KernelRunStatus.WAITING_APPROVAL
+        store = self._run_stores.get(run.id)
+        if store is not None:
+            # Persist the parked run so the gate can be decided (and the run
+            # resumed) from any worker, including after a restart.
+            try:
+                await store.save(run)
+                await store.touch_executor(run.project_id, run.id, KERNEL_WORKER_ID)
+            except Exception:
+                logger.warning("Could not persist gate %s of run %s", gate.gate_id, run.id, exc_info=True)
 
         await self._emit(
             "kernel_approval_required",
@@ -1641,23 +1823,52 @@ class AgentKernel:
 
         wait_gate_task = asyncio.create_task(gate_event.wait())
         wait_cancel_task = asyncio.create_task(cancel_event.wait())
+        timeout = max(0.05, run.config.approval_timeout_seconds)
+        deadline = time.monotonic() + timeout
         try:
-            done, pending = await asyncio.wait(
-                {wait_gate_task, wait_cancel_task},
-                timeout=max(0.05, run.config.approval_timeout_seconds),
-                return_when=asyncio.FIRST_COMPLETED,
-            )
-            for p in pending:
-                p.cancel()
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                step = min(remaining, max(0.01, self.gate_poll_interval_seconds)) if store else remaining
+                done, _ = await asyncio.wait(
+                    {wait_gate_task, wait_cancel_task},
+                    timeout=step,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if done or gate.status != ApprovalStatus.PENDING:
+                    break
+                if store is not None and await self._adopt_persisted_decision(store, run, gate, renew_lease=True):
+                    break
+            for p in (wait_gate_task, wait_cancel_task):
+                if not p.done():
+                    p.cancel()
             if gate.status == ApprovalStatus.PENDING:
-                gate.status = ApprovalStatus.REJECTED
-                gate.decided_by = "system"
-                gate.note = (
+                note = (
                     "Run cancelled while awaiting approval"
                     if cancel_event.is_set()
                     else f"Approval gate timed out after {run.config.approval_timeout_seconds}s"
                 )
-                gate.decided_at = _utc_now()
+                decided_at = _utc_now()
+                if store is not None:
+                    # Same conditional (pending -> decided) update a human
+                    # decision uses, so a timeout never overwrites one.
+                    try:
+                        won = await store.decide_gate(
+                            run.project_id, run.id, gate.gate_id,
+                            decision=ApprovalStatus.REJECTED.value, actor="system",
+                            note=note, decided_at=decided_at,
+                        )
+                    except Exception:
+                        won = None
+                        logger.debug("Durable gate timeout failed open", exc_info=True)
+                    if won is None:
+                        await self._adopt_persisted_decision(store, run, gate)
+                if gate.status == ApprovalStatus.PENDING:
+                    gate.status = ApprovalStatus.REJECTED
+                    gate.decided_by = "system"
+                    gate.note = note
+                    gate.decided_at = decided_at
         finally:
             self._approval_waiters.pop((run.id, gate.gate_id), None)
             self._sync_gate_on_run(run, gate)
@@ -1671,6 +1882,29 @@ class AgentKernel:
             run.status = KernelRunStatus.RUNNING
             return True
         return False
+
+    async def _adopt_persisted_decision(
+        self, store: Any, run: KernelRun, gate: ApprovalGate, *, renew_lease: bool = False
+    ) -> bool:
+        """Copy a decision taken elsewhere (another worker) from the run document."""
+        try:
+            if renew_lease:
+                await store.touch_executor(run.project_id, run.id, KERNEL_WORKER_ID)
+            doc = await store.get(run.project_id, run.id)
+        except Exception:
+            logger.debug("Persisted gate poll failed open", exc_info=True)
+            return False
+        persisted = find_gate(doc.get("approval_gates") if doc else None, gate.gate_id)
+        if not persisted or persisted.get("status") not in (
+            ApprovalStatus.APPROVED.value,
+            ApprovalStatus.REJECTED.value,
+        ):
+            return False
+        gate.status = ApprovalStatus(persisted["status"])
+        gate.decided_by = persisted.get("decided_by")
+        gate.note = str(persisted.get("note") or "")[:1000]
+        gate.decided_at = persisted.get("decided_at") or _utc_now()
+        return True
 
     def _select_repair_target(
         self,
@@ -2229,12 +2463,26 @@ KERNEL_RUN_COLLECTION = "kernel_runs"
 
 
 class KernelRunRepository:
-    """MongoDB persistence for KernelRun documents."""
+    """MongoDB persistence for KernelRun documents.
 
-    async def save(self, run: KernelRun) -> None:
+    Besides snapshots it owns the durable gate protocol: ``decide_gate`` is a
+    single conditional update (gate ``pending`` -> decided), so across any
+    number of workers exactly one decision wins; ``executor`` on the document
+    is a heartbeat lease naming the worker executing the run.
+    """
+
+    def __init__(self, db_getter: Optional[Callable[[], Awaitable[Any]]] = None) -> None:
+        self._db_getter = db_getter
+
+    async def _db(self):
+        if self._db_getter is not None:
+            return await self._db_getter()
         from core.database import get_db
 
-        db = await get_db()
+        return await get_db()
+
+    async def save(self, run: KernelRun) -> None:
+        db = await self._db()
         await db[KERNEL_RUN_COLLECTION].update_one(
             {"id": run.id, "project_id": run.project_id},
             {"$set": run.to_dict()},
@@ -2242,20 +2490,84 @@ class KernelRunRepository:
         )
 
     async def get(self, project_id: str, run_id: str) -> Optional[Dict[str, Any]]:
-        from core.database import get_db
-
-        db = await get_db()
+        db = await self._db()
         return await db[KERNEL_RUN_COLLECTION].find_one(
             {"id": run_id, "project_id": project_id},
             {"_id": 0},
         )
 
+    async def decide_gate(
+        self,
+        project_id: str,
+        run_id: str,
+        gate_id: str,
+        *,
+        decision: str,
+        actor: str,
+        note: str,
+        decided_at: str,
+    ) -> Optional[Dict[str, Any]]:
+        """Atomically move a *pending* gate to ``decision``; the decided gate, or
+        None if it was not pending (already decided, unknown, or not persisted)."""
+        from pymongo import ReturnDocument
+
+        db = await self._db()
+        doc = await db[KERNEL_RUN_COLLECTION].find_one_and_update(
+            {
+                "id": run_id,
+                "project_id": project_id,
+                "approval_gates": {"$elemMatch": {"gate_id": gate_id, "status": ApprovalStatus.PENDING.value}},
+            },
+            {
+                "$set": {
+                    "approval_gates.$.status": decision,
+                    "approval_gates.$.decided_by": actor,
+                    "approval_gates.$.note": (note or "")[:1000],
+                    "approval_gates.$.decided_at": decided_at,
+                }
+            },
+            projection={"_id": 0, "approval_gates": 1},
+            return_document=ReturnDocument.AFTER,
+        )
+        return find_gate(doc.get("approval_gates") if doc else None, gate_id)
+
+    async def touch_executor(self, project_id: str, run_id: str, worker_id: str) -> None:
+        db = await self._db()
+        await db[KERNEL_RUN_COLLECTION].update_one(
+            {"id": run_id, "project_id": project_id},
+            {"$set": {"executor": {"worker_id": worker_id, "heartbeat_at": _utc_now()}}},
+        )
+
+    async def claim_executor(
+        self, project_id: str, run_id: str, worker_id: str, *, lease_seconds: float
+    ) -> bool:
+        """Take over a run whose executor lease is absent or stale (exactly one claimant wins)."""
+        db = await self._db()
+        doc = await db[KERNEL_RUN_COLLECTION].find_one_and_update(
+            {
+                "id": run_id,
+                "project_id": project_id,
+                "$or": [
+                    {"executor": None},
+                    {"executor.heartbeat_at": {"$lt": _utc_iso_before(lease_seconds)}},
+                ],
+            },
+            {"$set": {"executor": {"worker_id": worker_id, "heartbeat_at": _utc_now()}}},
+            projection={"_id": 0, "id": 1},
+        )
+        return doc is not None
+
+    async def mark_resumable(self, project_id: str, run_id: str, reason: str) -> None:
+        db = await self._db()
+        await db[KERNEL_RUN_COLLECTION].update_one(
+            {"id": run_id, "project_id": project_id},
+            {"$set": {"resumable": True, "resume_error": reason[:500], "executor": None}},
+        )
+
     async def list_for_project(
         self, project_id: str, *, limit: int = 50
     ) -> List[Dict[str, Any]]:
-        from core.database import get_db
-
-        db = await get_db()
+        db = await self._db()
         cursor = (
             db[KERNEL_RUN_COLLECTION]
             .find({"project_id": project_id}, {"_id": 0})
