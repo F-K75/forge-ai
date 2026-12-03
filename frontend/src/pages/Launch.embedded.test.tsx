@@ -68,7 +68,16 @@ describe("Launch in a window (build.new placement params)", () => {
     const capability = { id: "build.new", title: "New build" } as never
     render(
       <MemoryRouter initialEntries={["/os"]}>
-        <Renderer capability={capability} params={{ prompt: "Build me a site for my bakery" }} projectId={null} />
+        <Renderer
+          capability={capability}
+          windowId="win_build.new"
+          presentation="window"
+          params={{ prompt: "Build me a site for my bakery" }}
+          projectId={null}
+          sessionId={null}
+          setTitle={() => {}}
+          close={() => {}}
+        />
       </MemoryRouter>,
     )
     const box = (await screen.findByPlaceholderText(/Describe your application requirement/)) as HTMLInputElement
