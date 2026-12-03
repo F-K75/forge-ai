@@ -171,7 +171,7 @@ class TestFileBasedCatalog(unittest.TestCase):
     def test_catalog_loads_every_skill_directory(self) -> None:
         dirs = sorted(p.parent.name for p in DEFAULT_CATALOG_DIR.glob("*/SKILL.md"))
         self.assertEqual(DEFAULT_CATALOG_DIR, BACKEND_DIR / "skills")
-        self.assertGreaterEqual(len(dirs), 36)
+        self.assertGreaterEqual(len(dirs), 104)
         self.assertEqual(sorted(s.name for s in self.catalog), dirs)
         for skill in self.catalog:
             self.assertEqual(skill.source_path, f"{skill.name}/SKILL.md")
@@ -197,11 +197,11 @@ class TestFileBasedCatalog(unittest.TestCase):
             for candidate in prefixes + parts:
                 self.assertFalse(fnmatch.fnmatch(candidate, pat), f".dockerignore '{pat}' excludes {sample}")
 
-    def test_every_domain_has_at_least_four_skills(self) -> None:
+    def test_every_domain_has_at_least_eleven_skills(self) -> None:
         for domain in SkillDomain:
             with self.subTest(domain=domain.value):
                 count = sum(1 for s in self.catalog if s.domain == domain)
-                self.assertGreaterEqual(count, 4)
+                self.assertGreaterEqual(count, 11)
 
     def test_every_dependency_exists_and_graph_is_acyclic(self) -> None:
         for skill in self.catalog:
@@ -267,6 +267,33 @@ class TestFileBasedCatalog(unittest.TestCase):
             ("backend_engineer", "engineering", "Fix slow query on the projects collection", "query-performance-tuning"),
             ("backend_engineer", "engineering", "Add retries with exponential backoff and timeouts", "error-handling-resilience"),
             ("qa_engineer", "quality", "Load test the API with k6 to find p95 latency", "load-performance-testing"),
+            # software_engineering
+            ("backend_engineer", "engineering", "Move the slow PDF export into a background job queue with a dead letter queue", "background-jobs-queues"),
+            ("backend_engineer", "engineering", "Ship a v2 endpoint without a breaking change and deprecate v1 with a sunset header", "api-versioning-compatibility"),
+            # ai_engineering
+            ("ml_engineer", "engineering", "Fine-tune a smaller model with LoRA on our support transcripts", "fine-tuning-workflows"),
+            ("ml_engineer", "engineering", "Add Langfuse LLM tracing with token usage and prompt version per call", "llm-observability-tracing"),
+            # agent_engineering
+            ("agent_engineer", "engineering", "Add an approval gate with a dry-run preview before the agent sends emails", "agent-approval-gates"),
+            ("agent_engineer", "engineering", "Run agent-generated code in a gVisor sandbox with egress blocked", "code-execution-sandboxing"),
+            # devops
+            ("sre", "infrastructure", "Roll out the new checkout behind a feature flag with a canary and a kill switch", "feature-flags-progressive-delivery"),
+            ("sre", "infrastructure", "Set RPO and RTO targets and run a restore drill for the database backups", "backup-disaster-recovery"),
+            # security
+            ("security_engineer", "security", "Add Semgrep SAST to CI and triage scanner findings", "sast-dast-scanning"),
+            ("security_engineer", "security", "Stop credential stuffing on login with rate limiting and CAPTCHA", "abuse-prevention-rate-limiting"),
+            # quality_engineering
+            ("qa_engineer", "quality", "Add axe accessibility tests plus keyboard-only and screen reader checks for checkout", "accessibility-testing"),
+            ("qa_engineer", "quality", "Run mutation testing with mutmut and enforce diff coverage on the billing module", "mutation-coverage-analysis"),
+            # product_business
+            ("product_manager", "business", "Plan customer discovery interviews to validate the pain point with jobs to be done", "customer-discovery-interviews"),
+            ("product_manager", "business", "Build a business case with CAC, LTV and payback period for the enterprise tier", "unit-economics-business-case"),
+            # data_engineering
+            ("data_engineer", "engineering", "Stream order events through Kafka with a consumer group and watch consumer lag", "streaming-event-pipelines"),
+            ("data_engineer", "engineering", "Rename a column with zero downtime using expand and contract in Alembic", "zero-downtime-migrations"),
+            # design_tools
+            ("designer", "design", "Add dark mode with semantic color tokens and a theme switch", "theming-dark-mode"),
+            ("designer", "design", "Redesign the checkout form with inline validation and clear field errors", "form-ux-patterns"),
         ]
         for role, dept, objective, expected in cases:
             with self.subTest(objective=objective):
