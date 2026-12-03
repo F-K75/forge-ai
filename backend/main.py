@@ -111,6 +111,12 @@ async def lifespan(app: FastAPI):
     pm_manager.start()
     org_manager.start()
 
+    # AG-UI progress fans out across workers over Redis pub/sub (fail-open).
+    from core.database import get_redis as _get_redis
+    from core.protocol_gateway import get_agui_broker
+
+    get_agui_broker().attach_redis(_get_redis)
+
     # Register engineering plugins (few-shot injection, context budget tagging,
     # version tracking, metrics annotation) into the prompt_builder pipeline.
     # These run automatically on every prompt_builder.build() call.
@@ -208,6 +214,7 @@ async def lifespan(app: FastAPI):
     await ws_manager.stop()
     await pm_manager.stop()
     await org_manager.stop()
+    await get_agui_broker().aclose()
 
     # Release MCP sessions (DELETE on servers that issued an Mcp-Session-Id).
     # Only touch the gateway if something in this process created it.

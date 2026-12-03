@@ -31,6 +31,8 @@ def _get(doc: Dict[str, Any], key: str) -> Any:
 
 
 def _cmp_ok(val: Any, op: str, arg: Any) -> bool:
+    if op == "$elemMatch":
+        return isinstance(val, list) and any(isinstance(x, dict) and matches(x, arg) for x in val)
     if op == "$exists":
         return (val is not _MISSING) == bool(arg)
     v = None if val is _MISSING else val
@@ -95,10 +97,34 @@ def _project(doc: Dict[str, Any], projection: Optional[Dict[str, Any]]) -> Dict[
     return out
 
 
-def _apply_update(doc: Dict[str, Any], update: Dict[str, Any], *, inserting: bool = False) -> None:
+def _positional_index(doc: Dict[str, Any], array_key: str, query: Optional[Dict[str, Any]]) -> int:
+    """Index the positional ``$`` operator refers to (first element matching the query's ``$elemMatch``)."""
+    cond = (query or {}).get(array_key)
+    items = doc.get(array_key) or []
+    if isinstance(cond, dict) and "$elemMatch" in cond:
+        for i, x in enumerate(items):
+            if isinstance(x, dict) and matches(x, cond["$elemMatch"]):
+                return i
+    raise NotImplementedError(f"positional update on {array_key} needs an $elemMatch query")
+
+
+def _apply_update(
+    doc: Dict[str, Any], update: Dict[str, Any], *, inserting: bool = False, query: Optional[Dict[str, Any]] = None
+) -> None:
+    # Like Mongo, resolve ``$`` against the document as matched, before any change.
+    positions: Dict[str, int] = {}
+    for k in (update.get("$set") or {}):
+        if ".$." in k:
+            array_key = k.split(".$.", 1)[0]
+            if array_key not in positions:
+                positions[array_key] = _positional_index(doc, array_key, query)
     for op, fields in update.items():
         if op == "$set":
             for k, v in fields.items():
+                if ".$." in k:
+                    array_key, sub = k.split(".$.", 1)
+                    doc[array_key][positions[array_key]][sub] = copy.deepcopy(v)
+                    continue
                 doc[k] = copy.deepcopy(v)
         elif op == "$setOnInsert":
             if inserting:
@@ -224,7 +250,7 @@ class FakeCollection:
         for d in self.docs:
             if matches(d, query):
                 trial = copy.deepcopy(d)
-                _apply_update(trial, update)
+                _apply_update(trial, update, query=query)
                 self._check_unique(trial, ignore=d)
                 d.clear()
                 d.update(trial)
@@ -249,7 +275,7 @@ class FakeCollection:
             if matches(d, query):
                 before = copy.deepcopy(d)
                 trial = copy.deepcopy(d)
-                _apply_update(trial, update)
+                _apply_update(trial, update, query=query)
                 self._check_unique(trial, ignore=d)
                 d.clear()
                 d.update(trial)

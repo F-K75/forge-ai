@@ -554,7 +554,8 @@ class DefaultKernelRunner:
 
         async def _execute():
             try:
-                await get_agent_kernel().execute_run(run, shared_context={"user_id": user.id, "org_id": project.get("org_id")})
+                await get_agent_kernel().execute_run(run, shared_context={"user_id": user.id, "org_id": project.get("org_id")},
+                                                    run_store=repo)
                 await repo.save(run)
                 await record_kernel_run_outcomes(run)
             except Exception:
@@ -569,7 +570,11 @@ def _broker(rt):
         return rt.agui_broker_getter()
     from core.protocol_gateway import get_agui_broker
 
-    return get_agui_broker()
+    broker = get_agui_broker()
+    if rt.redis_getter is not None and not broker.redis_attached:
+        # Receive progress for runs executing on other workers (Redis pub/sub).
+        broker.attach_redis(rt.redis_getter)
+    return broker
 
 
 def _bounded_payload(payload: Any) -> Dict[str, Any]:
@@ -587,10 +592,12 @@ def _bounded_payload(payload: Any) -> Dict[str, Any]:
 
 
 async def bridge_kernel_run(rt, *, user_id: str, session_id: str, turn_id: Optional[str], project_id: str, run_id: str) -> None:
-    """Re-emit this worker's AG-UI events for ``run_id`` as ``agent.progress`` in the session log.
+    """Re-emit AG-UI events for ``run_id`` as ``agent.progress`` in the session log.
 
+    The broker's Redis listener delivers events of runs executing on other
+    workers, so the run need not execute where the session's bridge runs.
     Persisting them in the OS log is what makes them visible on every worker
-    and replayable (decision #8); ``AGUIStreamBroker`` itself is unchanged.
+    and replayable (decision #8).
     """
     broker = _broker(rt)
     count = 0

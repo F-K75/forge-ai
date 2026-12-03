@@ -7,7 +7,9 @@ blueprint under `/v1/projects/{project_id}/kernel/*`.
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Query, Request
@@ -15,16 +17,22 @@ from pydantic import BaseModel, Field
 
 from api.auth import get_current_user
 from core.agent_kernel import (
+    EXECUTOR_LEASE_SECONDS,
+    KERNEL_WORKER_ID,
     CycleDetectedError,
     DelegationPolicy,
     KernelExecutionConfig,
     KernelRun,
     KernelTask,
     UnknownDependencyError,
+    RunRehydrationError,
     compute_execution_waves,
+    find_gate,
     get_agent_kernel,
     get_kernel_run_repository,
     get_org_blueprint_summary,
+    halt_run_after_rejection,
+    kernel_run_from_dict,
     plan_objective_dag,
     record_kernel_run_outcomes,
 )
@@ -114,6 +122,7 @@ async def _execute_and_persist_run(
     *,
     user_id: str,
     org_id: Optional[str],
+    resume: bool = False,
 ) -> None:
     repo = get_kernel_run_repository()
     kernel = get_agent_kernel()
@@ -125,6 +134,8 @@ async def _execute_and_persist_run(
             run,
             shared_context={"user_id": user_id, "org_id": org_id},
             event_sink=sink,
+            run_store=repo,
+            resume=resume,
         )
         await repo.save(run)
         await record_kernel_run_outcomes(run)
@@ -301,11 +312,61 @@ async def get_kernel_run_artifacts(
 _GATE_ID_PATH = Path(..., min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:\-]{0,127}$")
 
 
-def _find_gate(gates: List[Dict[str, Any]], gate_id: str) -> Optional[Dict[str, Any]]:
-    for gate in gates or []:
-        if isinstance(gate, dict) and gate.get("gate_id") == gate_id:
-            return gate
-    return None
+_find_gate = find_gate
+
+# Resumptions started by this worker (strong refs so they are not GC'd mid-run).
+_RESUME_TASKS: "set[asyncio.Task]" = set()
+_TERMINAL_RUN_STATUSES = ("completed", "partial_failure", "failed", "cancelled")
+
+
+def _lease_is_live(run_doc: Dict[str, Any]) -> bool:
+    executor = run_doc.get("executor") or {}
+    if not isinstance(executor, dict) or not executor.get("heartbeat_at"):
+        return False
+    try:
+        beat = datetime.fromisoformat(str(executor["heartbeat_at"]).replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return (datetime.now(timezone.utc) - beat).total_seconds() < EXECUTOR_LEASE_SECONDS
+
+
+async def _continue_decided_run(
+    run_doc: Dict[str, Any], gate: Dict[str, Any], *, user_id: str, org_id: Optional[str]
+) -> str:
+    """Carry a durable decision through for a run whose executor is not in this process.
+
+    Returns how the run proceeds: ``live_elsewhere`` (another worker holds a
+    live executor lease and picks the decision up from the run document),
+    ``resumed`` (approve: this worker re-hydrated the run and continues it from
+    the gated wave), ``halted`` (reject: downstream tasks skipped, run halted
+    and persisted), ``resumable`` (the run could not be re-hydrated; it is
+    flagged and ``POST .../resume`` retries) or ``finished``.
+    """
+    repo = get_kernel_run_repository()
+    project_id, run_id = run_doc["project_id"], run_doc["id"]
+    if str(run_doc.get("status")) in _TERMINAL_RUN_STATUSES:
+        return "finished"
+    if _lease_is_live(run_doc) and (run_doc.get("executor") or {}).get("worker_id") != KERNEL_WORKER_ID:
+        return "live_elsewhere"
+    if not await repo.claim_executor(project_id, run_id, KERNEL_WORKER_ID, lease_seconds=EXECUTOR_LEASE_SECONDS):
+        return "live_elsewhere"  # another worker claimed it between our read and now
+    latest = await repo.get(project_id, run_id) or run_doc
+    try:
+        run = kernel_run_from_dict(latest)
+    except RunRehydrationError as exc:
+        await repo.mark_resumable(project_id, run_id, str(exc))
+        return "resumable"
+    if gate.get("status") != "approved":
+        halt_run_after_rejection(run, gate)
+        await repo.save(run)
+        await record_kernel_run_outcomes(run)
+        return "halted"
+    task = asyncio.get_running_loop().create_task(
+        _execute_and_persist_run(run, user_id=user_id, org_id=org_id, resume=True)
+    )
+    _RESUME_TASKS.add(task)
+    task.add_done_callback(_RESUME_TASKS.discard)
+    return "resumed"
 
 
 async def _decide_kernel_gate(
@@ -324,6 +385,13 @@ async def _decide_kernel_gate(
     disclosed) -> approver role (403, audited) -> run / gate existence (404)
     -> gate state. A repeat of the same decision by the same actor is an
     idempotent 200; any other decision on an already-resolved gate is a 409.
+
+    The decision is durable: one conditional update on the run document
+    (gate pending -> approved/rejected), so exactly one of any number of
+    concurrent deciders -- on any worker -- wins. Then the run proceeds: a
+    live executor in this process is woken; otherwise see
+    ``_continue_decided_run``. The OS shell's ``governance.approvals`` actions
+    call these same route functions, so they share this path.
     """
     db = await get_db()
     project = await _assert_project_access(db, project_id, current_user.id)
@@ -347,27 +415,61 @@ async def _decide_kernel_gate(
         )
 
     kernel = get_agent_kernel()
+    repo = get_kernel_run_repository()
     active = kernel.get_active_run(run_id)
-    if active is not None and active.project_id == project_id:
-        gates = active.approval_gates
-    else:
+    if active is not None and active.project_id != project_id:
         active = None
-        run_doc = await get_kernel_run_repository().get(project_id, run_id)
-        if not run_doc:
-            raise HTTPException(status_code=404, detail="Kernel run not found")
-        gates = run_doc.get("approval_gates") or []
-
-    gate_doc = _find_gate(gates, gate_id)
+    run_doc = await repo.get(project_id, run_id)
+    if active is None and not run_doc:
+        raise HTTPException(status_code=404, detail="Kernel run not found")
+    persisted_gates = (run_doc or {}).get("approval_gates")
+    gate_doc = _find_gate(active.approval_gates if active is not None else None, gate_id) or _find_gate(
+        persisted_gates, gate_id
+    )
     if gate_doc is None:
         raise HTTPException(status_code=404, detail="Approval gate not found")
 
     if gate_doc.get("status") == "pending":
-        resolved = None
-        if active is not None:
-            resolved = kernel.resolve_approval_gate(
-                run_id, gate_id, approved=approved, actor=actor, note=note
-            )
-        if resolved is not None:
+        decided_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        resumption = "live"
+        decided: Optional[Dict[str, Any]] = await repo.decide_gate(
+            project_id, run_id, gate_id,
+            decision=decision, actor=actor, note=note, decided_at=decided_at,
+        )
+        if decided is not None:
+            # We won the durable decision; now let the run proceed.
+            if active is not None:
+                kernel.resolve_approval_gate(
+                    run_id, gate_id, approved=approved, actor=actor, note=note, decided_at=decided_at
+                )
+            else:
+                latest = await repo.get(project_id, run_id) or run_doc or {}
+                resumption = await _continue_decided_run(
+                    latest, decided, user_id=current_user.id, org_id=project.get("org_id")
+                )
+        else:
+            persisted = _find_gate((await repo.get(project_id, run_id) or {}).get("approval_gates"), gate_id)
+            if persisted is not None and persisted.get("status") != "pending":
+                gate_doc = persisted  # lost the race: answer against the winning decision
+            elif active is not None:
+                # The gate exists only in memory (run executed without a durable store).
+                resolved = kernel.resolve_approval_gate(
+                    run_id, gate_id, approved=approved, actor=actor, note=note, decided_at=decided_at
+                )
+                if resolved is not None:
+                    decided = resolved.to_dict()
+                else:
+                    latest_gate = _find_gate(active.approval_gates, gate_id)
+                    if latest_gate is None or latest_gate.get("status") == "pending":
+                        raise HTTPException(
+                            status_code=409, detail="Approval gate is no longer awaiting a decision"
+                        )
+                    gate_doc = latest_gate
+            else:
+                raise HTTPException(
+                    status_code=409, detail="Approval gate is no longer awaiting a decision"
+                )
+        if decided is not None:
             await record_audit_log(
                 db,
                 request,
@@ -375,22 +477,19 @@ async def _decide_kernel_gate(
                 action=f"kernel.gate.{decision}",
                 resource_type="kernel_gate",
                 resource_id=gate_id,
-                changes={**audit_changes, "gate_name": resolved.gate_name, "note": resolved.note},
+                changes={
+                    **audit_changes,
+                    "gate_name": decided.get("gate_name"),
+                    "note": decided.get("note"),
+                    "resumption": resumption,
+                },
             )
             # The Command Center caches its summary briefly; don't let the
             # decider keep seeing the gate as pending.
             from api.command_center import invalidate_summary_cache
 
             await invalidate_summary_cache(current_user.id)
-            return {"run_id": run_id, "gate": resolved.to_dict(), "idempotent": False}
-        # Lost a race with another decision / timeout, or the run is no longer
-        # executing (e.g. persisted snapshot after a restart). Re-read state.
-        latest = _find_gate(active.approval_gates, gate_id) if active is not None else None
-        if latest is None or latest.get("status") == "pending":
-            raise HTTPException(
-                status_code=409, detail="Approval gate is no longer awaiting a decision"
-            )
-        gate_doc = latest
+            return {"run_id": run_id, "gate": dict(decided), "idempotent": False, "resumption": resumption}
 
     status = gate_doc.get("status")
     if status == decision and gate_doc.get("decided_by") == actor:
@@ -438,6 +537,40 @@ async def reject_kernel_gate(
         request=request,
         current_user=current_user,
     )
+
+
+@router.post("/runs/{run_id}/resume")
+async def resume_kernel_run(
+    project_id: str,
+    run_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Recovery path: continue a run whose gate was decided while no executor was live.
+
+    A decision normally resumes (or halts) the run itself. This covers a run
+    flagged ``resumable`` and a run whose executor died after the decision was
+    recorded (its lease looked live at decision time). Needs a write role, a
+    decided last gate, and no live executor lease.
+    """
+    db = await get_db()
+    project = await _assert_project_write_access(db, project_id, current_user.id)
+    if get_agent_kernel().get_active_run(run_id) is not None:
+        raise HTTPException(status_code=409, detail="Kernel run is executing on this worker")
+    repo = get_kernel_run_repository()
+    run_doc = await repo.get(project_id, run_id)
+    if not run_doc:
+        raise HTTPException(status_code=404, detail="Kernel run not found")
+    gates = [g for g in run_doc.get("approval_gates") or [] if isinstance(g, dict)]
+    if run_doc.get("status") != "waiting_approval" or not gates or gates[-1].get("status") == "pending":
+        raise HTTPException(status_code=409, detail="Kernel run is not awaiting resumption")
+    outcome = await _continue_decided_run(
+        run_doc, gates[-1], user_id=current_user.id, org_id=project.get("org_id")
+    )
+    if outcome == "live_elsewhere":
+        raise HTTPException(status_code=409, detail="Kernel run is executing on another worker")
+    if outcome == "resumable":
+        raise HTTPException(status_code=409, detail="Kernel run cannot be resumed from its persisted state")
+    return {"run_id": run_id, "resumption": outcome}
 
 
 @router.post("/runs/{run_id}/cancel")

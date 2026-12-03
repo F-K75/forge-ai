@@ -69,12 +69,10 @@ async def _load_project_run_dict(project_id: str, run_id: str) -> Dict[str, Any]
 def _ensure_distributed_hooks(db) -> None:
     """Attach fail-open Redis Pub/Sub & MongoDB audit hooks to protocol singletons."""
     broker = get_agui_broker()
-    if broker._redis_publisher is None:
-        async def _publish_redis(channel: str, payload: str) -> None:
-            redis = await get_redis()
-            await redis.publish(channel, payload)
-
-        broker.attach_redis_publisher(_publish_redis)
+    if not broker.redis_attached:
+        # Publish to and listen on Redis, so this worker's SSE streams also
+        # carry progress of runs executing on other workers.
+        broker.attach_redis(get_redis)
 
     gw = get_mcp_gateway()
     if gw._audit_persister is None:

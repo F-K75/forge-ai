@@ -28,9 +28,11 @@ from core.agent_kernel import (  # noqa: E402
     AgentKernel,
     KernelExecutionConfig,
     KernelRun,
+    KernelRunRepository,
     KernelRunStatus,
     KernelTask,
 )
+from tests.os_fakes import FakeDB as OsFakeDB  # noqa: E402
 from core.models import User  # noqa: E402
 
 PROJECT_ID = "proj_gates"
@@ -70,18 +72,16 @@ class FakeDB:
         self.audit_logs = FakeCollection()
 
 
-class FakeRepo:
-    """Stands in for the Mongo run repository; `runs` mirrors save-on-start/finish."""
+def make_repo() -> KernelRunRepository:
+    """The real Mongo run repository over an in-memory Mongo fake (atomic updates)."""
+    db = OsFakeDB()
 
-    def __init__(self):
-        self.docs: Dict[str, Dict[str, Any]] = {}
-        self.runs: Dict[str, KernelRun] = {}
+    async def _db():
+        return db
 
-    async def get(self, project_id: str, run_id: str) -> Optional[Dict[str, Any]]:
-        doc = self.runs[run_id].to_dict() if run_id in self.runs else self.docs.get(run_id)
-        if doc and doc.get("project_id") == project_id:
-            return dict(doc)
-        return None
+    repo = KernelRunRepository(db_getter=_db)
+    repo.db = db  # type: ignore[attr-defined]
+    return repo
 
 
 def _user(user_id: str) -> User:
@@ -91,7 +91,7 @@ def _user(user_id: str) -> User:
 class Harness:
     def __init__(self, monkeypatch):
         self.db = FakeDB()
-        self.repo = FakeRepo()
+        self.repo = make_repo()
         self.kernel = AgentKernel(task_executor=self._exec)
         self.current_user = _user(OWNER_ID)
         self._exec_tasks: List[asyncio.Task] = []
@@ -143,8 +143,15 @@ class Harness:
                 gate_ids.append(payload["gate"]["gate_id"])
                 gate_seen.set()
 
-        self.repo.runs[run.id] = run
-        task = asyncio.create_task(self.kernel.execute_run(run, event_sink=sink))
+        await self.repo.save(run)
+
+        async def _execute():
+            # Mirrors api.kernel._execute_and_persist_run (durable store + final save).
+            result = await self.kernel.execute_run(run, event_sink=sink, run_store=self.repo)
+            await self.repo.save(result)
+            return result
+
+        task = asyncio.create_task(_execute())
         self._exec_tasks.append(task)
         await asyncio.wait_for(gate_seen.wait(), timeout=3.0)
         assert run.status == KernelRunStatus.WAITING_APPROVAL
@@ -289,15 +296,18 @@ async def test_conflicting_decision_on_resolved_gate_is_409(h):
     assert len(h.audit("kernel.gate.rejected")) == 0
 
 
-async def test_pending_gate_on_non_executing_run_is_409(h):
-    # Persisted snapshot with a pending gate but no live waiter (e.g. after a restart).
-    h.repo.docs["krun_stale"] = {
+async def test_gate_already_decided_elsewhere_with_no_executor_is_409(h):
+    # Persisted snapshot whose gate another worker already rejected.
+    await h.repo.db.kernel_runs.insert_one({
         "id": "krun_stale",
         "project_id": PROJECT_ID,
-        "approval_gates": [{"gate_id": "gate_stale", "status": "pending", "gate_name": "x"}],
-    }
+        "status": "waiting_approval",
+        "approval_gates": [{"gate_id": "gate_stale", "status": "rejected", "gate_name": "x",
+                            "decided_by": "user-admin@forge.test"}],
+    })
     resp = await h.client.post(h.url("krun_stale", "gate_stale", "approve"), json={"note": ""})
     assert resp.status_code == 409
+    assert "already rejected" in resp.json()["detail"]
     assert h.audit("kernel.gate.approved") == []
 
 
