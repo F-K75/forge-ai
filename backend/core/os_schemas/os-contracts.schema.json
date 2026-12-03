@@ -1813,6 +1813,14 @@
           },
           "maxItems": 20
         },
+        "placements": {
+          "description": "Where this message's non-inline surfaces were placed (window, panel, fullscreen), so a restored session shows reopen chips instead of rendering them inline. Absent on older messages.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SurfacePlacement"
+          },
+          "maxItems": 20
+        },
         "intent": {
           "anyOf": [
             {

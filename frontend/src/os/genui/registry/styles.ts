@@ -1,5 +1,6 @@
 /** Ember Night token classes shared by the registry components (tokens only, no raw colours). */
 import type { BadgeVariant } from "../../../components/ui/Badge"
+import { formatNumber } from "./format"
 
 export type Tone = "info" | "success" | "warning" | "error"
 
@@ -61,14 +62,15 @@ export function humanize(value: string): string {
 
 export function formatUsd(amount: number, digits = 2): string {
   const sign = amount < 0 ? "-" : ""
-  return `${sign}$${Math.abs(amount).toFixed(digits)}`
+  // Grouped ("$1,520,000.00", not "$1520000.00"), fixed digits.
+  return `${sign}$${Math.abs(amount).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`
 }
 
 /** Render any JSON-ish cell value as plain text (never HTML). */
 export function cellText(value: unknown): string {
   if (value === null || value === undefined) return "—"
   if (typeof value === "string") return value
-  if (typeof value === "number") return Number.isFinite(value) ? String(value) : "—"
+  if (typeof value === "number") return formatNumber(value)
   if (typeof value === "boolean") return value ? "Yes" : "No"
   try {
     const s = JSON.stringify(value)

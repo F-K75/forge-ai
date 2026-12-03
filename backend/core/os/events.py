@@ -239,8 +239,20 @@ def heartbeat_event(session_id: str, last_seq: int) -> Dict[str, Any]:
 
 
 def to_sse(event: Dict[str, Any]) -> str:
-    """Frame through the contract model + ``os_event_to_sse`` (``id`` = seq)."""
-    return os_event_to_sse(OS_EVENT_ADAPTER.validate_python(event))
+    """Frame one event for SSE (``id`` = seq, ``event`` = type).
+
+    The event is checked against the contract model, but the frame carries the
+    event dict itself, not the model's re-serialisation: the Pydantic mirror
+    turns absent optional fields into explicit ``null``s (for example A2UI
+    ``createSurface.dataModel`` / ``sendDataModel``), which the shared JSON
+    Schema rejects, so the browser's ``validateOsEvent`` dropped every
+    generated surface.
+    """
+    model = OS_EVENT_ADAPTER.validate_python(event)
+    if not isinstance(event, dict):
+        return os_event_to_sse(model)
+    body = json.dumps(event, separators=(",", ":"), ensure_ascii=False, default=str)
+    return f"id: {event['seq']}\nevent: {event['type']}\ndata: {body}\n\n"
 
 
 class SessionEvents:

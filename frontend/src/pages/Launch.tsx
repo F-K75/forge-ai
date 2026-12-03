@@ -17,6 +17,7 @@ import { ThemeToggle } from "../components/ThemeToggle";
 import { ForgeScene3D } from "../components/three/ForgeScene3D";
 import type { StudioFinish } from "../components/three/proceduralModels";
 import { useIsEmbedded } from "../os/capabilities/embedding";
+import { LIVE_MODE } from "../lib/env";
 
 interface ForgeEngineConfig {
   id: string;
@@ -114,6 +115,14 @@ export default function Launch({ embedded: embeddedProp }: { embedded?: boolean 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const query = prompt.trim();
+    if (LIVE_MODE) {
+      // Live: WorkspacePage's /p/new route creates a real project from the
+      // prompt (the demo project only exists in mock mode).
+      navigate(query ? `/p/new/workspace?prompt=${encodeURIComponent(query)}` : "/p/new/workspace", {
+        state: query ? { prompt: query } : undefined,
+      });
+      return;
+    }
     if (!query) {
       navigate("/build/demo-project");
       return;
@@ -123,7 +132,8 @@ export default function Launch({ embedded: embeddedProp }: { embedded?: boolean 
 
   return (
     <div className={`bg-base text-ink flex flex-col justify-between transition-colors font-sans antialiased ${embedded ? "h-full min-h-0" : "min-h-screen"}`}>
-      {/* 1. Three-Zone Studio Navigation Bar */}
+      {/* 1. Three-Zone Studio Navigation Bar (a window has its own title bar) */}
+      {!embedded && (
       <header className="sticky top-0 z-30 h-16 border-b border-border bg-panel/95 backdrop-blur-md">
         <div className="max-w-[1440px] mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
           <Link
@@ -180,6 +190,7 @@ export default function Launch({ embedded: embeddedProp }: { embedded?: boolean 
           </div>
         </div>
       </header>
+      )}
 
       {/* 2. Main Studio Stage */}
       <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-10 space-y-8">

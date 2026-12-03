@@ -8,6 +8,7 @@ import { MessageSquare, X } from "lucide-react"
 import type { OsId } from "../contracts"
 import { InlineSurfaceSlot } from "./InlineSurfaceSlot"
 import { friendlyError, type SessionThread } from "./sessionStore"
+import { MessageText } from "./MessageText"
 import { useWindowStore } from "./windowStore"
 
 export function ReplyPeek({ thread, sessionId }: { thread: SessionThread; sessionId: OsId | null }) {
@@ -49,7 +50,7 @@ export function ReplyPeek({ thread, sessionId }: { thread: SessionThread; sessio
           </button>
         </div>
       </div>
-      {last.text && <p className="whitespace-pre-wrap text-body text-ink">{last.text}</p>}
+      {last.text && <MessageText text={last.text} format={last.format} />}
       {last.surface_ids.map((id) => (
         <InlineSurfaceSlot key={id} surfaceId={id} sessionId={sessionId} />
       ))}

@@ -248,6 +248,22 @@ describe('ProjectsPage', () => {
     expect(screen.getByText('Production Software')).toBeTruthy()
   })
 
+  it('drops the page hero and frame header inside an OS window (embedded)', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <ProjectsPage embedded />
+      </QueryClientProvider>
+    )
+    expect(screen.queryByRole('region', { name: 'Workspaces Hero' })).toBeNull()
+    expect(screen.queryByText('Production Software')).toBeNull()
+    expect(document.querySelector('.min-h-screen')).toBeNull()
+    expect(screen.getByLabelText('Workspace actions')).toBeTruthy()
+    // The actions stay reachable.
+    fireEvent.click(screen.getByRole('button', { name: /import repo/i }))
+    expect(screen.getByPlaceholderText('https://github.com/owner/repo')).toBeTruthy()
+  })
+
   it('shows the import repo button', () => {
     renderPage()
     expect(screen.getByRole('button', { name: /import repo/i })).toBeTruthy()

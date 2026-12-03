@@ -212,3 +212,30 @@ async def test_gap_is_refilled_from_log(db, monkeypatch):
     await _emit_text(ev, s["id"])
     await asyncio.wait_for(task, 2)
     assert dropped and got == [1, 2]
+
+
+def test_sse_frame_keeps_optional_a2ui_fields_absent() -> None:
+    """QA: the Pydantic round trip used to emit ``dataModel: null`` /
+    ``sendDataModel: null``, which the shared schema (and the browser's
+    validateOsEvent) rejects, so every generated surface was dropped."""
+    event = {
+        "v": "forge-os/1", "seq": 9, "session_id": "ses_1", "turn_id": "turn_1",
+        "ts": "2026-11-28T10:00:00Z", "type": "a2ui.message",
+        "data": {"message": {"version": "1.0", "createSurface": {
+            "surfaceId": "srf_1", "catalogId": "urn:forge:a2ui:catalog:ember:1",
+            "components": [{"id": "root", "component": "Text", "text": "hi"}],
+        }}},
+    }
+    assert validate_os_event(event) == []
+    frame = to_sse(event)
+    assert frame.startswith("id: 9\nevent: a2ui.message\ndata: ")
+    assert frame.endswith("\n\n")
+    body = json.loads(frame.split("data: ", 1)[1])
+    assert "dataModel" not in body["data"]["message"]["createSurface"]
+    assert "sendDataModel" not in body["data"]["message"]["createSurface"]
+    assert validate_os_event(body) == []
+
+
+def test_sse_frame_still_rejects_invalid_events() -> None:
+    with pytest.raises(Exception):
+        to_sse({"v": "forge-os/1", "seq": 1, "session_id": "s", "turn_id": None, "ts": "x", "type": "nope", "data": {}})

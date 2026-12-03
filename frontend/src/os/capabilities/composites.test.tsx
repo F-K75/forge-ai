@@ -12,7 +12,7 @@ import ProjectGrid from "./composites/ProjectGrid"
 import { CapabilityLaunchContext } from "./composites/launch"
 import { resolveComponent } from "../genui/registry"
 import "../genui"
-import { toWorkflowGraph } from "./composites/WorkflowCanvas"
+import { WorkflowCanvasView, toWorkflowGraph } from "./composites/WorkflowCanvas"
 import { CAPABILITY_RENDERERS, RouteScoped } from "./renderers"
 import { useIsEmbedded } from "./embedding"
 import { useCapabilities } from "./useCapabilities"
@@ -107,6 +107,20 @@ describe("CapabilityLauncher", () => {
   it("is disabled for an unknown capability without a launcher", () => {
     withProviders(<CapabilityLauncher {...compositeProps({ capabilityId: "nope.nothing", label: "Nothing" })} />)
     expect(screen.getByRole("button", { name: /Nothing/ })).toBeDisabled()
+  })
+})
+
+describe("WorkflowCanvas layout (QA)", () => {
+  it("gives React Flow a definite box so generated workflows are not 0px tall", () => {
+    globalThis.ResizeObserver ??= class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver
+    render(<WorkflowCanvasView nodes={[{ id: "a", title: "Design" }]} edges={[]} />)
+    const layer = screen.getByTestId("os-workflow-flow")
+    expect(layer).toHaveClass("absolute", "inset-0")
+    expect(layer.parentElement).toHaveClass("min-h-[360px]")
   })
 })
 

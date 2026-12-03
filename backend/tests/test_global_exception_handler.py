@@ -146,5 +146,15 @@ def test_cors_allows_patch_and_lifespan_manages_org_manager():
     assert "await org_manager.stop()" in src
 
 
+def test_cors_preflight_allows_last_event_id_for_sse_resume():
+    """QA: the OS stream (and kernel AG-UI) reconnect with Last-Event-ID; a
+    cross-origin preflight without it fails and the stream never resumes."""
+    import main
+    from fastapi.middleware.cors import CORSMiddleware
+
+    cors = next(m for m in main.app.user_middleware if m.cls is CORSMiddleware)
+    assert "Last-Event-ID" in cors.kwargs["allow_headers"]
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

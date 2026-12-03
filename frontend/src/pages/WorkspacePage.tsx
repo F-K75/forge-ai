@@ -488,7 +488,9 @@ export default function WorkspacePage({ embedded: embeddedProp }: { embedded?: b
   }, [project]);
 
   // Global build store
-  const [buildId, setBuildId] = useState<string | null>("build-auth-oauth");
+  // The canned build id only drives the mock build; in live mode it made the
+  // build socket retry a 403 forever.
+  const [buildId, setBuildId] = useState<string | null>(LIVE_MODE ? null : "build-auth-oauth");
   const startBuild = useBuildStore((s) => s.startBuild);
   const handleEvent = useBuildStore((s) => s.handleEvent);
   useBuildSocket(LIVE_MODE ? buildId : null);
@@ -502,7 +504,7 @@ export default function WorkspacePage({ embedded: embeddedProp }: { embedded?: b
       creatingNewProject.current = true;
 
       const incoming = location.state as { prompt?: string; template?: string } | null;
-      const description = incoming?.prompt?.trim() ?? "";
+      const description = (incoming?.prompt ?? new URLSearchParams(location.search).get("prompt") ?? "").trim();
       const name = description ? description.slice(0, 60) : "Untitled project";
       projectsApi
         .create({ name, description, template: incoming?.template })
@@ -725,6 +727,7 @@ export default function WorkspacePage({ embedded: embeddedProp }: { embedded?: b
     <div className={`relative w-full bg-base p-2 sm:p-3 font-sans antialiased text-ink flex flex-col ${embedded ? "h-full min-h-0" : "min-h-screen"}`}>
       <div className="w-full flex-1 flex flex-col">
         <SuiWindowFrame
+          embedded={embedded}
           title={projectName}
           navPosition="top"
           navItems={navItems}

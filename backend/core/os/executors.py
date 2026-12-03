@@ -75,6 +75,7 @@ class TurnCtx:
     model: models_catalog.ResolvedModel
     usage: Dict[str, float] = field(default_factory=lambda: {"input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0})
     surface_ids: List[str] = field(default_factory=list)
+    placements: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     _last_cancel_check: float = 0.0
 
     @property
@@ -105,6 +106,7 @@ class TurnCtx:
         # Optional placement fields are omitted, not null (closed schema).
         placement = {k: v for k, v in placement.items() if v is not None}
         await self.emit("surface.placed", {"placement": placement})
+        self.placements[surface_id] = placement
         if surface_id not in self.surface_ids:
             self.surface_ids.append(surface_id)
 
@@ -202,9 +204,15 @@ def _add_usage(ctx: TurnCtx, usage: Dict[str, Any]) -> None:
 
 
 async def _save_assistant(ctx: TurnCtx, message_id: str, text: Optional[str], fmt: str, surface_ids=None) -> None:
+    # Keep where non-inline surfaces were placed so a restored session renders
+    # like the live one (reopen chips, not inline surfaces) -- review B-4.
+    placements = [
+        ctx.placements[s] for s in (surface_ids or [])
+        if s in ctx.placements and ctx.placements[s].get("presentation") != "inline"
+    ]
     await ctx.rt.messages.add(
         user_id=ctx.user.id, session_id=ctx.session_id, turn_id=ctx.turn_id, role="assistant",
-        text=text, fmt=fmt, surface_ids=surface_ids, message_id=message_id,
+        text=text, fmt=fmt, surface_ids=surface_ids, message_id=message_id, placements=placements,
     )
 
 

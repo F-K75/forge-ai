@@ -25,7 +25,7 @@ import { useAuthStore } from "../../store/authStore"
 import { useCapabilities } from "./adapters"
 import { CATEGORY_ICON, CATEGORY_LABEL } from "./capabilityIcons"
 import { OS_HOME_PATH, osSessionPath } from "./osRoutes"
-import { newSession, openCapability, openLegacyRoute, sendPrompt } from "./sessionController"
+import { launchCapability, newSession, openCapability, openLegacyRoute, sendPrompt } from "./sessionController"
 import { useSessionStore } from "./sessionStore"
 import { focusedWindow, isWindowVisible, useWindowStore } from "./windowStore"
 
@@ -119,7 +119,7 @@ export function useOsPaletteItems(): { items: PaletteItem[]; queryAction: (q: st
         icon: <Icon size={15} />,
         hint: CATEGORY_LABEL[c.category],
         keywords: [c.id, c.category, c.summary, ...c.keywords, ...c.legacy_routes],
-        run: () => openCapability(c.id),
+        run: () => launchCapability(c.id),
       })
     }
 

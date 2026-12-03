@@ -151,7 +151,7 @@ export function ApprovalCard({ node, ctx }: CoreComponentProps) {
           size="sm"
           loading={ctx.pending}
           onClick={() =>
-            ctx.dispatch(node.approve, { gateId: node.gateId as string }, { label: `Approve ${gateName}`, riskLevel: risk ?? undefined })
+            ctx.dispatch(node.approve, { gate_id: node.gateId as string }, { label: `Approve ${gateName}`, riskLevel: risk ?? undefined })
           }
         >
           Approve
@@ -160,7 +160,7 @@ export function ApprovalCard({ node, ctx }: CoreComponentProps) {
           variant="secondary"
           size="sm"
           disabled={ctx.pending}
-          onClick={() => ctx.dispatch(node.reject, { gateId: node.gateId as string }, { label: `Reject ${gateName}` })}
+          onClick={() => ctx.dispatch(node.reject, { gate_id: node.gateId as string }, { label: `Reject ${gateName}`, destructive: true })}
         >
           Reject
         </UiButton>

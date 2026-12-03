@@ -48,6 +48,26 @@ def test_category_axis_aggregates_and_sorts() -> None:
     assert _components(messages[0])["chart"]["kind"] == "bar"
 
 
+def test_dataset_meta_maps_filters_to_columns_for_client_filtering() -> None:
+    """QA S-4: the FilterBar ids (f_1, ...) must map to columns, and the chart's
+    aggregation must be declared, so the client can filter table and chart."""
+    messages, _, meta = data_analyze.analyze_dataset(SALES_CSV, x="region", y=["revenue"])
+    dm = messages[0]["createSurface"]["dataModel"]
+    fb = _components(messages[0])["filters"]["filters"]
+    selects = {f["id"] for f in fb if f["kind"] == "select"}
+    assert selects and set(meta["filter_columns"]) == selects
+    assert "region" in meta["filter_columns"].values()
+    assert meta["chart_agg"] == "sum" and dm["meta"]["filter_columns"] == meta["filter_columns"]
+
+
+def test_dataset_summary_numbers_have_no_trailing_zero() -> None:
+    assert data_analyze._fmt_num(7222750.0) == "7,222,750"
+    assert data_analyze._fmt_num(12.345) == "12.35"
+    messages, _, _ = data_analyze.analyze_dataset("k,v\na,1000000\nb,2000000\n")
+    summary = messages[0]["createSurface"]["dataModel"]["meta"]["summary"]
+    assert "total 3,000,000," in summary and ".0," not in summary
+
+
 def test_json_dataset() -> None:
     doc = json.dumps({"data": [{"name": "a", "score": 3}, {"name": "b", "score": 5}]})
     messages, places, meta = data_analyze.analyze_dataset(doc.encode())

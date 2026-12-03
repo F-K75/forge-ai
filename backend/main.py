@@ -277,7 +277,10 @@ app.add_middleware(
     allow_origin_regex=r"^https://([a-zA-Z0-9-]+\.)*(pages\.dev|onrender\.com)$",
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "X-CSRF-Token", "X-Refresh-Token"],
+    # Last-Event-ID: SSE clients (OS stream, kernel AG-UI) resume with it on
+    # reconnect; without it the cross-origin preflight fails and the stream
+    # never reattaches.
+    allow_headers=["Content-Type", "Authorization", "X-CSRF-Token", "X-Refresh-Token", "Last-Event-ID"],
     expose_headers=["X-Access-Token", "X-Refresh-Token", "X-CSRF-Token"],
     max_age=600,
 )

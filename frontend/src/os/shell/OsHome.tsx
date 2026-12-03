@@ -19,8 +19,9 @@ import { DemoBanner } from "../../components/DemoBanner"
 import { NotificationsBell } from "../../components/NotificationsBell"
 import { openCommandPalette } from "../../lib/commandPalette"
 import { useAuthStore } from "../../store/authStore"
+import { useActiveProject } from "../../hooks/useActiveProject"
 import type { UserActionRequest } from "../contracts"
-import { GenUIProvider, osBackend, surfaceStore } from "./adapters"
+import { GenUIProvider, actionNeedsConfirmation, osBackend, surfaceStore } from "./adapters"
 import { ConfirmDialogHost, consumeConfirmation, requestConfirm } from "./ConfirmDialog"
 import { AccountMenu } from "./AccountMenu"
 import { Composer, type ComposerHandle, type ComposerSubmit } from "./Composer"
@@ -32,7 +33,9 @@ import { PanelDock } from "./PanelDock"
 import {
   cancelActiveTurn,
   newSession,
-  openCapability,
+  launchCapability,
+  withActionProject,
+  reattachActiveSession,
   openLegacyRoute,
   openSession,
   refreshSessions,
@@ -190,6 +193,17 @@ export default function OsHome() {
 
   useUrlSync()
   useShellShortcuts(composerRef)
+  const { activeProjectId } = useActiveProject()
+  useEffect(() => {
+    activeProjectForActions = activeProjectId ?? null
+  }, [activeProjectId])
+
+  // Coming back to the tab re-attaches a stream that closed meanwhile (S-3).
+  useEffect(() => {
+    const onFocus = () => void reattachActiveSession()
+    window.addEventListener("focus", onFocus)
+    return () => window.removeEventListener("focus", onFocus)
+  }, [])
 
   const windowsOut = useMemo(
     () =>
@@ -230,6 +244,7 @@ export default function OsHome() {
       sessionId={activeId}
       store={surfaceStore}
       confirm={requestConfirm}
+      isDestructive={actionNeedsConfirmation}
       post={postAction}
       onOpenCapability={openCapabilityFromSurface}
     >
@@ -352,6 +367,14 @@ export default function OsHome() {
                 ))}
               </ul>
             )}
+            {activeId && thread.status === "closed" && (
+              <p role="status" className="mt-1.5 text-center text-2xs text-warn" data-testid="os-stream-closed">
+                Live updates paused.{" "}
+                <button type="button" className="underline underline-offset-2 hover:text-ink" onClick={() => reattachActiveSession()}>
+                  Reconnect
+                </button>
+              </p>
+            )}
             {docked && (
               <p className="mt-1.5 hidden text-center text-2xs text-faint sm:block">
                 Forge can open any feature. Press <kbd className="font-mono">⌘K</kbd> to search, <kbd className="font-mono">⌥T</kbd> to tile windows.
@@ -387,7 +410,11 @@ export default function OsHome() {
 }
 
 /** Generated-surface actions go through the same backend as turns (the fake in demo mode). */
-const postAction = (_sid: string, req: UserActionRequest) => {
+/** Kept current by OsHome (useActiveProject) for postAction, which lives outside React. */
+let activeProjectForActions: string | null = null
+
+const postAction = (_sid: string, raw: UserActionRequest) => {
+  const req = withActionProject(raw, activeProjectForActions)
   const a = req.a2ui.action
   const confirmed = consumeConfirmation(a.surfaceId, a.sourceComponentId)
   return osBackend.sendAction(
@@ -395,5 +422,5 @@ const postAction = (_sid: string, req: UserActionRequest) => {
   )
 }
 const openCapabilityFromSurface = (id: string, params?: Record<string, unknown>) => {
-  openCapability(id, { params: params ?? {} })
+  launchCapability(id, { params: params ?? {} })
 }

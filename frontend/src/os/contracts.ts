@@ -408,6 +408,8 @@ export interface SessionMessage {
   format: "plain" | "markdown"
   attachments: AttachmentRef[]
   surface_ids: OsId[]
+  /** Non-inline placements of this message's surfaces (absent on older messages). */
+  placements?: SurfacePlacement[]
   intent: IntentKind | null
 }
 

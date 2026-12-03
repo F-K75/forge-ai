@@ -25,6 +25,7 @@ import { subscribeSession as liveSubscribeSession } from "../../stream"
 import { createFakeOsBackend } from "../fake/fakeOsBackend"
 import { liveOsBackend, type OsBackend } from "../sessionsApi"
 import {
+  actionNeedsConfirmation as wsDActionNeedsConfirmation,
   getStaticCapability,
   registerWsDComposites,
   resolveCapabilityRenderer as resolveWsDRenderer,
@@ -68,6 +69,14 @@ export function useCapabilities(): UseCapabilitiesResult {
 }
 /** Synchronous lookup (placement handling outside React). */
 export const getCapability: (id: string) => CapabilityDescriptor | undefined = getStaticCapability
+
+/**
+ * Whether a generated-surface action needs the confirm dialog, from the
+ * capability descriptor (`requires_confirmation` / `destructive`). The server
+ * refuses those actions without `_confirmed`.
+ */
+export const actionNeedsConfirmation = (actionName: string): boolean =>
+  wsDActionNeedsConfirmation(actionName, getCapability)
 
 /**
  * `component_key` -> lazily loaded renderer taking CapabilityRendererProps.

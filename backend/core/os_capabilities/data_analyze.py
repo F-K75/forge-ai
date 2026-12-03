@@ -325,16 +325,29 @@ def _embedded_rows(rows: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return out
 
 
+def _fmt_num(value: float) -> str:
+    """``7222750.0`` -> ``7,222,750``; ``12.345`` -> ``12.35`` (no trailing ``.0``)."""
+    text = f"{round(value, 2):,.2f}"
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
 def _summary(ds: Dataset, shown: int) -> str:
     numeric = [c for c in ds.columns if c.kind == "number"]
     parts = [f"{len(ds.rows):,} rows × {len(ds.columns)} columns ({ds.source_format.upper()})."]
     for col in numeric[:3]:
         vals = [r[col.key] for r in ds.rows if isinstance(r.get(col.key), (int, float))]
         if vals:
-            parts.append(f"{col.label}: total {round(sum(vals), 2):,}, min {round(min(vals), 2):,}, max {round(max(vals), 2):,}.")
+            parts.append(f"{col.label}: total {_fmt_num(sum(vals))}, min {_fmt_num(min(vals))}, max {_fmt_num(max(vals))}.")
     if shown < len(ds.rows):
         parts.append(f"The table shows the first {shown:,} rows; the chart and totals use all rows.")
     return " ".join(parts)
+
+
+def _chart_agg(x: Optional[Column], series: Sequence[Column]) -> str:
+    """How ``build_chart`` aggregated: per-category ``sum``, ``count`` of rows, or raw ``rows``."""
+    if x is None:
+        return "rows"
+    return "sum" if series else "count"
 
 
 def analyze_dataset(
@@ -359,8 +372,10 @@ def analyze_dataset(
 
     filters: List[Dict[str, Any]] = [{"id": "f_search", "label": "Search", "kind": "search", "value": {"@path": "/filters/search"}}]
     filter_values: Dict[str, Any] = {"search": ""}
+    filter_columns: Dict[str, str] = {}
     for col in [c for c in ds.columns if c.options][:3]:
         fid = f"f_{len(filters)}"
+        filter_columns[fid] = col.key
         filters.append({
             "id": fid, "label": col.label[:80], "kind": "select", "value": {"@path": f"/filters/{fid}"},
             "options": [{"value": "", "label": "All"}] + [{"value": o, "label": o or "(blank)"} for o in col.options[:99]],
@@ -388,6 +403,10 @@ def analyze_dataset(
         "columns": [{"key": c.key, "label": c.label, "kind": c.kind} for c in ds.columns],
         "x": chart["x"],
         "series": [s["key"] for s in chart["series"]],
+        # Lets the client apply the FilterBar to the table and re-aggregate the
+        # chart from the embedded rows (``data.analyze.filter`` is client-side).
+        "filter_columns": filter_columns,
+        "chart_agg": _chart_agg(x_col, series),
     }
     data_model = {"rows": rows, "chart": chart_rows, "filters": filter_values, "meta": meta}
     messages = [create_surface(surface_id, components, data_model)]

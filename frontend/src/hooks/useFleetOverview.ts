@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { kernelApi, type KernelRun } from "../lib/kernelApi";
 import { llmApi } from "../lib/api";
 import { LIVE_MODE } from "../lib/env";
+import { useAuthStore } from "../store/authStore";
 import { commandCenterApi } from "../lib/commandCenterApi";
 import {
   applyCommandCenterSummary,
@@ -63,6 +64,9 @@ export function useFleetOverview() {
 
       let gateway = null;
       try {
+        // Admin-only endpoint: don't call it for everyone else (each call was a
+        // 403 in the console on every page that shows the fleet).
+        if (useAuthStore.getState().user?.is_admin !== true) throw new Error("not an admin");
         const health = (await llmApi.health()) as GatewayHealthResponse;
         gateway = gatewayFromHealth(
           health,

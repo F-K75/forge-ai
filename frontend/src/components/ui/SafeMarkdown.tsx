@@ -82,9 +82,10 @@ interface SafeMarkdownProps {
   className?: string
   /**
    * `compact` (default): dense in-app panels. `prose`: a reading column with
-   * real h2–h4 elements carrying ids (for a table of contents).
+   * real h2–h4 elements carrying ids (for a table of contents). `message`:
+   * compact structure at body size in ink, for chat answers.
    */
-  variant?: "compact" | "prose"
+  variant?: "compact" | "prose" | "message"
   /** Render safe links as anchors. Off by default: links show as text. */
   links?: boolean
   /** Map a source href (e.g. a relative `.md` path) to a route, or null to render it as text. */
@@ -99,7 +100,11 @@ export function SafeMarkdown({ source, className, variant = "compact", links = f
   return (
     <div
       className={clsx(
-        prose ? "space-y-4 break-words text-[15px] leading-[1.7] text-muted" : "space-y-3 text-caption leading-relaxed text-muted",
+        prose
+          ? "space-y-4 break-words text-[15px] leading-[1.7] text-muted"
+          : variant === "message"
+            ? "space-y-2 break-words text-body leading-relaxed text-ink"
+            : "space-y-3 text-caption leading-relaxed text-muted",
         className
       )}
     >

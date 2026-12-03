@@ -68,6 +68,22 @@ function sameWindow(a: WindowState, b: WindowState): boolean {
  * - unchanged locally                   -> server copy (or dropped if the server deleted it)
  * - added on the server                 -> kept
  */
+/** The id of the never-synced local default workspace (windowStore). */
+export const DEFAULT_WORKSPACE_ID = "ws_default"
+
+/** Workspace content without id / version / updated_at. */
+function layoutKey(ws: WorkspaceState): string {
+  const rest: Record<string, unknown> = { ...ws }
+  delete rest.id
+  delete rest.version
+  delete rest.updated_at
+  return JSON.stringify(rest)
+}
+
+function sameLayout(a: WorkspaceState, b: WorkspaceState): boolean {
+  return layoutKey(a) === layoutKey(b)
+}
+
 export function mergeWorkspace(
   base: WorkspaceState | null,
   local: WorkspaceState,
@@ -184,15 +200,17 @@ export function startWorkspaceSync(opts: {
         if (stopped) return
         const local = store.getState().workspace
         base = server
-        // Server wins when it is newer than our mirror; an equal version means
-        // the mirror may hold edits that never reached the server: push them.
-        if (
-          server.version > local.version ||
-          Date.parse(local.updated_at) <= Date.parse(server.updated_at)
-        ) {
+        // Review S-5: decide by id and version, never by timestamps from two
+        // machines, and always adopt the server's id (a mirror still on the
+        // local default id would otherwise PUT /workspaces/ws_default -> 404
+        // forever).
+        const foreign = local.id !== server.id && local.id !== DEFAULT_WORKSPACE_ID
+        if (foreign || server.version > local.version || sameLayout(local, server)) {
+          // Another account's / device's mirror, a newer server copy, or nothing to push.
           applyServer(server)
         } else {
-          applyServer({ ...local, version: server.version })
+          // The mirror may hold edits that never reached the server: push them.
+          applyServer({ ...local, id: server.id, version: server.version })
           dirty = true
           schedule()
         }

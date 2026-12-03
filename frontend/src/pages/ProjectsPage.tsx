@@ -35,6 +35,7 @@ import {
   getCustomProjects,
   saveCustomProject,
 } from "../lib/mockData";
+import { LIVE_MODE } from "../lib/env";
 import { reposApi, projectsApi } from "../lib/api";
 import {
   scaffoldProjectWithGemini,
@@ -373,7 +374,8 @@ export default function ProjectsPage({ embedded: embeddedProp }: { embedded?: bo
 
   // Combine mock, custom, and API projects
   const allProjects = useMemo(() => {
-    const combined = [...customProjects, ...apiProjects, ...MOCK_PROJECTS];
+    // Demo projects fill the page only in mock mode; a live user sees their own.
+    const combined = [...customProjects, ...apiProjects, ...(LIVE_MODE ? [] : MOCK_PROJECTS)];
     const seen = new Set<string>();
     return combined.filter((p) => {
       if (seen.has(p.id)) return false;
@@ -639,6 +641,7 @@ export default function ProjectsPage({ embedded: embeddedProp }: { embedded?: bo
     <div className={`relative w-full bg-base p-0 sm:p-2 md:p-4 font-sans antialiased text-ink transition-colors duration-200 flex flex-col items-stretch justify-start ${embedded ? "h-full min-h-0" : "min-h-screen"}`}>
       <div className="w-full flex-1 flex flex-col">
         <SuiWindowFrame
+          embedded={embedded}
           title="Forge Workspaces 2026"
           tagLabel="status"
           tagText="Production Software"
@@ -659,6 +662,35 @@ export default function ProjectsPage({ embedded: embeddedProp }: { embedded?: bo
                 1. HEADER: two-tone heading, muted subline, one ink CTA + glass pills,
                    and a compact live fleet summary on an atmospheric panel
             ========================================================================= */}
+            {embedded ? (
+              <div className="flex flex-wrap items-center gap-2" aria-label="Workspace actions">
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleSound();
+                    setShowImport((prev) => !prev);
+                  }}
+                  className="inline-flex h-9 items-center gap-2 rounded-pill border border-glass-border bg-glass px-4 text-sm font-medium text-ink transition hover:bg-ink/10 cursor-pointer"
+                >
+                  <FolderGit2 size={15} />
+                  <span>Import Repo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleSound("switch");
+                    openAiDialog();
+                  }}
+                  className="inline-flex h-9 items-center gap-2 rounded-pill border border-accent/25 bg-accent/[0.12] px-4 text-sm font-medium text-accent transition hover:bg-accent/20 cursor-pointer"
+                >
+                  <Sparkles size={15} />
+                  <span>Launch Architect</span>
+                </button>
+                <span className="ml-auto font-mono text-xs tabular text-muted">
+                  {totalProjects} workspaces · {activeCount} active · {completedCount} shipped
+                </span>
+              </div>
+            ) : (
             <section
               aria-label="Workspaces Hero"
               className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch"
@@ -791,6 +823,7 @@ export default function ProjectsPage({ embedded: embeddedProp }: { embedded?: bo
                 </div>
               </div>
             </section>
+            )}
 
             {/* Inline Repository Import Bar */}
             {showImport && (
