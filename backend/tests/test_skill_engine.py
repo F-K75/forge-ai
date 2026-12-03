@@ -267,6 +267,9 @@ class TestFileBasedCatalog(unittest.TestCase):
             ("backend_engineer", "engineering", "Fix slow query on the projects collection", "query-performance-tuning"),
             ("backend_engineer", "engineering", "Add retries with exponential backoff and timeouts", "error-handling-resilience"),
             ("qa_engineer", "quality", "Load test the API with k6 to find p95 latency", "load-performance-testing"),
+            # software_engineering
+            ("backend_engineer", "engineering", "Move the slow PDF export into a background job queue with a dead letter queue", "background-jobs-queues"),
+            ("backend_engineer", "engineering", "Ship a v2 endpoint without a breaking change and deprecate v1 with a sunset header", "api-versioning-compatibility"),
         ]
         for role, dept, objective, expected in cases:
             with self.subTest(objective=objective):
