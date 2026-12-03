@@ -144,8 +144,10 @@ async def _migration_backfill_is_admin(db) -> None:
     if not admin_emails:
         return
 
+    # Only verified addresses: an unverified signup must not become admin
+    # just because its email is allowlisted (auth grants on verification).
     result = await db.users.update_many(
-        {"email": {"$in": admin_emails}},
+        {"email": {"$in": admin_emails}, "email_verified": True},
         {"$set": {"is_admin": True}},
     )
     if result.matched_count:
@@ -162,8 +164,10 @@ async def _migration_reapply_is_admin_from_env(db) -> None:
     if not admin_emails:
         return
 
+    # Only verified addresses: an unverified signup must not become admin
+    # just because its email is allowlisted (auth grants on verification).
     result = await db.users.update_many(
-        {"email": {"$in": admin_emails}},
+        {"email": {"$in": admin_emails}, "email_verified": True},
         {"$set": {"is_admin": True}},
     )
     if result.matched_count:

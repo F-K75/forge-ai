@@ -204,6 +204,21 @@ def _public_user_dict(user_doc: dict) -> dict:
     return public
 
 
+def _admin_allowlist() -> set:
+    return {e.strip().lower() for e in (settings.admin_emails or "").split(",") if e.strip()}
+
+
+async def _grant_allowlisted_admin(db, user_id: str, email: str, email_verified: bool) -> bool:
+    """Persist is_admin for an ADMIN_EMAILS-allowlisted account, but only once
+    the address is verified. Granting at signup would hand admin to whoever
+    registers an allowlisted address first, before proving they own it.
+    Returns True if the flag was (re)applied."""
+    if not email_verified or not email or email.strip().lower() not in _admin_allowlist():
+        return False
+    await db.users.update_one({"id": user_id}, {"$set": {"is_admin": True}})
+    return True
+
+
 def _hash_token(token: str) -> str:
     """Hash a token using PBKDF2-SHA256 (slow hash) to resist brute-force
     if the database is compromised. Uses 600,000 iterations (OWASP 2023
@@ -409,13 +424,13 @@ async def register(req: RegisterRequest, request: Request, response: Response):
             raise HTTPException(status_code=400, detail="Email already registered")
         raise
 
-    admin_emails = [e.strip() for e in (settings.admin_emails or "").split(",") if e.strip()]
-    if admin_emails and req.email in admin_emails:
-        await db.users.update_one({"id": user.id}, {"$set": {"is_admin": True}})
-
+    # ADMIN_EMAILS allowlisting is applied on email verification (or login
+    # of an already-verified account), never at signup.
     if os.getenv("SMOKE_TEST_MODE") == "true":
         await db.users.update_one({"id": user.id}, {"$set": {"email_verified": True}})
         user_dict["email_verified"] = True
+        if await _grant_allowlisted_admin(db, user.id, req.email, True):
+            user_dict["is_admin"] = True
 
     verification_token = uuid.uuid4().hex
     hashed_token = _hash_token(verification_token)
@@ -485,6 +500,13 @@ async def login(req: LoginRequest, request: Request, response: Response):
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
     await clear_login_attempts(req.email)
+
+    # Sync the ADMIN_EMAILS allowlist for verified accounts (e.g. ADMIN_EMAILS
+    # changed after the user verified).
+    if not user_doc.get("is_admin") and await _grant_allowlisted_admin(
+        db, user.id, user_doc.get("email", ""), bool(user_doc.get("email_verified"))
+    ):
+        user_doc["is_admin"] = True
 
     if user_doc.get("mfa_enabled"):
         # Do not issue real tokens or record a session yet -- the client
@@ -1116,6 +1138,7 @@ async def verify_email(token: str, background_tasks: BackgroundTasks):
         {"verification_token": hashed},
         {"$set": {"email_verified": True, "verification_token": None, "verification_expires": None}},
     )
+    await _grant_allowlisted_admin(db, user_doc["id"], user_doc.get("email", ""), True)
     background_tasks.add_task(_send_welcome_email_once, user_doc["id"])
     return {"ok": True}
 
@@ -1230,6 +1253,10 @@ async def google_callback(request: Request, response: Response, background_tasks
             raise
         # Google accounts arrive verified and never hit /verify-email.
         background_tasks.add_task(_send_welcome_email_once, user.id)
+
+    # Google asserted the address is verified (checked above).
+    if not (user_doc or {}).get("is_admin"):
+        await _grant_allowlisted_admin(db, user.id, email, True)
 
     # Prefer explicit Google frontend app URL if provided; otherwise fall back
     # to settings.app_url. This avoids mismatches when frontend dev server

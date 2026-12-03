@@ -383,9 +383,11 @@ class TestMigrationV3:
 
         try:
             db = FakeDB(users=[
-                {"id": "u1", "email": "admin@forge.ai",     "name": "A", "is_admin": False},
-                {"id": "u2", "email": "ops@example.com",    "name": "O", "is_admin": False},
-                {"id": "u3", "email": "regular@example.com", "name": "R", "is_admin": False},
+                {"id": "u1", "email": "admin@forge.ai",     "name": "A", "is_admin": False, "email_verified": True},
+                {"id": "u2", "email": "ops@example.com",    "name": "O", "is_admin": False, "email_verified": True},
+                {"id": "u3", "email": "regular@example.com", "name": "R", "is_admin": False, "email_verified": True},
+                # Allowlisted but unverified: must not be granted admin.
+                {"id": "u4", "email": "ops@example.com",    "name": "X", "is_admin": False},
             ])
 
             results = await migrations_module.run_migrations(db)
@@ -399,6 +401,8 @@ class TestMigrationV3:
             assert u2["is_admin"] is True
             u3 = await db.users.find_one({"id": "u3"})
             assert u3["is_admin"] is False
+            u4 = await db.users.find_one({"id": "u4"})
+            assert u4["is_admin"] is False
         finally:
             migrations_module.settings = original_settings
 
