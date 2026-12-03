@@ -84,9 +84,16 @@ def _fake_stripe_sub(sub_id="sub_123", price_id="price_standard_monthly", status
 @pytest.mark.asyncio
 async def test_checkout_completed_logs_credit_grant(monkeypatch):
     db = FakeDB(users=[{"id": "user-1", "plan": "free", "credits": 10}])
+    sub = _fake_stripe_sub()
+    sub["latest_invoice"] = "in_first"
     monkeypatch.setattr(
-        billing_module.stripe.Subscription, "retrieve", lambda sub_id: _fake_stripe_sub()
+        billing_module.stripe.Subscription, "retrieve", lambda sub_id: sub
     )
+
+    async def _fake_grant(db, **kwargs):  # grant mechanics: tests/test_plan_credit_grants.py
+        return kwargs["credits"]
+
+    monkeypatch.setattr(billing_module, "grant_plan_credits", _fake_grant)
 
     session = {
         "metadata": {"user_id": "user-1"},

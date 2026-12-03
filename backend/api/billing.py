@@ -11,6 +11,7 @@ from core.database import get_db, paginated_query
 from core.cache import cached_read, PLANS_CACHE_KEY, PLANS_CACHE_TTL
 from api.auth import get_current_user
 from services.credit_alerts import reset_credit_alerts
+from core.billing.plan_credits import grant_plan_credits
 from api.razorpay import create_rzp_order, _require_razorpay, get_razorpay_client
 from api.cashfree import (
     create_cashfree_order,
@@ -464,9 +465,30 @@ async def handle_checkout_completed(db: Any, session: Dict[str, Any]):
     plan_details = next((p for p in PLAN_DETAILS if p["tier"] == plan_tier), None)
     if plan_details:
         await db.users.update_one({"id": user_id}, {"$set": {"plan": plan_tier}})
+        # Grant the first period's allowance. Keyed on the subscription's
+        # first invoice, so the matching invoice.payment_succeeded (which may
+        # arrive before or after this event) cannot grant it again.
+        granted = 0
+        latest_invoice = stripe_sub.get("latest_invoice")
+        if isinstance(latest_invoice, dict):
+            latest_invoice = latest_invoice.get("id")
+        if latest_invoice and str(stripe_sub["status"]).lower() == SubscriptionStatus.ACTIVE.value:
+            price_id = stripe_sub["items"]["data"][0]["price"]["id"]
+            granted = await grant_plan_credits(
+                db,
+                provider="stripe",
+                grant_id=f"stripe:invoice:{latest_invoice}",
+                user_id=user_id,
+                subscription_id=subscription_id,
+                plan=plan_tier,
+                credits=plan_period_credits(plan_tier, annual=_is_annual_price(price_id)),
+                period_id=str(stripe_sub["current_period_start"]),
+                annual=_is_annual_price(price_id),
+                details={"stripe_invoice_id": latest_invoice, "source": "checkout.session.completed"},
+            )
         await _log_billing_event(
             db, "stripe_checkout_completed", user_id,
-            {"subscription_id": subscription_id, "plan": plan_tier, "credits_granted": plan_details["credits"]},
+            {"subscription_id": subscription_id, "plan": plan_tier, "credits_granted": granted},
         )
         await reset_credit_alerts(db, user_id)
 
@@ -521,10 +543,65 @@ async def handle_invoice_payment_succeeded(db: Any, invoice: Dict[str, Any]):
         {"$set": {"status": "paid"}},
     )
     invoice_doc = await db.invoices.find_one({"stripe_invoice_id": stripe_invoice_id}, {"_id": 0, "user_id": 1})
+    granted = await _grant_credits_for_stripe_invoice(db, invoice)
     await _log_billing_event(
         db, "stripe_invoice_payment_succeeded", invoice_doc["user_id"] if invoice_doc else None,
-        {"stripe_invoice_id": stripe_invoice_id},
+        {"stripe_invoice_id": stripe_invoice_id, "credits_granted": granted},
     )
+
+
+async def _grant_credits_for_stripe_invoice(db: Any, invoice: Dict[str, Any]) -> int:
+    """Grant plan credits for a paid subscription invoice (first, renewal or upgrade).
+
+    The plan comes from the invoice's own line items, not the user's stored
+    plan. Only positive lines count, so the credit line of a downgrade
+    proration never selects the old plan.
+    """
+    subscription_id = invoice.get("subscription")
+    if isinstance(subscription_id, dict):
+        subscription_id = subscription_id.get("id")
+    if not subscription_id:
+        return 0  # not a subscription invoice
+
+    best = None  # (credits, plan, price_id, period_start)
+    for line in (invoice.get("lines") or {}).get("data", []) or []:
+        if (line.get("amount") or 0) <= 0:
+            continue
+        price_id = (line.get("price") or {}).get("id") or (line.get("plan") or {}).get("id")
+        if not price_id:
+            continue
+        plan = _map_price_to_plan(price_id)
+        credits = plan_period_credits(plan, annual=_is_annual_price(price_id))
+        if credits > 0 and (best is None or credits > best[0]):
+            best = (credits, plan, price_id, (line.get("period") or {}).get("start"))
+    if best is None:
+        return 0
+    credits, plan, price_id, period_start = best
+
+    sub_doc = await db.subscriptions.find_one({"stripe_subscription_id": subscription_id}, {"_id": 0, "user_id": 1})
+    user_id = (sub_doc or {}).get("user_id")
+    if not user_id and invoice.get("customer"):
+        user_doc = await db.users.find_one({"stripe_customer_id": invoice["customer"]}, {"_id": 0, "id": 1})
+        user_id = (user_doc or {}).get("id")
+    if not user_id:
+        return 0  # checkout.session.completed grants this invoice once it links the user
+
+    granted = await grant_plan_credits(
+        db,
+        provider="stripe",
+        grant_id=f"stripe:invoice:{invoice['id']}",
+        user_id=user_id,
+        subscription_id=subscription_id,
+        plan=plan,
+        credits=credits,
+        period_id=str(period_start or invoice.get("period_start") or invoice["id"]),
+        annual=_is_annual_price(price_id),
+        plan_change=invoice.get("billing_reason") == "subscription_update",
+        details={"stripe_invoice_id": invoice["id"], "billing_reason": invoice.get("billing_reason")},
+    )
+    if granted:
+        await reset_credit_alerts(db, user_id)
+    return granted
 
 
 async def handle_invoice_payment_failed(db: Any, invoice: Dict[str, Any]):
@@ -547,6 +624,41 @@ _PRICE_TO_PLAN.update({pid: plan for plan, pid in ANNUAL_PLAN_PRICES.items()})
 
 def _map_price_to_plan(price_id: str) -> PlanTier:
     return _PRICE_TO_PLAN.get(price_id, PlanTier.FREE)
+
+
+def _is_annual_price(price_id: str) -> bool:
+    return price_id in {pid for tier, pid in ANNUAL_PLAN_PRICES.items() if tier != PlanTier.FREE}
+
+
+def resolve_provider_plan(provider: str, plan_id: Optional[str]) -> Optional[tuple]:
+    """Map a Razorpay/Cashfree plan id to (PlanTier, annual), or None if unknown.
+
+    Reads current settings (RAZORPAY_*_PLAN_ID / CASHFREE_*_PLAN_ID) so the
+    mapping matches whatever the checkout used.
+    """
+    if not plan_id:
+        return None
+    s = get_settings()
+    for tier in (PlanTier.STANDARD, PlanTier.PRO, PlanTier.ENTERPRISE):
+        for interval in ("monthly", "annual"):
+            if getattr(s, f"{provider}_{tier.value}_{interval}_plan_id", "") == plan_id:
+                return tier, interval == "annual"
+    return None
+
+
+def plan_period_credits(plan: Any, annual: bool = False) -> int:
+    """Credits one paid billing period of ``plan`` grants.
+
+    The plan's monthly allowance (PLAN_DETAILS["credits"]); an annual period
+    covers twelve months, so it grants twelve allowances up front. Free has
+    no paid period (its credits are a one-time signup grant), so 0.
+    """
+    if plan in (PlanTier.FREE, PlanTier.FREE.value, None):
+        return 0
+    details = next((p for p in PLAN_DETAILS if p["tier"] == plan), None)
+    if not details:
+        return 0
+    return details["credits"] * (12 if annual else 1)
 
 
 async def get_max_projects_for_user(db, user_id: str) -> int:

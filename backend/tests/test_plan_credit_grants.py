@@ -1,0 +1,234 @@
+"""Paid plans receive their credit allowance on activation and each renewal.
+
+Before this fix no webhook handler (Stripe, Razorpay, Cashfree) added plan
+credits: checkout only set ``plan`` and logged a ``credits_granted`` number
+it never applied (docs/marketing/LANDING_CLAIMS_VERIFICATION.md, pricing row).
+Grants are keyed per provider billing event in ``plan_credit_grants``
+(unique ``grant_id``) so webhook retries never double-grant.
+"""
+
+import os
+
+os.environ.setdefault("TESTING", "true")
+os.environ.setdefault("JWT_SECRET", "test-jwt-secret-that-is-at-least-32-characters")
+os.environ.setdefault("FIELD_ENCRYPTION_KEY", "01" * 32)
+
+import pytest
+from pymongo.errors import DuplicateKeyError
+
+import api.billing as billing_module
+from api.billing import (
+    handle_checkout_completed,
+    handle_invoice_payment_failed,
+    handle_invoice_payment_succeeded,
+)
+
+STANDARD = billing_module.settings.standard_credits
+PRO = billing_module.settings.pro_credits
+STD_PRICE = billing_module.settings.stripe_price_standard_monthly
+PRO_PRICE = billing_module.settings.stripe_price_pro_monthly
+
+
+# --- a small in-memory Mongo stand-in ------------------------------------
+
+
+def _matches(doc, query):
+    for k, v in query.items():
+        if isinstance(v, dict):
+            for op, val in v.items():
+                if op == "$ne" and doc.get(k) == val:
+                    return False
+                if op == "$gt" and not (doc.get(k) is not None and doc.get(k) > val):
+                    return False
+        elif doc.get(k) != v:
+            return False
+    return True
+
+
+class _Res:
+    def __init__(self, n):
+        self.matched_count = self.modified_count = n
+
+
+class FakeCollection:
+    def __init__(self, docs=None, unique=None):
+        self.docs = list(docs or [])
+        self.unique = unique
+
+    async def find_one(self, query, projection=None, sort=None):
+        hits = [d for d in self.docs if _matches(d, query)]
+        if sort:
+            key, direction = sort[0]
+            hits.sort(key=lambda d: d.get(key), reverse=direction < 0)
+        return dict(hits[0]) if hits else None
+
+    async def insert_one(self, doc):
+        if self.unique and any(d.get(self.unique) == doc.get(self.unique) for d in self.docs):
+            raise DuplicateKeyError("duplicate key")
+        self.docs.append(dict(doc))
+
+    async def update_one(self, query, update, upsert=False):
+        for d in self.docs:
+            if _matches(d, query):
+                d.update(update.get("$set", {}))
+                for k, inc in update.get("$inc", {}).items():
+                    d[k] = d.get(k, 0) + inc
+                return _Res(1)
+        if upsert:
+            self.docs.append({**query, **update.get("$set", {})})
+        return _Res(0)
+
+    async def replace_one(self, query, doc, upsert=False):
+        for i, d in enumerate(self.docs):
+            if _matches(d, query):
+                self.docs[i] = dict(doc)
+                return _Res(1)
+        if upsert:
+            self.docs.append(dict(doc))
+        return _Res(0)
+
+    async def delete_one(self, query):
+        for i, d in enumerate(self.docs):
+            if _matches(d, query):
+                del self.docs[i]
+                return _Res(1)
+        return _Res(0)
+
+
+class FakeDB:
+    def __init__(self, credits=10, subscriptions=None):
+        self.users = FakeCollection([{"id": "user-1", "plan": "free", "credits": credits}])
+        self.subscriptions = FakeCollection(subscriptions or [])
+        self.invoices = FakeCollection()
+        self.audit_logs = FakeCollection()
+        self.credit_purchases = FakeCollection()
+        self.credit_alerts = FakeCollection()
+        self.plan_credit_grants = FakeCollection(unique="grant_id")
+
+    def __getattr__(self, name):  # any other collection a handler touches
+        col = FakeCollection()
+        setattr(self, name, col)
+        return col
+
+    @property
+    def balance(self):
+        return self.users.docs[0]["credits"]
+
+    def grants(self, applied_only=True):
+        return [g for g in self.plan_credit_grants.docs if g["credits"] > 0 or not applied_only]
+
+
+@pytest.fixture(autouse=True)
+def _no_alert_side_effects(monkeypatch):
+    async def _noop(db, user_id):
+        return None
+
+    monkeypatch.setattr(billing_module, "reset_credit_alerts", _noop)
+
+
+# --- Stripe ---------------------------------------------------------------
+
+
+def _stripe_sub(price=STD_PRICE, status="active", latest_invoice="in_1", period_start=1700000000):
+    return {
+        "id": "sub_1",
+        "status": status,
+        "latest_invoice": latest_invoice,
+        "items": {"data": [{"price": {"id": price}}]},
+        "current_period_start": period_start,
+        "current_period_end": period_start + 2592000,
+    }
+
+
+def _invoice(inv_id, lines, reason="subscription_cycle"):
+    return {
+        "id": inv_id,
+        "subscription": "sub_1",
+        "customer": "cus_1",
+        "billing_reason": reason,
+        "lines": {
+            "data": [
+                {"amount": amount, "price": {"id": price}, "period": {"start": start}}
+                for price, amount, start in lines
+            ]
+        },
+    }
+
+
+async def _stripe_activate(db, monkeypatch, **kw):
+    monkeypatch.setattr(billing_module.stripe.Subscription, "retrieve", lambda sid: _stripe_sub(**kw))
+    await handle_checkout_completed(
+        db, {"metadata": {"user_id": "user-1"}, "customer": "cus_1", "subscription": "sub_1"}
+    )
+
+
+@pytest.mark.asyncio
+async def test_stripe_activation_grants_once_and_writes_ledger(monkeypatch):
+    db = FakeDB(credits=10)
+    await _stripe_activate(db, monkeypatch)
+    assert db.balance == 10 + STANDARD
+
+    # The first invoice's payment_succeeded (same invoice) must not grant again.
+    await handle_invoice_payment_succeeded(db, _invoice("in_1", [(STD_PRICE, 2000, 1700000000)], "subscription_create"))
+    assert db.balance == 10 + STANDARD
+
+    [grant] = db.grants()
+    assert grant["grant_id"] == "stripe:invoice:in_1"
+    assert grant["status"] == "applied"
+    assert (grant["user_id"], grant["plan"], grant["credits"]) == ("user-1", "standard", STANDARD)
+    log = next(l for l in db.audit_logs.docs if l["action"] == "stripe_checkout_completed")
+    assert log["changes"]["credits_granted"] == STANDARD
+
+
+@pytest.mark.asyncio
+async def test_stripe_duplicate_invoice_webhook_does_not_double_grant(monkeypatch):
+    db = FakeDB(credits=0)
+    await _stripe_activate(db, monkeypatch)
+    renewal = _invoice("in_2", [(STD_PRICE, 2000, 1702592000)])
+    await handle_invoice_payment_succeeded(db, renewal)
+    await handle_invoice_payment_succeeded(db, renewal)
+    assert len(db.grants()) == 2
+
+
+@pytest.mark.asyncio
+async def test_stripe_renewal_grants_new_period_and_expires_unused(monkeypatch):
+    db = FakeDB(credits=10)
+    await _stripe_activate(db, monkeypatch)
+    db.users.docs[0]["credits"] = 50  # spent 60 of the 110
+
+    await handle_invoice_payment_succeeded(db, _invoice("in_2", [(STD_PRICE, 2000, 1702592000)]))
+
+    # ToS 6.2: unused plan credits expire at cycle end (plan credits spent first).
+    assert db.balance == STANDARD
+    renewal = db.grants()[-1]
+    assert renewal["grant_id"] == "stripe:invoice:in_2"
+    assert renewal["expired_credits"] == 50
+
+
+@pytest.mark.asyncio
+async def test_stripe_failed_payment_grants_nothing(monkeypatch):
+    db = FakeDB(credits=10, subscriptions=[{"stripe_subscription_id": "sub_1", "user_id": "user-1"}])
+    await handle_invoice_payment_failed(db, _invoice("in_9", [(STD_PRICE, 2000, 1702592000)]))
+    assert db.balance == 10
+    assert db.grants(applied_only=False) == []
+
+
+@pytest.mark.asyncio
+async def test_stripe_upgrade_grants_new_plan_and_downgrade_grants_nothing(monkeypatch):
+    db = FakeDB(credits=0)
+    await _stripe_activate(db, monkeypatch)
+    upgrade = _invoice("in_up", [(STD_PRICE, -1000, 1701000000), (PRO_PRICE, 2500, 1701000000)], "subscription_update")
+    await handle_invoice_payment_succeeded(db, upgrade)
+    assert db.balance == STANDARD + PRO
+    assert db.grants()[-1]["plan"] == "pro"
+
+    downgrade = _invoice("in_down", [(PRO_PRICE, -2000, 1701500000), (STD_PRICE, 800, 1701500000)], "subscription_update")
+    await handle_invoice_payment_succeeded(db, downgrade)
+    assert db.balance == STANDARD + PRO
+
+
+@pytest.mark.asyncio
+async def test_stripe_incomplete_checkout_grants_nothing(monkeypatch):
+    db = FakeDB(credits=10)
+    await _stripe_activate(db, monkeypatch, status="incomplete")
+    assert db.balance == 10

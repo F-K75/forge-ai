@@ -175,6 +175,9 @@ async def _ensure_indexes(db):
             db.invitations.create_index([("org_id", 1)]),
             # Credit purchase indexes
             db.credit_purchases.create_index("stripe_payment_intent_id", unique=True),
+            # One plan-credit grant per provider billing event (core/billing/plan_credits.py).
+            db.plan_credit_grants.create_index("grant_id", unique=True),
+            db.plan_credit_grants.create_index([("provider", 1), ("subscription_id", 1), ("created_at", -1)]),
             # Marketplace indexes
             db.marketplace_items.create_index([("type", 1), ("is_public", 1), ("downloads", -1)]),
             db.marketplace_items.create_index([("title", "text"), ("description", "text")]),
