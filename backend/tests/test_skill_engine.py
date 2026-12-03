@@ -273,6 +273,9 @@ class TestFileBasedCatalog(unittest.TestCase):
             # ai_engineering
             ("ml_engineer", "engineering", "Fine-tune a smaller model with LoRA on our support transcripts", "fine-tuning-workflows"),
             ("ml_engineer", "engineering", "Add Langfuse LLM tracing with token usage and prompt version per call", "llm-observability-tracing"),
+            # agent_engineering
+            ("agent_engineer", "engineering", "Add an approval gate with a dry-run preview before the agent sends emails", "agent-approval-gates"),
+            ("agent_engineer", "engineering", "Run agent-generated code in a gVisor sandbox with egress blocked", "code-execution-sandboxing"),
         ]
         for role, dept, objective, expected in cases:
             with self.subTest(objective=objective):
