@@ -279,6 +279,9 @@ class TestFileBasedCatalog(unittest.TestCase):
             # devops
             ("sre", "infrastructure", "Roll out the new checkout behind a feature flag with a canary and a kill switch", "feature-flags-progressive-delivery"),
             ("sre", "infrastructure", "Set RPO and RTO targets and run a restore drill for the database backups", "backup-disaster-recovery"),
+            # security
+            ("security_engineer", "security", "Add Semgrep SAST to CI and triage scanner findings", "sast-dast-scanning"),
+            ("security_engineer", "security", "Stop credential stuffing on login with rate limiting and CAPTCHA", "abuse-prevention-rate-limiting"),
         ]
         for role, dept, objective, expected in cases:
             with self.subTest(objective=objective):
