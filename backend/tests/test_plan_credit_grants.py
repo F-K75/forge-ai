@@ -343,3 +343,77 @@ def test_razorpay_bad_signature_rejected_and_grants_nothing(provider_env):
     db, client = provider_env
     assert _rzp(client, "subscription.charged", secret="wrong").status_code == 400
     assert db.balance == 0
+
+
+def _cf_link_sub(db, plan_id="plan_cf_std"):
+    db.subscriptions.docs.append(
+        {"cashfree_subscription_id": "sub_cf", "user_id": "user-1", "cashfree_plan_id": plan_id, "provider": "cashfree"}
+    )
+
+
+def _cf_activate(client, plan_id="plan_cf_std"):
+    body = {"type": "SUBSCRIPTION.ACTIVATED", "data": {"subscription": {"subscription_id": "sub_cf", "plan_id": plan_id}}}
+    return _post(client, "/cashfree/webhook", "X-Cashfree-Signature", body)
+
+
+def _cf_pay(client, payment_id, plan_id="plan_cf_std", status="SUCCESS", event="SUBSCRIPTION_PAYMENT_SUCCESS", secret=WEBHOOK_SECRET):
+    body = {"type": event, "data": {"payment": {
+        "cf_payment_id": payment_id, "subscription_id": "sub_cf", "plan_id": plan_id, "payment_status": status,
+    }}}
+    return _post(client, "/cashfree/webhook", "X-Cashfree-Signature", body, secret)
+
+
+def test_cashfree_activation_and_first_payment_grant_once(provider_env):
+    db, client = provider_env
+    _cf_link_sub(db)
+    assert _cf_activate(client).status_code == 200
+    assert _cf_activate(client).status_code == 200  # redelivery
+    assert _cf_pay(client, "cfp_1").status_code == 200  # first charge: covered by activation
+    assert _cf_pay(client, "cfp_1").status_code == 200  # redelivery
+    assert db.balance == STANDARD
+    [grant] = db.grants()
+    assert (grant["grant_id"], grant["plan"], grant["status"]) == ("cashfree:sub_cf:activation", "standard", "applied")
+
+
+def test_cashfree_renewal_grants_again_and_duplicate_does_not(provider_env):
+    db, client = provider_env
+    _cf_link_sub(db)
+    _cf_activate(client)
+    _cf_pay(client, "cfp_1")
+    _cf_pay(client, "cfp_2")
+    _cf_pay(client, "cfp_2")
+    assert [g["grant_id"] for g in db.grants()] == ["cashfree:sub_cf:activation", "cashfree:sub_cf:payment:cfp_2"]
+    assert db.balance == STANDARD  # unused previous-period credits expired
+
+
+def test_cashfree_payment_before_activation_grants_once(provider_env):
+    db, client = provider_env
+    _cf_link_sub(db)
+    _cf_pay(client, "cfp_1")
+    _cf_activate(client)
+    assert db.balance == STANDARD
+
+
+def test_cashfree_failed_payment_grants_nothing(provider_env):
+    db, client = provider_env
+    _cf_link_sub(db)
+    _cf_pay(client, "cfp_x", status="FAILED")
+    _cf_pay(client, "cfp_y", event="SUBSCRIPTION_PAYMENT_FAILED")
+    assert db.balance == 0 and db.grants() == []
+
+
+def test_cashfree_upgrade_grants_new_plan_amount(provider_env):
+    db, client = provider_env
+    _cf_link_sub(db)
+    _cf_activate(client)
+    _cf_pay(client, "cfp_1")
+    _cf_pay(client, "cfp_up", plan_id="plan_cf_pro")
+    assert db.balance == STANDARD + PRO
+    assert db.grants()[-1]["plan"] == "pro"
+
+
+def test_cashfree_bad_signature_rejected_and_grants_nothing(provider_env):
+    db, client = provider_env
+    _cf_link_sub(db)
+    assert _cf_pay(client, "cfp_1", secret="wrong").status_code == 400
+    assert db.balance == 0
