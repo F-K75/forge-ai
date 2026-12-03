@@ -276,6 +276,9 @@ class TestFileBasedCatalog(unittest.TestCase):
             # agent_engineering
             ("agent_engineer", "engineering", "Add an approval gate with a dry-run preview before the agent sends emails", "agent-approval-gates"),
             ("agent_engineer", "engineering", "Run agent-generated code in a gVisor sandbox with egress blocked", "code-execution-sandboxing"),
+            # devops
+            ("sre", "infrastructure", "Roll out the new checkout behind a feature flag with a canary and a kill switch", "feature-flags-progressive-delivery"),
+            ("sre", "infrastructure", "Set RPO and RTO targets and run a restore drill for the database backups", "backup-disaster-recovery"),
         ]
         for role, dept, objective, expected in cases:
             with self.subTest(objective=objective):
