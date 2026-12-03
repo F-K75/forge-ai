@@ -183,10 +183,11 @@ describe("osStreamClient", () => {
     c.closeAll()
   })
 
-  it("treats 401/403/404 as terminal", async () => {
+  it("treats 401 (after a failed auth refresh)/403/404 as terminal", async () => {
     for (const status of [401, 403, 404]) {
       const f = createFixtureFetch(VALID, { failFirst: { count: 99, status } })
-      const c = client(f)
+      const refreshAuth = vi.fn().mockResolvedValue(false)
+      const c = client(f, { refreshAuth })
       const r = recorder()
       c.subscribeSession(FIXTURE_SESSION, r.handlers)
       await flush()
@@ -194,7 +195,36 @@ describe("osStreamClient", () => {
       expect(f.requests).toBe(1)
       expect(r.statuses.at(-1)).toBe("closed")
       expect(c.connectionCount()).toBe(0)
+      expect(refreshAuth).toHaveBeenCalledTimes(status === 401 ? 1 : 0)
     }
+  })
+
+  // Review S-3: an expired token closed the session's stream for good.
+  it("refreshes auth once on 401, then reconnects and resumes", async () => {
+    const f = createFixtureFetch(VALID, { failFirst: { count: 1, status: 401 } })
+    const refreshAuth = vi.fn().mockResolvedValue(true)
+    const c = client(f, { refreshAuth })
+    const r = recorder()
+    c.subscribeSession(FIXTURE_SESSION, r.handlers)
+    await flush()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(refreshAuth).toHaveBeenCalledTimes(1)
+    expect(f.requests).toBeGreaterThanOrEqual(2)
+    expect(r.statuses).toContain("open")
+    expect(r.events.map((e) => e.seq)).toEqual(NON_HEARTBEAT.map((e) => e.seq))
+    c.closeAll()
+  })
+
+  it("does not loop refreshing when the stream keeps answering 401", async () => {
+    const f = createFixtureFetch(VALID, { failFirst: { count: 99, status: 401 } })
+    const refreshAuth = vi.fn().mockResolvedValue(true)
+    const c = client(f, { refreshAuth })
+    const r = recorder()
+    c.subscribeSession(FIXTURE_SESSION, r.handlers)
+    await flush()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(refreshAuth).toHaveBeenCalledTimes(1)
+    expect(r.statuses.at(-1)).toBe("closed")
   })
 
   it("heartbeat watchdog reconnects a silent connection", async () => {

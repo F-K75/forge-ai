@@ -57,6 +57,13 @@ export interface OsStreamClientOptions {
   heartbeatTimeoutMs?: number
   maxFrameBytes?: number
   replayBufferSize?: number
+  /**
+   * Called once when the stream answers 401: refresh the session (the axios
+   * client sends the refresh token and stores the new access token). Resolve
+   * true to retry the stream, false to give up. Defaults to one authenticated
+   * axios request.
+   */
+  refreshAuth?: () => Promise<boolean>
 }
 
 export interface OsStreamClient {
@@ -82,6 +89,16 @@ function defaultToken(): string | null {
     return typeof localStorage !== "undefined" ? localStorage.getItem("forge_access_token") : null
   } catch {
     return null
+  }
+}
+
+/** One authenticated request through axios: it carries X-Refresh-Token and stores a refreshed access token. */
+async function defaultRefreshAuth(): Promise<boolean> {
+  try {
+    await api.get("/v1/os/sessions", { params: { limit: 1 } })
+    return true
+  } catch {
+    return false
   }
 }
 
@@ -116,6 +133,8 @@ class SessionConnection {
   private sleepTimer: ReturnType<typeof setTimeout> | null = null
   private wakeSleep: (() => void) | null = null
   private watchdog: ReturnType<typeof setTimeout> | null = null
+  /** A 401 already triggered one auth refresh since the last successful open. */
+  private authRetried = false
 
   constructor(
     readonly sessionId: OsId,
@@ -226,8 +245,15 @@ class SessionConnection {
       })
       if (!resp.ok || !resp.body) {
         this.clearWatchdog()
+        // An expired access token: refresh once, then retry (review S-3).
+        if (resp.status === 401 && !this.authRetried) {
+          this.authRetried = true
+          const ok = await this.cfg.refreshAuth().catch(() => false)
+          return ok ? "retry" : "fatal"
+        }
         return TERMINAL_STATUSES.has(resp.status) ? "fatal" : "retry"
       }
+      this.authRetried = false
       onOpen()
       this.setStatus("open")
       const reader = resp.body.getReader()
@@ -303,6 +329,7 @@ interface ResolvedOptions {
   heartbeatTimeoutMs: number
   maxFrameBytes: number
   replayBufferSize: number
+  refreshAuth: () => Promise<boolean>
 }
 
 export function createOsStreamClient(options: OsStreamClientOptions = {}): OsStreamClient {
@@ -319,6 +346,7 @@ export function createOsStreamClient(options: OsStreamClientOptions = {}): OsStr
       heartbeatTimeoutMs: options.heartbeatTimeoutMs ?? DEFAULT_HEARTBEAT_TIMEOUT_MS,
       maxFrameBytes: options.maxFrameBytes ?? DEFAULT_MAX_FRAME_BYTES,
       replayBufferSize: Math.max(1, options.replayBufferSize ?? 500),
+      refreshAuth: options.refreshAuth ?? defaultRefreshAuth,
     })
 
   const dispose = (conn: SessionConnection) => {

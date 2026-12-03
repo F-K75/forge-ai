@@ -34,6 +34,7 @@ import {
   newSession,
   launchCapability,
   openCapability,
+  reattachActiveSession,
   openLegacyRoute,
   openSession,
   refreshSessions,
@@ -191,6 +192,13 @@ export default function OsHome() {
 
   useUrlSync()
   useShellShortcuts(composerRef)
+
+  // Coming back to the tab re-attaches a stream that closed meanwhile (S-3).
+  useEffect(() => {
+    const onFocus = () => void reattachActiveSession()
+    window.addEventListener("focus", onFocus)
+    return () => window.removeEventListener("focus", onFocus)
+  }, [])
 
   const windowsOut = useMemo(
     () =>
@@ -353,6 +361,14 @@ export default function OsHome() {
                   </li>
                 ))}
               </ul>
+            )}
+            {activeId && thread.status === "closed" && (
+              <p role="status" className="mt-1.5 text-center text-2xs text-warn" data-testid="os-stream-closed">
+                Live updates paused.{" "}
+                <button type="button" className="underline underline-offset-2 hover:text-ink" onClick={() => reattachActiveSession()}>
+                  Reconnect
+                </button>
+              </p>
             )}
             {docked && (
               <p className="mt-1.5 hidden text-center text-2xs text-faint sm:block">

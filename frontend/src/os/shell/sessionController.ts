@@ -209,11 +209,25 @@ export function attachSession(sessionId: OsId) {
     {
       onEvent: (e) => handleEvent(sessionId, e),
       onInvalid: (raw, errors) => rejectSurfaceEvent(raw, errors),
-      onStatus: (status) => useSessionStore.getState().updateThread(sessionId, (t) => ({ ...t, status })),
+      onStatus: (status) => {
+        useSessionStore.getState().updateThread(sessionId, (t) => ({ ...t, status }))
+        // A closed stream (auth failed even after a refresh, session gone, …)
+        // must not keep the session "attached": the next open, focus or the
+        // Reconnect button attaches it again (review S-3).
+        if (status === "closed" && attached?.sessionId === sessionId) attached = null
+      },
     },
     thread?.lastSeq ?? 0,
   )
   attached = { sessionId, unsubscribe }
+}
+
+/** Re-attach the active session if its stream closed (window focus, Reconnect). */
+export function reattachActiveSession(): boolean {
+  const sid = useWindowStore.getState().workspace.active_session_id
+  if (!sid || attached?.sessionId === sid) return false
+  attachSession(sid)
+  return true
 }
 
 export function detachSession() {
