@@ -17,25 +17,41 @@ import {
   type SessionSummary,
   type StoredSurface,
   type SubscribeSession,
+  type TurnAccepted,
 } from "../../contracts"
 import { FORGE_CATALOG_ID } from "../../contracts"
 import { newId, nowIso } from "../ids"
 import { attachmentKind, type OsBackend, type OsModelOption, type SessionDetail } from "../sessionsApi"
+import { validateOsEvent } from "../../validate"
 import { planFakeAction, planFakeTurn, type FakeEventSpec } from "./fakePlanner"
 
 const STORAGE_KEY = "forge-os-demo-sessions-v1"
 const MAX_EVENTS_PER_SESSION = 600
 const MAX_SESSIONS = 40
+const MAX_DATASET_BYTES = 5 * 1024 * 1024
 
 interface FakeDb {
   sessions: SessionSummary[]
   events: Record<OsId, OsEvent[]>
   /** Full prompt text per turn (turn.started only carries a preview). */
   prompts: Record<OsId, { text: string; attachments: AttachmentRef[] }>
+  /** Accepted turns by client_turn_id (live dedupes retries the same way). */
+  accepted?: Record<string, TurnAccepted>
 }
 
 function emptyDb(): FakeDb {
-  return { sessions: [], events: {}, prompts: {} }
+  return { sessions: [], events: {}, prompts: {}, accepted: {} }
+}
+
+function readText(file: File): Promise<string | null> {
+  if (typeof file.text === "function") return file.text().catch(() => null)
+  if (typeof FileReader === "undefined") return Promise.resolve(null)
+  return new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : null)
+    reader.onerror = () => resolve(null)
+    reader.readAsText(file)
+  })
 }
 
 export interface FakeBackendOptions {
@@ -50,6 +66,7 @@ export function createFakeOsBackend(opts: FakeBackendOptions = {}): OsBackend & 
   const speed = opts.speed ?? 1
   const listeners = new Map<OsId, Set<OsStreamHandlers>>()
   const running = new Map<OsId, OsId>() // session -> turn
+  const datasets: Record<OsId, string> = {} // uploaded dataset text (in memory only)
   let db = load()
 
   function load(): FakeDb {
@@ -88,6 +105,13 @@ export function createFakeOsBackend(opts: FakeBackendOptions = {}): OsBackend & 
       type: spec.type,
       data: spec.data,
     } as OsEvent
+    // Like the live server (and the live stream client): never store or deliver an invalid event.
+    const { errors } = validateOsEvent(event)
+    if (errors.length) {
+      console.error("demo backend dropped an invalid event", spec.type, errors)
+      for (const h of listeners.get(sessionId) ?? []) h.onInvalid?.(event, errors)
+      return
+    }
     const log = (db.events[sessionId] ??= [])
     log.push(event)
     if (log.length > MAX_EVENTS_PER_SESSION) log.splice(0, log.length - MAX_EVENTS_PER_SESSION)
@@ -153,9 +177,27 @@ export function createFakeOsBackend(opts: FakeBackendOptions = {}): OsBackend & 
         }
         messages.push(m)
         byTurnAssistant.set(turnId, m)
-      } else if (e.type === "surface.placed" && e.data.placement.presentation === "inline") {
-        const m = byTurnAssistant.get(turnId)
-        if (m) m.surface_ids.push(e.data.placement.surface_id)
+      } else if (e.type === "surface.placed") {
+        const placement = e.data.placement
+        let m = byTurnAssistant.get(turnId)
+        if (!m) {
+          m = {
+            id: `msg_${placement.surface_id}`.slice(0, 128),
+            session_id: sessionId,
+            turn_id: turnId,
+            role: "assistant",
+            created_at: e.ts,
+            text: null,
+            format: "plain",
+            attachments: [],
+            surface_ids: [],
+            intent: null,
+          }
+          messages.push(m)
+          byTurnAssistant.set(turnId, m)
+        }
+        m.surface_ids.push(placement.surface_id)
+        if (placement.presentation !== "inline") (m.placements ??= []).push(placement)
       } else if (e.type === "a2ui.message") {
         const msg = e.data.message
         if ("createSurface" in msg) {
@@ -227,6 +269,8 @@ export function createFakeOsBackend(opts: FakeBackendOptions = {}): OsBackend & 
       return detail(sessionId)
     },
     async createTurn(sessionId, req) {
+      const prior = db.accepted?.[req.client_turn_id]
+      if (prior) return prior
       let sid = sessionId
       if (!sid) {
         sid = newId("ses")
@@ -266,9 +310,13 @@ export function createFakeOsBackend(opts: FakeBackendOptions = {}): OsBackend & 
           idSeed: turnId.slice(5, 13),
           userMessageId: req.client_turn_id,
           assistantMessageId: newId("msg"),
+          datasets,
         }),
       )
-      return { session_id: sid, turn_id: turnId, stream_path: `/v1/os/sessions/${sid}/stream`, after_seq: after }
+      const accepted = { session_id: sid, turn_id: turnId, stream_path: `/v1/os/sessions/${sid}/stream`, after_seq: after }
+      ;(db.accepted ??= {})[req.client_turn_id] = accepted
+      save()
+      return accepted
     },
     async cancelTurn(sessionId, turnId) {
       if (running.get(sessionId) !== turnId) return
@@ -291,15 +339,22 @@ export function createFakeOsBackend(opts: FakeBackendOptions = {}): OsBackend & 
       save()
     },
     async sendAction(req) {
-      emit(req.session_id, req.turn_id ?? null, planFakeAction(req.a2ui.action.name, req.a2ui.action.surfaceId, req.action_id))
+      const a = req.a2ui.action
+      emit(req.session_id, req.turn_id ?? null, planFakeAction(a.name, a.surfaceId, req.action_id, a.context ?? {}))
     },
     async uploadAttachment(file) {
+      const id = newId("att")
+      const kind = attachmentKind(file.type, file.name)
+      if (kind === "dataset" && file.size <= MAX_DATASET_BYTES) {
+        const text = await readText(file)
+        if (text !== null) datasets[id] = text
+      }
       return {
-        id: newId("att"),
+        id,
         name: file.name.slice(0, 255) || "attachment",
         mime_type: (file.type || "application/octet-stream").slice(0, 127),
         size_bytes: Math.min(file.size, 52_428_800),
-        kind: attachmentKind(file.type, file.name),
+        kind,
       }
     },
     async listModels() {
