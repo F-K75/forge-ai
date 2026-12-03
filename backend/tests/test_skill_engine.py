@@ -285,6 +285,9 @@ class TestFileBasedCatalog(unittest.TestCase):
             # quality_engineering
             ("qa_engineer", "quality", "Add axe accessibility tests plus keyboard-only and screen reader checks for checkout", "accessibility-testing"),
             ("qa_engineer", "quality", "Run mutation testing with mutmut and enforce diff coverage on the billing module", "mutation-coverage-analysis"),
+            # product_business
+            ("product_manager", "business", "Plan customer discovery interviews to validate the pain point with jobs to be done", "customer-discovery-interviews"),
+            ("product_manager", "business", "Build a business case with CAC, LTV and payback period for the enterprise tier", "unit-economics-business-case"),
         ]
         for role, dept, objective, expected in cases:
             with self.subTest(objective=objective):
