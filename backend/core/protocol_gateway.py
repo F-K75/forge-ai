@@ -85,8 +85,27 @@ class AGUIEvent:
         return f"id: {self.event_id}\nevent: {self.agui_type}\ndata: {body}\n\n"
 
 
+AGUI_CHANNEL_PREFIX = "forge:agui:run:"
+AGUI_CHANNEL_PATTERN = "forge:agui:run:*"
+_AGUI_MAX_REMOTE_BYTES = 256 * 1024
+_AGUI_EVENT_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+_AGUI_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:\-]{0,127}$")
+_AGUI_SEEN_PER_RUN = 2000
+
+
 class AGUIStreamBroker:
-    """In-process async event broker with replay buffer & optional Redis Pub/Sub bridge."""
+    """Async AG-UI event broker: per-process replay buffer + Redis pub/sub between workers.
+
+    Events published here are delivered to this process's subscribers and,
+    when Redis is attached (``attach_redis``), published on
+    ``forge:agui:run:{run_id}`` wrapped as ``{"o": instance_id, "e": event}``.
+    A per-process ``psubscribe`` listener (the ``core/os/events.py`` pattern)
+    delivers other workers' events to local subscribers: it ignores its own
+    echo, validates every payload, drops duplicates, and re-sequences remote
+    events into this process's per-run ``event_id`` order so Last-Event-ID
+    replay stays monotonic. If Redis is down, publishing fails open and the
+    listener retries with backoff; local delivery is unaffected.
+    """
 
     def __init__(self, *, max_history_per_run: int = 250) -> None:
         self._max_history = max(20, max_history_per_run)
@@ -94,10 +113,14 @@ class AGUIStreamBroker:
         self._counters: Dict[str, int] = {}
         self._subscribers: Dict[str, Set[asyncio.Queue[Optional[AGUIEvent]]]] = {}
         self._redis_publisher: Optional[Callable[[str, str], Awaitable[Any]]] = None
+        self._redis_getter: Optional[Callable[[], Awaitable[Any]]] = None
+        self._listener: Optional[asyncio.Task] = None
+        self._remote_seen: Dict[str, Set[Tuple[str, int]]] = {}
+        self.instance_id = uuid.uuid4().hex[:16]
 
     @staticmethod
     def redis_channel_for_run(run_id: str) -> str:
-        return f"forge:agui:run:{run_id}"
+        return f"{AGUI_CHANNEL_PREFIX}{run_id}"
 
     def attach_redis_publisher(
         self, publisher: Optional[Callable[[str, str], Awaitable[Any]]]
@@ -105,24 +128,27 @@ class AGUIStreamBroker:
         """Attach an async `(channel, json_payload)` publisher for multi-worker Redis Pub/Sub."""
         self._redis_publisher = publisher
 
-    async def publish(
-        self,
-        *,
-        project_id: str,
-        run_id: str,
-        kernel_event: str,
-        payload: Dict[str, Any],
-    ) -> AGUIEvent:
-        seq = self._counters.get(run_id, 0) + 1
-        self._counters[run_id] = seq
-        event = AGUIEvent(
-            event_id=seq,
-            agui_type=KERNEL_TO_AGUI_TYPE.get(kernel_event, "CUSTOM"),
-            kernel_event=kernel_event,
-            project_id=project_id,
-            run_id=run_id,
-            payload=dict(payload),
-        )
+    def attach_redis(self, redis_getter: Optional[Callable[[], Awaitable[Any]]]) -> None:
+        """Publish to and listen on Redis (``redis_getter`` returns a redis.asyncio client)."""
+        self._redis_getter = redis_getter
+        if redis_getter is None:
+            self._redis_publisher = None
+            return
+
+        async def _publish(channel: str, payload: str) -> None:
+            redis = await redis_getter()
+            await redis.publish(channel, payload)
+
+        self._redis_publisher = _publish
+        if self._subscribers:
+            self.ensure_listener()
+
+    @property
+    def redis_attached(self) -> bool:
+        return self._redis_getter is not None
+
+    def _deliver_local(self, event: AGUIEvent) -> None:
+        run_id = event.run_id
         buf = self._history.setdefault(run_id, [])
         buf.append(event)
         if len(buf) > self._max_history:
@@ -134,22 +160,169 @@ class AGUIStreamBroker:
             except asyncio.QueueFull:
                 logger.debug("AG-UI subscriber queue full for run %s", run_id)
 
-        if self._redis_publisher is not None:
-            try:
-                await self._redis_publisher(
-                    self.redis_channel_for_run(run_id),
-                    json.dumps(event.to_dict(), default=str),
-                )
-            except Exception:
-                logger.debug("AG-UI Redis fanout failed open for run %s", run_id, exc_info=True)
-
-        if kernel_event == "kernel_run_completed":
+        if event.kernel_event == "kernel_run_completed":
             for queue in list(self._subscribers.get(run_id, set())):
                 try:
                     queue.put_nowait(None)
                 except asyncio.QueueFull:
                     pass
+
+    def _next_event(
+        self, *, project_id: str, run_id: str, kernel_event: str, payload: Dict[str, Any],
+        timestamp: Optional[str] = None,
+    ) -> AGUIEvent:
+        seq = self._counters.get(run_id, 0) + 1
+        self._counters[run_id] = seq
+        event = AGUIEvent(
+            event_id=seq,
+            agui_type=KERNEL_TO_AGUI_TYPE.get(kernel_event, "CUSTOM"),
+            kernel_event=kernel_event,
+            project_id=project_id,
+            run_id=run_id,
+            payload=dict(payload),
+        )
+        if timestamp:
+            event.timestamp = timestamp
         return event
+
+    async def publish(
+        self,
+        *,
+        project_id: str,
+        run_id: str,
+        kernel_event: str,
+        payload: Dict[str, Any],
+    ) -> AGUIEvent:
+        event = self._next_event(
+            project_id=project_id, run_id=run_id, kernel_event=kernel_event, payload=payload
+        )
+        self._deliver_local(event)
+
+        if self._redis_publisher is not None:
+            try:
+                await self._redis_publisher(
+                    self.redis_channel_for_run(run_id),
+                    json.dumps({"o": self.instance_id, "e": event.to_dict()}, default=str),
+                )
+            except Exception:
+                logger.debug("AG-UI Redis fanout failed open for run %s", run_id, exc_info=True)
+        return event
+
+    # -- cross-worker ------------------------------------------------------- #
+
+    def handle_pubsub_message(self, message: Any) -> Optional[AGUIEvent]:
+        """Deliver one other worker's event to local subscribers (None if dropped)."""
+        if not isinstance(message, dict) or message.get("type") not in ("pmessage", "message"):
+            return None
+        channel = message.get("channel")
+        if isinstance(channel, bytes):
+            channel = channel.decode("utf-8", "replace")
+        data = message.get("data")
+        if isinstance(data, bytes):
+            data = data.decode("utf-8", "replace")
+        if (
+            not isinstance(channel, str)
+            or not channel.startswith(AGUI_CHANNEL_PREFIX)
+            or not isinstance(data, str)
+            or len(data) > _AGUI_MAX_REMOTE_BYTES
+        ):
+            return None
+        try:
+            body = json.loads(data)
+        except ValueError:
+            return None
+        if not isinstance(body, dict):
+            return None
+        origin = body.get("o")
+        if origin == self.instance_id:
+            return None  # our own echo: already delivered locally
+        raw = body.get("e")
+        run_id = channel[len(AGUI_CHANNEL_PREFIX):]
+        if not isinstance(origin, str) or not origin or len(origin) > 64 or not isinstance(raw, dict):
+            return None
+        kernel_event = raw.get("kernel_event")
+        project_id = raw.get("project_id")
+        payload = raw.get("payload")
+        event_id = raw.get("event_id")
+        if (
+            raw.get("run_id") != run_id
+            or not _AGUI_ID_RE.match(run_id)
+            or not isinstance(kernel_event, str)
+            or not _AGUI_EVENT_NAME_RE.match(kernel_event)
+            or kernel_event == "heartbeat"
+            or not isinstance(project_id, str)
+            or len(project_id) > 128
+            or not isinstance(payload, dict)
+            or not isinstance(event_id, int)
+            or isinstance(event_id, bool)
+            or event_id < 1
+        ):
+            logger.warning("Dropping invalid AG-UI event from pub/sub for run %s", run_id[:128])
+            return None
+        if run_id not in self._subscribers:
+            return None  # nobody here is watching this run
+        seen = self._remote_seen.setdefault(run_id, set())
+        key = (origin, event_id)
+        if key in seen:
+            return None
+        if len(seen) >= _AGUI_SEEN_PER_RUN:
+            seen.clear()
+        seen.add(key)
+        timestamp = raw.get("timestamp")
+        event = self._next_event(
+            project_id=project_id, run_id=run_id, kernel_event=kernel_event, payload=payload,
+            timestamp=timestamp if isinstance(timestamp, str) and len(timestamp) <= 64 else None,
+        )
+        self._deliver_local(event)
+        return event
+
+    def ensure_listener(self) -> None:
+        if self._redis_getter is None:
+            return
+        if self._listener is not None and not self._listener.done():
+            return
+        try:
+            self._listener = asyncio.get_running_loop().create_task(self._listen())
+        except RuntimeError:  # no running loop (sync context)
+            self._listener = None
+
+    async def _listen(self) -> None:
+        backoff = 1.0
+        while True:
+            pubsub = None
+            try:
+                redis = await self._redis_getter()  # type: ignore[misc]
+                pubsub = redis.pubsub()
+                await pubsub.psubscribe(AGUI_CHANNEL_PATTERN)
+                backoff = 1.0
+                while True:
+                    message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
+                    if message is not None:
+                        self.handle_pubsub_message(message)
+                    elif not self._subscribers:
+                        await asyncio.sleep(0.05)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning("AG-UI pub/sub listener error, retrying in %.0fs: %s", backoff, exc)
+                await asyncio.sleep(backoff)
+                backoff = min(backoff * 2, 30.0)
+            finally:
+                if pubsub is not None:
+                    try:
+                        await pubsub.punsubscribe(AGUI_CHANNEL_PATTERN)
+                        await pubsub.aclose()
+                    except Exception:
+                        pass
+
+    async def aclose(self) -> None:
+        if self._listener is not None:
+            self._listener.cancel()
+            try:
+                await self._listener
+            except BaseException:
+                pass
+            self._listener = None
 
     def get_history(self, run_id: str, *, after_event_id: int = 0) -> List[AGUIEvent]:
         return [e for e in self._history.get(run_id, []) if e.event_id > after_event_id]
@@ -165,6 +338,7 @@ class AGUIStreamBroker:
         queue: asyncio.Queue[Optional[AGUIEvent]] = asyncio.Queue(maxsize=200)
         subs = self._subscribers.setdefault(run_id, set())
         subs.add(queue)
+        self.ensure_listener()
         seen_id = after_event_id
         try:
             for past in self.get_history(run_id, after_event_id=after_event_id):
@@ -199,6 +373,7 @@ class AGUIStreamBroker:
             subs.discard(queue)
             if not subs:
                 self._subscribers.pop(run_id, None)
+                self._remote_seen.pop(run_id, None)
 
 
 # --------------------------------------------------------------------------- #
