@@ -52,6 +52,12 @@ class FakeCollection:
         self.indexes.append((keys, kwargs))
         return kwargs.get("name") or "idx"
 
+    async def index_information(self):
+        return {kw.get("name") or "idx": {"key": keys, **kw} for keys, kw in self.indexes}
+
+    async def drop_index(self, name):
+        self.indexes = [(k, kw) for k, kw in self.indexes if (kw.get("name") or "idx") != name]
+
     def find(self, query, projection=None):
         docs = [dict(d) for d in self.docs if _matches(d, query)]
 
