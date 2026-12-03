@@ -64,7 +64,9 @@ async def _apply_credit_delta(db: Any, user_id: str, credits: int, expire_cap: i
             {"id": user_id, "credits": balance},
             {"$inc": {"credits": credits - expired}},
         )
-        if getattr(res, "modified_count", 0) > 0:
+        # matched, not modified: when the expiry exactly cancels the grant the
+        # update is ``$inc: 0``, which MongoDB matches but reports unmodified.
+        if getattr(res, "matched_count", 0) > 0:
             return expired
     # Balance kept changing under us: grant without expiring (customer-favourable).
     await db.users.update_one({"id": user_id}, {"$inc": {"credits": credits}})
