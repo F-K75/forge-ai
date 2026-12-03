@@ -282,6 +282,9 @@ class TestFileBasedCatalog(unittest.TestCase):
             # security
             ("security_engineer", "security", "Add Semgrep SAST to CI and triage scanner findings", "sast-dast-scanning"),
             ("security_engineer", "security", "Stop credential stuffing on login with rate limiting and CAPTCHA", "abuse-prevention-rate-limiting"),
+            # quality_engineering
+            ("qa_engineer", "quality", "Add axe accessibility tests plus keyboard-only and screen reader checks for checkout", "accessibility-testing"),
+            ("qa_engineer", "quality", "Run mutation testing with mutmut and enforce diff coverage on the billing module", "mutation-coverage-analysis"),
         ]
         for role, dept, objective, expected in cases:
             with self.subTest(objective=objective):
