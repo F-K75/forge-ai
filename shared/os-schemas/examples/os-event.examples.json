@@ -74,6 +74,11 @@
       "data": { "placement": { "surface_id": "srf_sales", "presentation": "window", "title": "Sales by region", "capability_id": "data.analyze", "size_hint": "large", "focus": true } }
     },
     {
+      "v": "forge-os/1", "seq": 9, "session_id": "ses_7f3a", "turn_id": "turn_02", "ts": "2026-11-27T10:01:05Z",
+      "type": "surface.placed",
+      "data": { "placement": { "surface_id": "cap_build_1", "presentation": "window", "title": "New build", "capability_id": "build.new", "size_hint": "large", "focus": true, "params": { "prompt": "Build me a site for my bakery" } } }
+    },
+    {
       "v": "forge-os/1", "seq": 10, "session_id": "ses_7f3a", "turn_id": "turn_02", "ts": "2026-11-27T10:01:05Z",
       "type": "a2ui.message",
       "data": { "message": { "version": "1.0", "updateDataModel": { "surfaceId": "srf_sales", "path": "/rows/0/revenue", "value": 1250 } } }
@@ -134,6 +139,13 @@
       "payload": {
         "v": "forge-os/1", "seq": 2, "session_id": "ses_1", "turn_id": "t1", "ts": "2026-11-27T10:00:00Z", "type": "a2ui.message",
         "data": { "message": { "beginRendering": { "surfaceId": "s1", "root": "root" } } }
+      }
+    },
+    {
+      "reason": "surface.placed params that are not an object",
+      "payload": {
+        "v": "forge-os/1", "seq": 3, "session_id": "ses_1", "turn_id": "t1", "ts": "2026-11-27T10:00:00Z", "type": "surface.placed",
+        "data": { "placement": { "surface_id": "s1", "presentation": "window", "title": "x", "params": "prompt=hi" } }
       }
     },
     {

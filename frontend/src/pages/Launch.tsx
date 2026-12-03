@@ -193,9 +193,21 @@ export default function Launch({ embedded: embeddedProp }: { embedded?: boolean 
       )}
 
       {/* 2. Main Studio Stage */}
-      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-10 space-y-8">
+      <main className={`flex-1 w-full max-w-[1440px] mx-auto ${embedded ? "px-4 sm:px-5 py-4 space-y-6" : "px-4 sm:px-6 lg:px-8 py-8 lg:py-10 space-y-8"}`}>
         {/* Top Section: Headline + Prompt Compiler */}
-        <section className="space-y-6">
+        <section className={embedded ? "space-y-3" : "space-y-6"}>
+          {embedded ? (
+            // In a window the title bar already says "New build": a compact header, no hero.
+            <div className="flex flex-wrap items-baseline justify-between gap-2" data-testid="launch-compact-header">
+              <div className="min-w-0">
+                <h2 className="text-base font-semibold text-ink">Describe what to build</h2>
+                <p className="text-xs text-muted">Pick a runtime profile below, then start the build.</p>
+              </div>
+              <span className="text-[11px] font-mono text-muted tabular">
+                {currentConfig.specCode} · {currentConfig.clusterRegion} · {currentConfig.avgSynthesisTime}
+              </span>
+            </div>
+          ) : (
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
             <div className="space-y-2 max-w-2xl">
               <p className="text-[11px] font-mono font-semibold uppercase tracking-[0.14em] text-accent">
@@ -225,6 +237,7 @@ export default function Launch({ embedded: embeddedProp }: { embedded?: boolean 
               </div>
             </div>
           </div>
+          )}
 
           {/* Prompt Bar */}
           <div className="rounded-lg border border-border bg-panel p-4 sm:p-5 shadow-apple space-y-3.5">

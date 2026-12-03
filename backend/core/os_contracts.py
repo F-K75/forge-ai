@@ -277,6 +277,8 @@ class SurfacePlacement(_Strict):
     window_id: Optional[OsId] = None
     size_hint: Optional[Literal["compact", "regular", "large"]] = None
     focus: Optional[bool] = None
+    # Parameters for the placed view, e.g. {"prompt": ...} so build.new opens prefilled.
+    params: Optional[Annotated[Dict[str, Any], Field(max_length=16)]] = None
 
 
 class MCPAppPlacement(_Strict):

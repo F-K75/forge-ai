@@ -533,6 +533,11 @@
         },
         "focus": {
           "type": "boolean"
+        },
+        "params": {
+          "type": "object",
+          "maxProperties": 16,
+          "description": "Optional parameters for the placed view, e.g. {\"prompt\": \"...\"} so build.new opens prefilled. Renderers ignore keys they do not know."
         }
       },
       "required": [

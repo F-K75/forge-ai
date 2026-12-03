@@ -93,7 +93,7 @@ class TurnCtx:
         if await self.rt.turns.is_cancel_requested(self.turn_id):
             raise TurnCancelled()
 
-    async def place(self, step: StepSpec, surface_id: str, title: str) -> None:
+    async def place(self, step: StepSpec, surface_id: str, title: str, params: Optional[Dict[str, Any]] = None) -> None:
         placement = {
             "surface_id": surface_id,
             "presentation": step.presentation or "window",
@@ -102,6 +102,7 @@ class TurnCtx:
             "window_id": step.window_id,
             "size_hint": step.size_hint,
             "focus": step.focus,
+            "params": params or None,
         }
         # Optional placement fields are omitted, not null (closed schema).
         placement = {k: v for k, v in placement.items() if v is not None}
@@ -530,10 +531,19 @@ async def render_surface(ctx: TurnCtx, step: StepSpec) -> None:
         await _save_assistant(ctx, new_id("msg"), None, "plain", surface_ids=[surface_id])
 
 
+# Step params a client-rendered capability may read from its placement (e.g. the
+# Launch page prefills its prompt box). Server-only params never leave the server.
+PLACEMENT_PARAM_KEYS = ("prompt",)
+
+
+def placement_params(step: StepSpec) -> Dict[str, Any]:
+    return {k: step.params[k] for k in PLACEMENT_PARAM_KEYS if isinstance(step.params.get(k), str) and step.params[k].strip()}
+
+
 async def open_capability(ctx: TurnCtx, step: StepSpec) -> None:
     desc = ctx.rt.registry.get(step.capability_id) or {}
     surface_id = new_id("cap")
-    await ctx.place(step, surface_id, desc.get("title") or step.title)
+    await ctx.place(step, surface_id, desc.get("title") or step.title, params=placement_params(step))
     await _save_assistant(ctx, new_id("msg"), None, "plain", surface_ids=[surface_id])
 
 

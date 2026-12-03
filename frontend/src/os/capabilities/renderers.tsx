@@ -105,6 +105,23 @@ function plainPage(load: () => Promise<PageModule>, pattern: string, location = 
   ))
 }
 
+/**
+ * The Launch page (build.new). A placement may carry `params.prompt` (the
+ * user's "Build me a site for …"); the page prefills its prompt box from
+ * `?prompt=`, so the synthetic location carries it.
+ */
+function launchPage(): CapabilityRendererComponent {
+  const Page = page(() => import("../../pages/Launch"))
+  return withFrame((props) => {
+    const prompt = paramString(props.params, "prompt")?.slice(0, 2000)
+    return (
+      <RouteScoped pattern="/launch" location={prompt ? `/launch?prompt=${encodeURIComponent(prompt)}` : "/launch"}>
+        <Page embedded />
+      </RouteScoped>
+    )
+  })
+}
+
 /** A page under `/p/:projectId/...`; global variant used when no project is in scope (if any). */
 function projectPage(
   load: () => Promise<PageModule>,
@@ -248,7 +265,7 @@ const SettingsPage = page(() => import("../../pages/SettingsPage"))
  * are resolved by the shell, not here.
  */
 export const CAPABILITY_RENDERERS: Record<string, CapabilityRendererComponent> = {
-  "pages.Launch": plainPage(() => import("../../pages/Launch"), "/launch"),
+  "pages.Launch": launchPage(),
   "pages.ProjectsPage": plainPage(() => import("../../pages/ProjectsPage"), "/projects"),
   "pages.CommandCenterPage": plainPage(() => import("../../pages/CommandCenterPage"), "/command"),
   "pages.SkillsPage": plainPage(() => import("../../pages/SkillsPage"), "/skills"),

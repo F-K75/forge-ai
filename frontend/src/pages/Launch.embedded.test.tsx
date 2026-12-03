@@ -47,3 +47,32 @@ describe("Launch (build.new)", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("/p/new/workspace?prompt=A%20bakery%20site")
   })
 })
+
+// QA: the New build window opened without the user's prompt and with the
+// full-page "Compile architecture into production code" hero.
+describe("Launch in a window (build.new placement params)", () => {
+  it("uses a compact header instead of the hero when embedded", () => {
+    renderLaunch(true)
+    expect(screen.queryByText("Compile architecture into production code.")).toBeNull()
+    expect(screen.getByTestId("launch-compact-header")).toBeInTheDocument()
+  })
+
+  it("keeps the hero on the full page", () => {
+    renderLaunch(false)
+    expect(screen.getByText("Compile architecture into production code.")).toBeInTheDocument()
+  })
+
+  it("prefills the prompt box from the placement's params.prompt", async () => {
+    const { CAPABILITY_RENDERERS } = await import("../os/capabilities/renderers")
+    const Renderer = CAPABILITY_RENDERERS["pages.Launch"]!
+    const capability = { id: "build.new", title: "New build" } as never
+    render(
+      <MemoryRouter initialEntries={["/os"]}>
+        <Renderer capability={capability} params={{ prompt: "Build me a site for my bakery" }} projectId={null} />
+      </MemoryRouter>,
+    )
+    const box = (await screen.findByPlaceholderText(/Describe your application requirement/)) as HTMLInputElement
+    expect(box.value).toBe("Build me a site for my bakery")
+    expect(screen.queryByText("Compile architecture into production code.")).toBeNull()
+  })
+})

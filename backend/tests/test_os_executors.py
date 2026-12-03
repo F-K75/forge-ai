@@ -213,6 +213,17 @@ async def test_open_capability_places_capability(env):
     assert evs[0]["data"]["placement"]["capability_id"] == "projects.manage"
 
 
+async def test_open_capability_carries_prompt_param_without_server_params(env):
+    await execute_step(_ctx(env), _step("open_capability", "build.new", prompt="Build me a site for my bakery",
+                                        project_id="proj_a"))
+    evs = await _events(env)
+    placement = evs[0]["data"]["placement"]
+    assert placement["params"] == {"prompt": "Build me a site for my bakery"}
+    assert validate_os_event(evs[0]) == []
+    await execute_step(_ctx(env), _step("open_capability", "projects.manage"))
+    assert "params" not in (await _events(env))[-1]["data"]["placement"]
+
+
 async def test_open_mcp_app(env):
     await execute_step(_ctx(env, project={"id": "proj_a", "user_id": "alice"}),
                        _step("open_mcp_app", "protocols.mcp_app", app_id="app_skill_router"))

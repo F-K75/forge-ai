@@ -249,6 +249,8 @@ export interface SurfacePlacement {
   window_id?: OsId | null
   size_hint?: "compact" | "regular" | "large"
   focus?: boolean
+  /** Parameters for the placed view (e.g. `{ prompt }` so build.new opens prefilled); max 16 keys. */
+  params?: JsonObject
 }
 
 export interface MCPAppPlacement {
