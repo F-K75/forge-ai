@@ -306,7 +306,14 @@ class CapabilityRegistry:
         return {"version": CATALOG_VERSION, "capabilities": [d for d in self._caps.values() if self.is_visible(user, d)]}
 
     async def check_permissions(
-        self, db, user: Any, permissions: Iterable[str], *, project: Optional[Dict[str, Any]] = None, org_id: Optional[str] = None
+        self,
+        db,
+        user: Any,
+        permissions: Iterable[str],
+        *,
+        project: Optional[Dict[str, Any]] = None,
+        org_id: Optional[str] = None,
+        account_user_id: Optional[str] = None,
     ) -> Optional[str]:
         """Return ``None`` when allowed, else a short reason. Never raises."""
         from core.permissions import can_decide_project_gates, has_project_access
@@ -337,6 +344,42 @@ class CapabilityRegistry:
             role = getattr((membership or {}).get("role"), "value", (membership or {}).get("role"))
             if role not in ("owner", "admin"):
                 return "organization admin required"
+        if "billing:manage" in perms:
+            reason = await self._billing_manage_reason(db, user, org_id=org_id, account_user_id=account_user_id)
+            if reason:
+                return reason
+        return None
+
+    @staticmethod
+    async def _org_billing_admin(db, user_id: str, org_id: str) -> bool:
+        membership = await db.team_members.find_one({"org_id": org_id, "user_id": user_id}, {"_id": 0})
+        role = getattr((membership or {}).get("role"), "value", (membership or {}).get("role"))
+        return role in ("owner", "admin")
+
+    async def _billing_manage_reason(
+        self, db, user: Any, *, org_id: Optional[str], account_user_id: Optional[str]
+    ) -> Optional[str]:
+        """``billing:manage`` (OS-SEC-13): the caller's own billing account only.
+
+        Personal billing: the account (and any live subscription on it) must belong
+        to the caller. Org-scoped billing (an ``org_id`` in the invocation, or a live
+        subscription attributed to an org): organization owner/admin only.
+        """
+        uid = getattr(user, "id", None)
+        if not uid:
+            return "billing account owner required"
+        if org_id:
+            if not await self._org_billing_admin(db, uid, org_id):
+                return "organization billing admin required"
+            return None
+        if account_user_id is not None and account_user_id != uid:
+            return "billing account not owned"
+        sub = await db.subscriptions.find_one(
+            {"user_id": uid, "status": {"$ne": "canceled"}}, {"_id": 0, "user_id": 1, "org_id": 1}
+        )
+        sub_org = (sub or {}).get("org_id")
+        if sub_org and not await self._org_billing_admin(db, uid, sub_org):
+            return "organization billing admin required"
         return None
 
     # -- handlers ----------------------------------------------------------- #
@@ -391,7 +434,9 @@ class CapabilityRegistry:
         perms = list(desc.get("permissions") or []) + list(action.get("permissions") or [])
         if desc.get("requires_project") and project is None:
             raise OsHTTPError(422, "validation_failed", "This capability needs a project")
-        reason = await self.check_permissions(db, user, perms, project=project, org_id=payload.get("org_id"))
+        reason = await self.check_permissions(
+            db, user, perms, project=project, org_id=payload.get("org_id"), account_user_id=payload.get("user_id")
+        )
         if reason == "project not found":
             raise not_found("Project not found")
         if reason:

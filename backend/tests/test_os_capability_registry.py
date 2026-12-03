@@ -138,3 +138,53 @@ async def test_data_analyze_builder_reads_the_callers_attachment() -> None:
     other = SimpleNamespace(user=make_user(MEMBER), project=None, attachments=[], rt=SimpleNamespace(attachments=Repo()))
     messages, _ = await SURFACE_BUILDER_OVERRIDES["data.analyze"](other, step)
     assert "DataTable" not in [c["component"] for c in messages[0]["createSurface"]["components"]]
+
+
+# -- billing:manage (OS-SEC-13) ------------------------------------------------ #
+
+
+async def test_billing_manage_allows_own_personal_account() -> None:
+    reg = CapabilityRegistry.load()
+    db = seeded_db(subscriptions=[{"user_id": OWNER, "status": "active", "plan": "pro"}])
+    assert await reg.check_permissions(db, make_user(OWNER), ["billing:manage"]) is None
+    assert await reg.check_permissions(db, make_user(MEMBER), ["billing:manage"]) is None  # no subscription yet
+    assert await reg.check_permissions(db, make_user(OWNER), ["billing:manage"], account_user_id=OWNER) is None
+
+
+async def test_billing_manage_denies_someone_elses_account() -> None:
+    reg = CapabilityRegistry.load()
+    db = seeded_db()
+    reason = await reg.check_permissions(db, make_user(MEMBER), ["billing:manage"], account_user_id=OWNER)
+    assert reason == "billing account not owned"
+
+
+@pytest.mark.parametrize("role,allowed", [("owner", True), ("admin", True), ("member", False), ("viewer", False), (None, False)])
+async def test_billing_manage_org_scope_needs_owner_or_admin(role, allowed) -> None:
+    reg = CapabilityRegistry.load()
+    members = [{"org_id": "org2", "user_id": MEMBER, "role": role}] if role else []
+    db = seeded_db(team_members=members)
+    reason = await reg.check_permissions(db, make_user(MEMBER), ["billing:manage"], org_id="org2")
+    assert (reason is None) is allowed
+    if not allowed:
+        assert reason == "organization billing admin required"
+
+
+async def test_billing_manage_org_attributed_subscription_needs_org_admin() -> None:
+    reg = CapabilityRegistry.load()
+    sub = {"user_id": MEMBER, "org_id": "org1", "status": "active"}
+    db = seeded_db(subscriptions=[sub])
+    assert await reg.check_permissions(db, make_user(MEMBER), ["billing:manage"]) == "organization billing admin required"
+    db = seeded_db(subscriptions=[{**sub, "user_id": OWNER}])
+    assert await reg.check_permissions(db, make_user(OWNER), ["billing:manage"]) is None
+    # a canceled org subscription no longer gates personal billing
+    db = seeded_db(subscriptions=[{**sub, "status": "canceled"}])
+    assert await reg.check_permissions(db, make_user(MEMBER), ["billing:manage"]) is None
+
+
+async def test_billing_actions_go_through_the_billing_check(monkeypatch) -> None:
+    reg = CapabilityRegistry.load()
+    db = seeded_db(subscriptions=[{"user_id": MEMBER, "org_id": "org1", "status": "active"}])
+    with pytest.raises(OsHTTPError) as exc:
+        await reg.invoke(db, user=make_user(MEMBER), capability_id="account.billing", action_id="portal",
+                         input={}, emit=_noop)
+    assert exc.value.status == 403 and "billing admin" in exc.value.message
