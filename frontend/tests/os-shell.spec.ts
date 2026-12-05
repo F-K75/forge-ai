@@ -114,4 +114,33 @@ test.describe('Forge OS shell', () => {
     const box = await win.boundingBox()
     expect(box!.width).toBeGreaterThan(370)
   })
+
+  test('mobile: a side panel left open on desktop restores as a collapsed sheet, and as the panel on desktop', async ({ page }) => {
+    await freshHome(page)
+    await ask(page, 'Chart revenue by region')
+    await page.locator('[data-window-kind="surface"]').getByRole('button', { name: 'Move to side panel' }).click()
+    const dock = page.getByTestId('os-panel-dock')
+    await expect(dock).toBeVisible()
+    await expect(dock).not.toHaveAttribute('data-sheet')
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.reload()
+    await expect(dock).toHaveAttribute('data-sheet', 'peek')
+    const peek = await dock.boundingBox()
+    expect(peek!.height).toBeLessThan(120)
+    expect(peek!.y + peek!.height).toBeLessThanOrEqual(844 + 1)
+    await expect(page.getByLabel('Message Forge')).toBeInViewport() // the composer stays usable
+
+    await dock.getByRole('button', { name: /^Expand / }).click()
+    await expect(dock).toHaveAttribute('data-sheet', 'expanded')
+    expect((await dock.boundingBox())!.height).toBeGreaterThan(600)
+    await dock.getByRole('button', { name: /^Collapse / }).click()
+    await expect(dock).toHaveAttribute('data-sheet', 'peek')
+
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await expect(dock).not.toHaveAttribute('data-sheet')
+    const side = await dock.boundingBox()
+    expect(side!.width).toBeGreaterThan(380)
+    expect(side!.width).toBeLessThan(420)
+  })
 })

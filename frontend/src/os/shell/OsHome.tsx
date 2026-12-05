@@ -309,11 +309,12 @@ export default function OsHome() {
         <AccountMenu />
       </header>
 
-      <div className="relative flex min-h-0 flex-1">
+      {/* Phones stack the panel dock (a bottom sheet) under the workspace. */}
+      <div className={`relative flex min-h-0 flex-1 ${mobile ? "flex-col" : ""}`}>
         {navOpen && !mobile && <NavHistoryPanel />}
         {mobile && mobileNav && <NavHistoryPanel overlay onClose={() => setMobileNav(false)} />}
 
-        <main id="os-main" className="relative flex min-w-0 flex-1 flex-col" aria-label="Workspace">
+        <main id="os-main" className="relative flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Workspace">
           <div
             aria-hidden="true"
             className={`pointer-events-none absolute inset-0 transition-opacity duration-slow ${docked ? "opacity-0" : "opacity-100"}`}

@@ -143,6 +143,9 @@ export function startWorkspaceSync(opts: {
 
   const store = useWindowStore
   store.getState().hydrate(loadLocalWorkspace(storage))
+  // A restored workspace keeps its panels, but on a phone they come back as a
+  // collapsed bottom sheet rather than covering the screen (device-local).
+  store.getState().setPanelSheet("peek")
 
   const applyServer = (ws: WorkspaceState) => {
     applyingServer = true

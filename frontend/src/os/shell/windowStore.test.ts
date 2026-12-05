@@ -29,6 +29,25 @@ describe("windowStore", () => {
     expect(s().workspace.windows[0]!.state).toBe("normal")
   })
 
+  it("keeps presentation as intent on phone-sized areas; the panel sheet is device-local", () => {
+    const a = s().open({ kind: "surface", surface_id: "srf_1", title: "Chart", presentation: "panel", focus: false })
+    const b = s().open({ kind: "surface", surface_id: "srf_2", title: "Doc" })
+    s().setPanelSheet("peek")
+    const before = s().workspace
+    s().setArea({ w: 390, h: 700 })
+    expect(s().workspace).toBe(before)
+    s().setPanelSheet("expanded")
+    expect(s().workspace).toBe(before) // never persisted
+    s().setPanelSheet("peek")
+    s().setPresentation(b, "panel")
+    expect(s().panelSheet).toBe("expanded")
+    s().setArea({ w: 1200, h: 800 })
+    expect(s().workspace.windows.map((w) => [w.id, w.presentation])).toEqual([
+      [a, "panel"],
+      [b, "panel"],
+    ])
+  })
+
   it("maximises, switches presentation and closes", () => {
     const a = s().open({ kind: "surface", surface_id: "srf_1", title: "Chart" })
     s().toggleMaximize(a)

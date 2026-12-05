@@ -2,7 +2,12 @@
  * Window manager state (zustand). The persisted part is exactly the contract
  * `WorkspaceState` (windows, layout, nav, active session); `workspaceClient`
  * mirrors it to localStorage and the server. Everything else here (the
- * workspace area size) is device-local and never persisted.
+ * workspace area size, the phone panel sheet) is device-local and never persisted.
+ *
+ * `presentation` is the user's intent ("keep this in the side panel") and is
+ * never rewritten for the device: phones adapt at render time (windows become
+ * sheets, the panel dock a bottom sheet), so going back to a desktop restores
+ * the layout as it was left.
  */
 import { create } from "zustand"
 import type {
@@ -40,6 +45,9 @@ export interface OpenWindowSpec {
   /** Default true: raise and focus the window. */
   focus?: boolean
 }
+
+/** Phone bottom-sheet state for the panel dock: collapsed to a peek bar or expanded. */
+export type PanelSheetState = "peek" | "expanded"
 
 export interface WorkspaceArea {
   w: number
@@ -154,6 +162,13 @@ function normaliseZ(windows: WindowState[]): WindowState[] {
 export interface WindowStoreState {
   workspace: WorkspaceState
   area: WorkspaceArea
+  /**
+   * Device-local. Starts as "peek", so panels restored from the workspace (this
+   * or another device) don't cover a phone screen; opening or focusing a panel
+   * expands it.
+   */
+  panelSheet: PanelSheetState
+  setPanelSheet: (state: PanelSheetState) => void
   setArea: (area: WorkspaceArea) => void
   hydrate: (ws: WorkspaceState) => void
   open: (spec: OpenWindowSpec) => OsId
@@ -190,6 +205,11 @@ function mapWindow(ws: WorkspaceState, id: OsId, fn: (w: WindowState) => WindowS
 export const useWindowStore = create<WindowStoreState>()((set, get) => ({
   workspace: emptyWorkspace(),
   area: { w: 1200, h: 760 },
+  panelSheet: "peek",
+
+  setPanelSheet: (panelSheet) => {
+    if (get().panelSheet !== panelSheet) set({ panelSheet })
+  },
 
   setArea: (area) => {
     const cur = get().area
@@ -227,8 +247,12 @@ export const useWindowStore = create<WindowStoreState>()((set, get) => ({
     const key = windowKey(candidate)
     const existing = ws.windows.find((w) => windowKey(w) === key)
     const z = maxZ(ws.windows) + 1
+    // Opening into the panel on a phone expands the sheet (a deliberate open, not a restore).
+    const expand = (p: WindowPresentationKind) =>
+      spec.focus !== false && p === "panel" ? { panelSheet: "expanded" as const } : {}
     if (existing) {
       set({
+        ...expand(spec.presentation ?? existing.presentation),
         workspace: mapWindow(ws, existing.id, (w) => ({
           ...w,
           title: spec.title || w.title,
@@ -264,7 +288,7 @@ export const useWindowStore = create<WindowStoreState>()((set, get) => ({
       const victim = [...windows].filter((w) => !w.pinned && w.id !== id).sort((a, b) => a.z - b.z)[0]
       if (victim) windows = windows.filter((w) => w.id !== victim.id)
     }
-    set({ workspace: touch(ws, { windows, layout: ws.layout === "tiled" ? "free" : ws.layout }) })
+    set({ ...expand(presentation), workspace: touch(ws, { windows, layout: ws.layout === "tiled" ? "free" : ws.layout }) })
     return id
   },
 
@@ -273,6 +297,7 @@ export const useWindowStore = create<WindowStoreState>()((set, get) => ({
     const z = maxZ(ws.windows) + 1
     const target = ws.windows.find((w) => w.id === id)
     if (!target) return
+    if (target.presentation === "panel") get().setPanelSheet("expanded")
     if (target.z === z - 1 && target.state !== "minimized") return
     set({
       workspace: mapWindow(ws, id, (w) => ({ ...w, z, state: w.state === "minimized" ? "normal" : w.state })),
@@ -339,6 +364,7 @@ export const useWindowStore = create<WindowStoreState>()((set, get) => ({
     const ws = get().workspace
     const z = maxZ(ws.windows) + 1
     set({
+      ...(presentation === "panel" ? { panelSheet: "expanded" as const } : {}),
       workspace: mapWindow(ws, id, (w) => ({
         ...w,
         presentation,

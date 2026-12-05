@@ -16,7 +16,7 @@ export function useMediaQuery(query: string): boolean {
   return matches
 }
 
-/** Phones: windows and panels become full-screen sheets. */
+/** Phones: windows become full-screen sheets, the panel dock a bottom sheet. */
 export function useIsMobile(): boolean {
   return useMediaQuery(MOBILE_QUERY)
 }
