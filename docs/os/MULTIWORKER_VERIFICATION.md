@@ -73,9 +73,73 @@ but integrators should know about them:
 - The server keeps **one CSRF token per session**: fetching a new token
   replaces the old one. Concurrent requests from one session must therefore
   share a token.
-- AG-UI pub/sub is **not durable**. A worker that is only listening misses
-  events published while Redis is down. It recovers afterwards, but it does not
-  backfill those events. The executing worker's own stream is unaffected.
+- AG-UI pub/sub on its own is not durable (check 2b: B missed the events
+  published while Redis was down). That has since been fixed with a durable
+  per-run log; see below. Check 2b was run before that change.
+
+## Changes since this run
+
+1. **Durable AG-UI run log** (`core/protocol_gateway.py`). Every kernel event
+   gets a per-run `seq` from an atomic `$inc` on `agui_run_counters` and is
+   appended to `agui_run_events` (unique `(run_id, seq)`) before it is
+   published. `event_id` is now that seq on every worker, so `Last-Event-ID`
+   replays correctly when a client reconnects to a different worker. Gaps are
+   refilled from the log by the cross-worker listener when a remote seq jumps
+   and after every Redis (re)connect, and by each subscriber when its queue
+   skipped ids or on an idle heartbeat. This mirrors `core/os/events.py`. The
+   log is attached in `main.py` and in the protocol routes. Both collections
+   are project-keyed in the GDPR inventory. Tests are in
+   `tests/test_agui_durable_log.py`.
+2. **Resumed runs execute as their launcher** (`core/agent_kernel.py`,
+   `api/kernel.py`). The run stores `launched_by` (user id, org id, project
+   role at launch). An approve on a run with no live executor, or
+   `POST .../resume`, re-checks the launcher's write access. If the access is
+   still there, the run executes as the launcher. If it is gone, or no launcher
+   is recorded, the run is halted with `halt_reason` and the answer is
+   `resumption=launcher_revoked`. The approver is stored on the gate as
+   `approver_user_id`. Tests are in `tests/test_kernel_launcher_identity.py`.
+
+Neither change has been re-run against real MongoDB and Redis yet. Only the
+fakes cover them.
+
+## Known limits
+
+- **AG-UI log retention.** Events are kept for 7 days (TTL on `created_at`).
+  Each run stores at most 5000 events plus its terminal
+  `kernel_run_completed`. Events past the cap are delivered live only, so a
+  later replay skips them.
+- **AG-UI degraded mode.** If MongoDB is unreachable, or a log operation takes
+  more than 2s, the broker fails open for 5s. In that window it uses
+  per-process ids, re-sequences remote events locally, replays from memory
+  only, and does not backfill. Ids assigned in this mode can collide with log
+  seqs assigned later on another worker, so a subscriber that lived through
+  the outage can drop a later event whose id it already saw.
+- **AG-UI gap holes.** A seq that was allocated but never written (the append
+  failed) is waited for for up to 1s during a gap fill and then skipped. A
+  queue overflow inside one subscriber is refilled from the log without that
+  wait.
+- **AG-UI payload cap.** Payloads larger than about 252 KiB are stored as
+  `{"truncated": true}`. A worker that fills a gap from the log, or drops an
+  oversized pub/sub message, sees only that marker. The executing worker's
+  own subscribers still get the full payload.
+- **AG-UI project scope.** Replay is scoped to the stream's `project_id`.
+  Events the kernel publishes without a project id are not replayed from the
+  log.
+- **AG-UI ordering.** Events of one run are published in order under a
+  per-run lock in each worker. Two workers can publish for the same run at the
+  same time, for example a gate decided on B while A executes. Their events are
+  interleaved in seq order, not in wall-clock order.
+- **Kernel bridge.** The Kernel-to-OS bridge (`core/os/executors.py`) gets the
+  backfilled events. If a bridge restarts on another worker, it starts again
+  from the beginning of the log, so the session can receive progress twice.
+- **Launcher identity.** Runs that were parked at a gate before this change
+  have no `launched_by`. Approving one halts it (`launcher_revoked`). It does
+  not resume. Start such a run again instead.
+- **Launcher re-check scope.** The re-check is project write access only (owner,
+  or org owner/admin/member). It does not check whether the user account is
+  disabled or deleted. The project owner always passes. A run whose executor
+  stays live in its own process keeps running as its launcher with no
+  re-check.
 
 ## How to rerun
 
@@ -102,4 +166,4 @@ written. Check 1 takes about 30s because it waits out the 15s executor lease
 after the simulated crash. A full run takes about a minute.
 
 After the fixes, `cd backend && python -m pytest -q -p no:cacheprovider` gives
-2195 passed, 19 skipped.
+2195 passed, 19 skipped (at the time of this run; 2210 passed, 19 skipped after the changes above).
