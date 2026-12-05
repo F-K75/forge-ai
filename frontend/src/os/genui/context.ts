@@ -1,6 +1,6 @@
 /** GenUI runtime context: which store, session, dispatcher and host services a SurfaceView uses. */
 import { createContext, useContext } from "react"
-import type { JsonObject, MCPAppPlacement, OsId } from "../contracts"
+import type { AttachmentRef, JsonObject, MCPAppPlacement, OsId } from "../contracts"
 import type { AGUIEvent, MCPAppResourcePayload } from "../../lib/kernelApi"
 import { createActionDispatcher, type ActionDispatcher } from "./actions"
 import { defaultSurfaceStore, type SurfaceStore } from "./surfaceStore"
@@ -23,6 +23,11 @@ export interface GenUIContextValue {
   subscribeAgui?: SubscribeAgui | null
   /** Loads an MCP App resource for MCPAppSurface; defaults to protocolApi.getMcpAppResource. */
   loadMcpResource?: (placement: MCPAppPlacement) => Promise<MCPAppResourcePayload>
+  /**
+   * Uploads a file for FileDropzone. Defaults to the shell's OS backend
+   * (`POST /v1/os/attachments`, or the demo fake), loaded on first use.
+   */
+  uploadAttachment?: (file: File) => Promise<AttachmentRef>
 }
 
 export const DEFAULT_GENUI_CONTEXT: GenUIContextValue = {

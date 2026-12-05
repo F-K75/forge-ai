@@ -1387,6 +1387,1182 @@
       "additionalProperties": false,
       "x-forge-tier": "core"
     },
+    "Accordion": {
+      "type": "object",
+      "description": "Collapsible sections; each section shows one child component.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "component": {
+          "const": "Accordion"
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "$ref": "#/$defs/DynamicString"
+              },
+              "child": {
+                "$ref": "#/$defs/ComponentId"
+              },
+              "open": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "title",
+              "child"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 20,
+          "minItems": 1
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "sections"
+      ],
+      "additionalProperties": false,
+      "x-forge-tier": "core"
+    },
+    "Stepper": {
+      "type": "object",
+      "description": "Numbered steps of a process or wizard with per-step status.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "component": {
+          "const": "Stepper"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 300
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "current",
+                  "complete",
+                  "error",
+                  "skipped"
+                ]
+              }
+            },
+            "required": [
+              "label"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 20,
+          "minItems": 1
+        },
+        "orientation": {
+          "type": "string",
+          "enum": [
+            "horizontal",
+            "vertical"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "steps"
+      ],
+      "additionalProperties": false,
+      "x-forge-tier": "core"
+    },
+    "KeyValueGrid": {
+      "type": "object",
+      "description": "Facts laid out as a grid of labelled values.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "component": {
+          "const": "KeyValueGrid"
+        },
+        "items": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "minLength": 1
+                  },
+                  "value": {
+                    "$ref": "#/$defs/DynamicString"
+                  },
+                  "hint": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "key",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 60
+            },
+            {
+              "$ref": "#/$defs/DataBinding"
+            }
+          ]
+        },
+        "columns": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "items"
+      ],
+      "additionalProperties": false,
+      "x-forge-tier": "core"
+    },
+    "StatCard": {
+      "type": "object",
+      "description": "One headline number with optional delta and sparkline.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "component": {
+          "const": "StatCard"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 80,
+          "minLength": 1
+        },
+        "value": {
+          "$ref": "#/$defs/DynamicString"
+        },
+        "delta": {
+          "$ref": "#/$defs/DynamicString"
+        },
+        "trend": {
+          "type": "string",
+          "enum": [
+            "up",
+            "down",
+            "flat"
+          ]
+        },
+        "sentiment": {
+          "type": "string",
+          "enum": [
+            "positive",
+            "negative",
+            "neutral"
+          ]
+        },
+        "sparkline": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 120
+            },
+            {
+              "$ref": "#/$defs/DataBinding"
+            }
+          ]
+        },
+        "caption": {
+          "$ref": "#/$defs/DynamicString"
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "label",
+        "value"
+      ],
+      "additionalProperties": false,
+      "x-forge-tier": "core"
+    },
+    "ProgressRing": {
+      "type": "object",
+      "description": "Circular progress indicator.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "component": {
+          "const": "ProgressRing"
+        },
+        "label": {
+          "$ref": "#/$defs/DynamicString"
+        },
+        "value": {
+          "$ref": "#/$defs/DynamicNumber"
+        },
+        "max": {
+          "$ref": "#/$defs/DynamicNumber"
+        },
+        "tone": {
+          "type": "string",
+          "enum": [
+            "info",
+            "success",
+            "warning",
+            "error"
+          ]
+        },
+        "size": {
+          "type": "string",
+          "enum": [
+            "sm",
+            "md",
+            "lg"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "label",
+        "value",
+        "max"
+      ],
+      "additionalProperties": false,
+      "x-forge-tier": "core"
+    },
+    "Gauge": {
+      "type": "object",
+      "description": "Semicircular meter with warning and critical thresholds.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "component": {
+          "const": "Gauge"
+        },
+        "label": {
+          "$ref": "#/$defs/DynamicString"
+        },
+        "value": {
+          "$ref": "#/$defs/DynamicNumber"
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "warning": {
+          "type": "number"
+        },
+        "critical": {
+          "type": "number"
+        },
+        "higherIsWorse": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "label",
+        "value",
+        "min",
+        "max"
+      ],
+      "additionalProperties": false,
+      "x-forge-tier": "core"
+    },
+    "Heatmap": {
+      "type": "object",
+      "description": "Matrix of values shaded by magnitude (rows x columns).",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "component": {
+          "const": "Heatmap"
+        },
+        "title": {
+          "$ref": "#/$defs/DynamicString"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1
+          },
+          "maxItems": 50,
+          "minItems": 1
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1
+          },
+          "maxItems": 50,
+          "minItems": 1
+        },
+        "values": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "maxItems": 50
+              },
+              "maxItems": 50
+            },
+            {
+              "$ref": "#/$defs/DataBinding"
+            }
+          ]
+        },
+        "tone": {
+          "type": "string",
+          "enum": [
+            "accent",
+            "info",
+            "success",
+            "warning",
+            "error"
+          ]
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "number",
+            "percent"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "rows",
+        "columns",
+        "values"
+      ],
+      "additionalProperties": false,
+      "x-forge-tier": "core"
+    },
+    "Treemap": {
+      "type": "object",
+      "description": "Part-to-whole areas sized by value.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "component": {
+          "const": "Treemap"
+        },
+        "title": {
+          "$ref": "#/$defs/DynamicString"
+        },
+        "data": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "maxLength": 80,
+                    "minLength": 1
+                  },
+                  "value": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "label",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 200
+            },
+            {
+              "$ref": "#/$defs/DataBinding"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "data"
+      ],
+      "additionalProperties": false,
+      "x-forge-tier": "core"
+    },
+    "Funnel": {
+      "type": "object",
+      "description": "Ordered stages with shrinking counts (conversion funnel).",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "component": {
+          "const": "Funnel"
+        },
+        "title": {
+          "$ref": "#/$defs/DynamicString"
+        },
+        "stages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              "value": {
+                "$ref": "#/$defs/DynamicNumber"
+              }
+            },
+            "required": [
+              "label",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 12,
+          "minItems": 1
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "stages"
+      ],
+      "additionalProperties": false,
+      "x-forge-tier": "core"
+    },
+    "DiffView": {
+      "type": "object",
+      "description": "Line diff computed from before/after text (rendered as plain text).",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "component": {
+          "const": "DiffView"
+        },
+        "before": {
+          "$ref": "#/$defs/DynamicString"
+        },
+        "after": {
+          "$ref": "#/$defs/DynamicString"
+        },
+        "filePath": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "context": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "before",
+        "after"
+      ],
+      "additionalProperties": false,
+      "x-forge-tier": "core"
+    },
+    "Tree": {
+      "type": "object",
+      "description": "Outline or file tree from a flat, depth-indented node list.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "component": {
+          "const": "Tree"
+        },
+        "title": {
+          "$ref": "#/$defs/DynamicString"
+        },
+        "nodes": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "minLength": 1
+                  },
+                  "depth": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 12
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "folder",
+                      "file",
+                      "item"
+                    ]
+                  },
+                  "badge": {
+                    "type": "string",
+                    "maxLength": 40
+                  }
+                },
+                "required": [
+                  "label",
+                  "depth"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 500
+            },
+            {
+              "$ref": "#/$defs/DataBinding"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "nodes"
+      ],
+      "additionalProperties": false,
+      "x-forge-tier": "core"
+    },
+    "Calendar": {
+      "type": "object",
+      "description": "Month grid with dated events; optional two-way bound selected day.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "component": {
+          "const": "Calendar"
+        },
+        "month": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+        },
+        "events": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "type": "string",
+                    "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+                  },
+                  "label": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "minLength": 1
+                  },
+                  "tone": {
+                    "type": "string",
+                    "enum": [
+                      "neutral",
+                      "accent",
+                      "info",
+                      "success",
+                      "warning",
+                      "error"
+                    ]
+                  }
+                },
+                "required": [
+                  "date",
+                  "label"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 200
+            },
+            {
+              "$ref": "#/$defs/DataBinding"
+            }
+          ]
+        },
+        "value": {
+          "$ref": "#/$defs/DataBinding"
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "month"
+      ],
+      "additionalProperties": false,
+      "x-forge-tier": "core"
+    },
+    "DatePicker": {
+      "type": "object",
+      "description": "Date input (YYYY-MM-DD) bound to the data model.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "component": {
+          "const": "DatePicker"
+        },
+        "label": {
+          "$ref": "#/$defs/DynamicString"
+        },
+        "value": {
+          "$ref": "#/$defs/DataBinding"
+        },
+        "min": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+        },
+        "max": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "label",
+        "value"
+      ],
+      "additionalProperties": false,
+      "x-forge-tier": "core"
+    },
+    "Slider": {
+      "type": "object",
+      "description": "Numeric range input bound to the data model.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "component": {
+          "const": "Slider"
+        },
+        "label": {
+          "$ref": "#/$defs/DynamicString"
+        },
+        "value": {
+          "$ref": "#/$defs/DataBinding"
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "step": {
+          "type": "number",
+          "minimum": 0.0001
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 16
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "label",
+        "value",
+        "min",
+        "max"
+      ],
+      "additionalProperties": false,
+      "x-forge-tier": "core"
+    },
+    "RadioGroup": {
+      "type": "object",
+      "description": "Single choice from a short list, bound to the data model.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "component": {
+          "const": "RadioGroup"
+        },
+        "label": {
+          "$ref": "#/$defs/DynamicString"
+        },
+        "value": {
+          "$ref": "#/$defs/DataBinding"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 300
+              }
+            },
+            "required": [
+              "value",
+              "label"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 20,
+          "minItems": 1
+        },
+        "orientation": {
+          "type": "string",
+          "enum": [
+            "horizontal",
+            "vertical"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "label",
+        "value",
+        "options"
+      ],
+      "additionalProperties": false,
+      "x-forge-tier": "core"
+    },
+    "MultiSelect": {
+      "type": "object",
+      "description": "Several choices from a list; writes an array of option values.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "component": {
+          "const": "MultiSelect"
+        },
+        "label": {
+          "$ref": "#/$defs/DynamicString"
+        },
+        "value": {
+          "$ref": "#/$defs/DataBinding"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              }
+            },
+            "required": [
+              "value",
+              "label"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 100,
+          "minItems": 1
+        },
+        "maxSelected": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "label",
+        "value",
+        "options"
+      ],
+      "additionalProperties": false,
+      "x-forge-tier": "core"
+    },
+    "TagInput": {
+      "type": "object",
+      "description": "Free-text tags; writes an array of strings.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "component": {
+          "const": "TagInput"
+        },
+        "label": {
+          "$ref": "#/$defs/DynamicString"
+        },
+        "value": {
+          "$ref": "#/$defs/DataBinding"
+        },
+        "placeholder": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "maxTags": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "maxTagLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "suggestions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
+          },
+          "maxItems": 50
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "label",
+        "value"
+      ],
+      "additionalProperties": false,
+      "x-forge-tier": "core"
+    },
+    "FileDropzone": {
+      "type": "object",
+      "description": "Uploads files through the OS attachments API; writes the attachment references.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "component": {
+          "const": "FileDropzone"
+        },
+        "label": {
+          "$ref": "#/$defs/DynamicString"
+        },
+        "value": {
+          "$ref": "#/$defs/DataBinding"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "accept": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "dataset",
+              "file",
+              "image",
+              "audio"
+            ]
+          },
+          "maxItems": 4,
+          "minItems": 1
+        },
+        "maxFiles": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "label",
+        "value"
+      ],
+      "additionalProperties": false,
+      "x-forge-tier": "core"
+    },
+    "Rating": {
+      "type": "object",
+      "description": "Star rating input (or read-only display).",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "component": {
+          "const": "Rating"
+        },
+        "label": {
+          "$ref": "#/$defs/DynamicString"
+        },
+        "value": {
+          "$ref": "#/$defs/DataBinding"
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 10
+        },
+        "readOnly": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "label",
+        "value"
+      ],
+      "additionalProperties": false,
+      "x-forge-tier": "core"
+    },
+    "AvatarGroup": {
+      "type": "object",
+      "description": "People shown as initials with presence status (no images).",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "component": {
+          "const": "AvatarGroup"
+        },
+        "people": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              "role": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "online",
+                  "busy",
+                  "away",
+                  "offline"
+                ]
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 50,
+          "minItems": 1
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "people"
+      ],
+      "additionalProperties": false,
+      "x-forge-tier": "core"
+    },
+    "EmptyState": {
+      "type": "object",
+      "description": "Placeholder for an empty result with an optional next action.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "component": {
+          "const": "EmptyState"
+        },
+        "title": {
+          "$ref": "#/$defs/DynamicString"
+        },
+        "text": {
+          "$ref": "#/$defs/DynamicString"
+        },
+        "icon": {
+          "type": "string",
+          "enum": [
+            "inbox",
+            "search",
+            "chart",
+            "file",
+            "alert",
+            "sparkles"
+          ]
+        },
+        "action": {
+          "$ref": "#/$defs/Action"
+        },
+        "actionLabel": {
+          "type": "string",
+          "maxLength": 60,
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "title"
+      ],
+      "additionalProperties": false,
+      "x-forge-tier": "core"
+    },
+    "Kanban": {
+      "type": "object",
+      "description": "Read-only board: columns of cards.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ComponentId"
+        },
+        "component": {
+          "const": "Kanban"
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              "tone": {
+                "type": "string",
+                "enum": [
+                  "neutral",
+                  "accent",
+                  "info",
+                  "success",
+                  "warning",
+                  "error"
+                ]
+              },
+              "cards": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "maxLength": 200,
+                      "minLength": 1
+                    },
+                    "subtitle": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "badge": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "tone": {
+                      "type": "string",
+                      "enum": [
+                        "neutral",
+                        "accent",
+                        "info",
+                        "success",
+                        "warning",
+                        "error"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "title"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 50
+              }
+            },
+            "required": [
+              "title",
+              "cards"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 8,
+          "minItems": 1
+        }
+      },
+      "required": [
+        "id",
+        "component",
+        "columns"
+      ],
+      "additionalProperties": false,
+      "x-forge-tier": "core"
+    },
     "LivePreview": {
       "type": "object",
       "properties": {
@@ -1678,6 +2854,72 @@
         },
         {
           "$ref": "#/components/Form"
+        },
+        {
+          "$ref": "#/components/Accordion"
+        },
+        {
+          "$ref": "#/components/Stepper"
+        },
+        {
+          "$ref": "#/components/KeyValueGrid"
+        },
+        {
+          "$ref": "#/components/StatCard"
+        },
+        {
+          "$ref": "#/components/ProgressRing"
+        },
+        {
+          "$ref": "#/components/Gauge"
+        },
+        {
+          "$ref": "#/components/Heatmap"
+        },
+        {
+          "$ref": "#/components/Treemap"
+        },
+        {
+          "$ref": "#/components/Funnel"
+        },
+        {
+          "$ref": "#/components/DiffView"
+        },
+        {
+          "$ref": "#/components/Tree"
+        },
+        {
+          "$ref": "#/components/Calendar"
+        },
+        {
+          "$ref": "#/components/DatePicker"
+        },
+        {
+          "$ref": "#/components/Slider"
+        },
+        {
+          "$ref": "#/components/RadioGroup"
+        },
+        {
+          "$ref": "#/components/MultiSelect"
+        },
+        {
+          "$ref": "#/components/TagInput"
+        },
+        {
+          "$ref": "#/components/FileDropzone"
+        },
+        {
+          "$ref": "#/components/Rating"
+        },
+        {
+          "$ref": "#/components/AvatarGroup"
+        },
+        {
+          "$ref": "#/components/EmptyState"
+        },
+        {
+          "$ref": "#/components/Kanban"
         },
         {
           "$ref": "#/components/LivePreview"
