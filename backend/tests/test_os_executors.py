@@ -32,7 +32,7 @@ class FakeBroker:
         self.events = events
         self.subscribed = []
 
-    async def subscribe(self, run_id, after_event_id=0, heartbeat_seconds=15.0):
+    async def subscribe(self, run_id, after_event_id=0, heartbeat_seconds=15.0, project_id=None):
         self.subscribed.append(run_id)
         for ev in self.events:
             yield ev

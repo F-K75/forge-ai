@@ -150,6 +150,8 @@ async def _ensure_indexes(db):
         # When MongoDB is unreachable, each create_index call would otherwise
         # wait serverSelectionTimeoutMS (5s) before failing; running them in
         # parallel collapses the total slow-fail window from ~175s to ~5s.
+        from core.protocol_gateway import agui_log_index_coroutines
+
         index_coroutines = [
             # User indexes
             db.users.create_index("email", unique=True),
@@ -276,6 +278,8 @@ async def _ensure_indexes(db):
             db.monitoring_findings.create_index([("id", 1)], unique=True),
             # Prompt Template Registry overlay (8.9) -- unique (role, version)
             db.prompt_templates.create_index([("role", 1), ("version", 1)], unique=True),
+            # Durable AG-UI run event log (7-day TTL, unique (run_id, seq))
+            *agui_log_index_coroutines(db),
         ]
 
         results = await asyncio.gather(*index_coroutines, return_exceptions=True)

@@ -659,7 +659,7 @@ async def bridge_kernel_run(rt, *, user_id: str, session_id: str, turn_id: Optio
     count = 0
     deadline = time.monotonic() + BRIDGE_MAX_SECONDS
     try:
-        async for ev in broker.subscribe(run_id, after_event_id=0):
+        async for ev in broker.subscribe(run_id, after_event_id=0, project_id=project_id):
             if getattr(ev, "agui_type", "") == "HEARTBEAT":
                 if time.monotonic() > deadline:
                     return

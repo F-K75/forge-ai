@@ -115,6 +115,8 @@ _PROJECT_COLLECTIONS = (
     "a2a_task_slots",
     "a2a_tasks",
     "agent_profiles",
+    "agui_run_counters",
+    "agui_run_events",
     "benchmark_reports",
     "change_requests",
     "engineering_orgs",
