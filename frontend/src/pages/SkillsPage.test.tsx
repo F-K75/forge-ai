@@ -13,24 +13,25 @@ async function renderPage() {
 }
 
 describe("SkillsPage (demo mode)", () => {
-  it("renders the hero, stats and the full 40-skill catalogue", async () => {
+  it("renders the hero, stats and the full 104-skill catalogue", async () => {
     const list = await renderPage()
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Skills. What your agents know how to do.")
-    expect(within(list).getAllByRole("listitem")).toHaveLength(40)
-    expect(screen.getByText("Total skills").closest("div")?.parentElement).toHaveTextContent("40")
+    expect(within(list).getAllByRole("listitem")).toHaveLength(104)
+    expect(screen.getByText("Total skills").closest("div")?.parentElement).toHaveTextContent("104")
     expect(screen.getByRole("tab", { name: /All/ })).toHaveAttribute("aria-selected", "true")
   })
 
   it("filters by domain pill and by search", async () => {
     const list = await renderPage()
     fireEvent.click(screen.getByRole("tab", { name: /^Security/ }))
-    expect(within(list).getAllByRole("listitem")).toHaveLength(5)
+    expect(within(list).getAllByRole("listitem")).toHaveLength(11)
     expect(screen.getByRole("tab", { name: /^Security/ })).toHaveAttribute("aria-selected", "true")
 
     fireEvent.click(screen.getByRole("tab", { name: /^All/ }))
     fireEvent.change(screen.getByRole("searchbox", { name: "Search skills" }), { target: { value: "kubernetes" } })
-    expect(within(screen.getByRole("list", { name: "Skills" })).getAllByRole("listitem")).toHaveLength(1)
+    expect(within(screen.getByRole("list", { name: "Skills" })).getAllByRole("listitem")).toHaveLength(2)
     expect(screen.getByRole("button", { name: /Container K8s Delivery/ })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /Container Image Security/ })).toBeInTheDocument()
   })
 
   it("shows a calm empty state and clears filters", async () => {
@@ -38,7 +39,7 @@ describe("SkillsPage (demo mode)", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Search skills" }), { target: { value: "zzz-nothing" } })
     expect(screen.getByText("No skills match")).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }))
-    expect(within(screen.getByRole("list", { name: "Skills" })).getAllByRole("listitem")).toHaveLength(40)
+    expect(within(screen.getByRole("list", { name: "Skills" })).getAllByRole("listitem")).toHaveLength(104)
   })
 
   it("supports arrow-key navigation in the domain control", async () => {
