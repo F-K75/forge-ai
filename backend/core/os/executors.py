@@ -604,7 +604,13 @@ class DefaultKernelRunner:
     async def start(self, *, user, project: Dict[str, Any], objective: str) -> str:
         from core.agent_kernel import get_agent_kernel, get_kernel_run_repository, plan_objective_dag, record_kernel_run_outcomes
 
+        from core.agent_kernel import launcher_record
+
         run = plan_objective_dag(project["id"], objective)
+        # Persist who launched the run: a resume after a gate decision runs as them.
+        run.launched_by = launcher_record(
+            user.id, project.get("org_id"), "owner" if project.get("user_id") == user.id else None
+        )
         repo = get_kernel_run_repository()
         await repo.save(run)
 
@@ -659,7 +665,7 @@ async def bridge_kernel_run(rt, *, user_id: str, session_id: str, turn_id: Optio
     count = 0
     deadline = time.monotonic() + BRIDGE_MAX_SECONDS
     try:
-        async for ev in broker.subscribe(run_id, after_event_id=0):
+        async for ev in broker.subscribe(run_id, after_event_id=0, project_id=project_id):
             if getattr(ev, "agui_type", "") == "HEARTBEAT":
                 if time.monotonic() > deadline:
                     return

@@ -39,6 +39,7 @@ from core.database import get_db, get_redis
 from core.models import User
 from core.permissions import has_project_access
 from core.protocol_gateway import (
+    AGUIRunLog,
     agui_event_to_ai_sdk_chunks,
     build_a2ui_surfaces_for_run,
     get_agui_broker,
@@ -73,6 +74,9 @@ def _ensure_distributed_hooks(db) -> None:
         # Publish to and listen on Redis, so this worker's SSE streams also
         # carry progress of runs executing on other workers.
         broker.attach_redis(get_redis)
+    if not broker.log_attached:
+        # Durable per-run log: replay and gap fill across workers.
+        broker.attach_log(AGUIRunLog(db))
 
     gw = get_mcp_gateway()
     if gw._audit_persister is None:
@@ -177,7 +181,7 @@ async def stream_agui_run_events(
     broker = get_agui_broker()
 
     async def _event_generator():
-        async for ev in broker.subscribe(run_id, after_event_id=resume_id):
+        async for ev in broker.subscribe(run_id, after_event_id=resume_id, project_id=project_id):
             yield ev.to_sse()
 
     return StreamingResponse(
@@ -212,7 +216,7 @@ async def stream_ai_sdk_run_events(
     broker = get_agui_broker()
 
     async def _ai_sdk_generator():
-        async for ev in broker.subscribe(run_id, after_event_id=resume_id):
+        async for ev in broker.subscribe(run_id, after_event_id=resume_id, project_id=project_id):
             for chunk in agui_event_to_ai_sdk_chunks(ev):
                 yield chunk
 

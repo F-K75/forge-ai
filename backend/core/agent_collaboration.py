@@ -303,6 +303,9 @@ class ApprovalGate:
     wave_index: int
     status: ApprovalStatus = ApprovalStatus.PENDING
     decided_by: Optional[str] = None
+    # The deciding user's id, recorded apart from the run's launcher: a decision
+    # never makes the approver the identity the run executes as.
+    approver_user_id: Optional[str] = None
     note: str = ""
     created_at: str = field(default_factory=_utc_now)
     decided_at: Optional[str] = None

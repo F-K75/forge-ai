@@ -18,6 +18,7 @@ import codecs
 import json
 import logging
 import re
+import time
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
@@ -25,6 +26,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Dict, FrozenSet, Lis
 from urllib.parse import urlparse
 
 import httpx
+from pymongo import ReturnDocument
 
 from core.safe_http import (
     BlockedDestinationError,
@@ -92,19 +94,174 @@ _AGUI_EVENT_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _AGUI_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:\-]{0,127}$")
 _AGUI_SEEN_PER_RUN = 2000
 
+# Durable per-run event log (MongoDB). Every kernel event gets a per-run ``seq``
+# from an atomic ``$inc`` on ``agui_run_counters`` and is appended to
+# ``agui_run_events`` (unique ``(run_id, seq)``) before it is fanned out, so
+# ``event_id`` is the same on every worker and a missed pub/sub message can be
+# refilled from the log (the ``core/os/events.py`` pattern).
+AGUI_LOG_COLLECTION = "agui_run_events"
+AGUI_COUNTER_COLLECTION = "agui_run_counters"
+AGUI_LOG_TTL_SECONDS = 7 * 24 * 3600
+# Events past this seq are live-only (not persisted), except the terminal
+# ``kernel_run_completed``, which is always stored so replay can end the stream.
+AGUI_LOG_MAX_PER_RUN = 5000
+_AGUI_LOG_PAGE = 500
+_AGUI_LOG_OP_TIMEOUT = 2.0
+# After a log failure the broker skips the log for this long (fail open, fast).
+_AGUI_LOG_COOLDOWN = 5.0
+# How long a gap fill waits for an allocated-but-not-yet-persisted seq.
+_AGUI_HOLE_WAIT = 1.0
+_AGUI_GAP_RETRY = 0.05
+_AGUI_TERMINAL_EVENT = "kernel_run_completed"
+
+
+def _bounded_log_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """The payload as stored: JSON-safe and within the cross-worker size cap."""
+    try:
+        blob = json.dumps(payload, default=str)
+    except (TypeError, ValueError):
+        return {"truncated": True}
+    if len(blob) > _AGUI_MAX_REMOTE_BYTES - 4096:
+        return {"truncated": True}
+    return json.loads(blob)
+
+
+def _coerce_agui_event(raw: Any, run_id: str) -> Optional[AGUIEvent]:
+    """Validate an event that came from outside this process (pub/sub or the log)."""
+    if not isinstance(raw, dict):
+        return None
+    kernel_event = raw.get("kernel_event")
+    project_id = raw.get("project_id")
+    payload = raw.get("payload")
+    event_id = raw.get("event_id")
+    if (
+        raw.get("run_id") != run_id
+        or not _AGUI_ID_RE.match(run_id)
+        or not isinstance(kernel_event, str)
+        or not _AGUI_EVENT_NAME_RE.match(kernel_event)
+        or kernel_event == "heartbeat"
+        or not isinstance(project_id, str)
+        or len(project_id) > 128
+        or not isinstance(payload, dict)
+        or not isinstance(event_id, int)
+        or isinstance(event_id, bool)
+        or event_id < 1
+    ):
+        return None
+    timestamp = raw.get("timestamp")
+    event = AGUIEvent(
+        event_id=event_id,
+        agui_type=KERNEL_TO_AGUI_TYPE.get(kernel_event, "CUSTOM"),
+        kernel_event=kernel_event,
+        project_id=project_id,
+        run_id=run_id,
+        payload=payload,
+    )
+    if isinstance(timestamp, str) and len(timestamp) <= 64:
+        event.timestamp = timestamp
+    return event
+
+
+async def _resolve(value: Any) -> Any:
+    return await value if asyncio.iscoroutine(value) or isinstance(value, asyncio.Future) else value
+
+
+def agui_log_index_coroutines(db) -> List[Awaitable[Any]]:
+    """Index coroutines for the durable AG-UI log (run from ``_ensure_indexes``)."""
+    events = getattr(db, AGUI_LOG_COLLECTION)
+    counters = getattr(db, AGUI_COUNTER_COLLECTION)
+    return [
+        events.create_index([("run_id", 1), ("seq", 1)], unique=True, name="agui_run_seq"),
+        events.create_index([("project_id", 1)], name="agui_project"),
+        events.create_index("created_at", expireAfterSeconds=AGUI_LOG_TTL_SECONDS, name="agui_events_ttl"),
+        counters.create_index([("run_id", 1)], unique=True, name="agui_counter_run"),
+        counters.create_index([("project_id", 1)], name="agui_counter_project"),
+        counters.create_index("updated_at", expireAfterSeconds=AGUI_LOG_TTL_SECONDS, name="agui_counters_ttl"),
+    ]
+
+
+class AGUIRunLog:
+    """Bounded, TTL'd per-run AG-UI event log in MongoDB (project-keyed for GDPR)."""
+
+    def __init__(self, db_getter: Any, *, max_per_run: int = AGUI_LOG_MAX_PER_RUN) -> None:
+        # ``db_getter``: a database, or a (possibly async) callable returning one.
+        self._db_getter = db_getter
+        self.max_per_run = max(1, int(max_per_run))
+
+    async def _db(self) -> Any:
+        if callable(self._db_getter):
+            return await _resolve(self._db_getter())
+        return self._db_getter
+
+    async def ensure_indexes(self) -> None:
+        await asyncio.gather(*agui_log_index_coroutines(await self._db()))
+
+    async def allocate(self, run_id: str, project_id: str) -> int:
+        db = await self._db()
+        now = datetime.now(timezone.utc)
+        doc = await db[AGUI_COUNTER_COLLECTION].find_one_and_update(
+            {"run_id": run_id},
+            {"$inc": {"seq": 1}, "$set": {"updated_at": now},
+             "$setOnInsert": {"project_id": project_id, "created_at": now}},
+            projection={"_id": 0, "seq": 1},
+            upsert=True,
+            return_document=ReturnDocument.AFTER,
+        )
+        return int((doc or {}).get("seq") or 0)
+
+    async def append(self, event: AGUIEvent) -> bool:
+        """Persist ``event``; False when it is past the per-run cap (live-only)."""
+        if event.event_id > self.max_per_run and event.kernel_event != _AGUI_TERMINAL_EVENT:
+            return False
+        db = await self._db()
+        await db[AGUI_LOG_COLLECTION].insert_one({
+            "run_id": event.run_id,
+            "project_id": event.project_id,
+            "seq": event.event_id,
+            "kernel_event": event.kernel_event,
+            "payload": _bounded_log_payload(event.payload),
+            "timestamp": event.timestamp,
+            # datetime (not string) so the TTL index applies.
+            "created_at": datetime.now(timezone.utc),
+        })
+        return True
+
+    async def read_after(
+        self, run_id: str, after: int, *, upto: Optional[int] = None,
+        project_id: Optional[str] = None, limit: int = _AGUI_LOG_PAGE,
+    ) -> List[AGUIEvent]:
+        db = await self._db()
+        seq: Dict[str, Any] = {"$gt": int(after)}
+        if upto is not None:
+            seq["$lte"] = int(upto)
+        query: Dict[str, Any] = {"run_id": run_id, "seq": seq}
+        if project_id is not None:
+            query["project_id"] = project_id
+        cursor = db[AGUI_LOG_COLLECTION].find(query, {"_id": 0}).sort([("seq", 1)]).limit(limit)
+        docs = await cursor.to_list(length=limit)
+        out: List[AGUIEvent] = []
+        for d in docs:
+            ev = _coerce_agui_event({**d, "event_id": d.get("seq")}, run_id)
+            if ev is not None:
+                out.append(ev)
+        return out
+
 
 class AGUIStreamBroker:
-    """Async AG-UI event broker: per-process replay buffer + Redis pub/sub between workers.
+    """Async AG-UI event broker: durable per-run log + Redis pub/sub between workers.
 
-    Events published here are delivered to this process's subscribers and,
-    when Redis is attached (``attach_redis``), published on
-    ``forge:agui:run:{run_id}`` wrapped as ``{"o": instance_id, "e": event}``.
-    A per-process ``psubscribe`` listener (the ``core/os/events.py`` pattern)
-    delivers other workers' events to local subscribers: it ignores its own
-    echo, validates every payload, drops duplicates, and re-sequences remote
-    events into this process's per-run ``event_id`` order so Last-Event-ID
-    replay stays monotonic. If Redis is down, publishing fails open and the
-    listener retries with backoff; local delivery is unaffected.
+    With a log attached (``attach_log``), ``publish`` allocates a per-run
+    ``seq`` in MongoDB, appends the event to the log and only then delivers it
+    locally and on Redis (``forge:agui:run:{run_id}``, wrapped as
+    ``{"o": instance_id, "d": 1, "e": event}``). ``event_id`` is that seq on
+    every worker, so ``Last-Event-ID`` works across workers. Gaps are refilled
+    from the log: by the cross-worker listener when a remote seq jumps and
+    after every Redis (re)connect, and by each subscriber when its queue
+    skipped ids or on an idle heartbeat. Replay on (re)connect reads the log.
+
+    Without a log (or while it fails: fail open with a cooldown) the broker
+    works as before: per-process ids, remote events re-sequenced locally, an
+    in-memory replay buffer, and no backfill of missed pub/sub messages.
     """
 
     def __init__(self, *, max_history_per_run: int = 250) -> None:
@@ -116,6 +273,10 @@ class AGUIStreamBroker:
         self._redis_getter: Optional[Callable[[], Awaitable[Any]]] = None
         self._listener: Optional[asyncio.Task] = None
         self._remote_seen: Dict[str, Set[Tuple[str, int]]] = {}
+        self._log: Optional[AGUIRunLog] = None
+        self._log_down_until = 0.0
+        self._publish_locks: Dict[str, asyncio.Lock] = {}
+        self.listener_backoff_seconds = 1.0
         self.instance_id = uuid.uuid4().hex[:16]
 
     @staticmethod
@@ -147,8 +308,112 @@ class AGUIStreamBroker:
     def redis_attached(self) -> bool:
         return self._redis_getter is not None
 
+    def attach_log(self, log: Optional[AGUIRunLog]) -> None:
+        """Attach (or with None detach) the durable per-run event log."""
+        self._log = log
+        self._log_down_until = 0.0
+
+    @property
+    def log_attached(self) -> bool:
+        return self._log is not None
+
+    # -- durable log -------------------------------------------------------- #
+
+    def _log_usable(self) -> bool:
+        return self._log is not None and time.monotonic() >= self._log_down_until
+
+    async def _log_op(self, awaitable: Awaitable[Any]) -> Any:
+        try:
+            return await asyncio.wait_for(awaitable, timeout=_AGUI_LOG_OP_TIMEOUT)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            self._log_down_until = time.monotonic() + _AGUI_LOG_COOLDOWN
+            raise
+
+    async def _read_log(
+        self, run_id: str, after: int, *, upto: Optional[int] = None, project_id: Optional[str] = None,
+    ) -> List[AGUIEvent]:
+        """Every logged event after ``after`` (up to ``upto``); [] when the log is unusable."""
+        if not self._log_usable():
+            return []
+        out: List[AGUIEvent] = []
+        last = after
+        try:
+            while True:
+                page = await self._log_op(
+                    self._log.read_after(run_id, last, upto=upto, project_id=project_id)  # type: ignore[union-attr]
+                )
+                out.extend(page)
+                if len(page) < _AGUI_LOG_PAGE:
+                    return out
+                last = page[-1].event_id
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.debug("AG-UI log read failed for run %s", run_id, exc_info=True)
+            return out
+
+    def _deliver_if_new(self, event: AGUIEvent) -> bool:
+        """Deliver a durable (log-sequenced) event unless this worker already has it."""
+        if event.event_id <= self._counters.get(event.run_id, 0):
+            return False
+        self._deliver_local(event)
+        return True
+
+    async def _fill_from_log(self, run_id: str, *, upto: Optional[int] = None) -> int:
+        """Deliver logged events this worker has not delivered yet, in seq order.
+
+        With ``upto`` (a later seq is known to exist) a missing seq that should
+        be persisted is waited for up to ``_AGUI_HOLE_WAIT`` (it may be
+        allocated but not yet written), then skipped. Without ``upto`` only
+        the contiguous prefix is delivered. Seqs past the per-run cap are never
+        persisted and are skipped at once.
+        """
+        if not self._log_usable():
+            return 0
+        cap = self._log.max_per_run  # type: ignore[union-attr]
+        delivered = 0
+        waited = 0.0
+        while True:
+            last = self._counters.get(run_id, 0)
+            if upto is not None and last >= upto:
+                return delivered
+            try:
+                page = await self._log_op(self._log.read_after(run_id, last, upto=upto))  # type: ignore[union-attr]
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.debug("AG-UI log gap fill failed for run %s", run_id, exc_info=True)
+                return delivered
+            hole = False
+            for ev in page:
+                last = self._counters.get(run_id, 0)
+                if ev.event_id <= last:
+                    continue
+                expected = last + 1
+                if ev.event_id != expected and expected <= cap and (upto is None or waited < _AGUI_HOLE_WAIT):
+                    hole = True
+                    break
+                if self._deliver_if_new(ev):
+                    delivered += 1
+            last = self._counters.get(run_id, 0)
+            if hole and upto is None:
+                return delivered
+            short_tail = upto is not None and not hole and len(page) < _AGUI_LOG_PAGE and last < min(upto, cap)
+            if (hole or short_tail) and waited < _AGUI_HOLE_WAIT:
+                await asyncio.sleep(_AGUI_GAP_RETRY)
+                waited += _AGUI_GAP_RETRY
+                continue
+            if len(page) < _AGUI_LOG_PAGE:
+                return delivered
+
+    # -- publish ------------------------------------------------------------ #
+
     def _deliver_local(self, event: AGUIEvent) -> None:
         run_id = event.run_id
+        if event.event_id > self._counters.get(run_id, 0):
+            self._counters[run_id] = event.event_id
         buf = self._history.setdefault(run_id, [])
         buf.append(event)
         if len(buf) > self._max_history:
@@ -160,7 +425,7 @@ class AGUIStreamBroker:
             except asyncio.QueueFull:
                 logger.debug("AG-UI subscriber queue full for run %s", run_id)
 
-        if event.kernel_event == "kernel_run_completed":
+        if event.kernel_event == _AGUI_TERMINAL_EVENT:
             for queue in list(self._subscribers.get(run_id, set())):
                 try:
                     queue.put_nowait(None)
@@ -185,6 +450,44 @@ class AGUIStreamBroker:
             event.timestamp = timestamp
         return event
 
+    async def _publish_durable(
+        self, *, project_id: str, run_id: str, kernel_event: str, payload: Dict[str, Any],
+    ) -> Optional[AGUIEvent]:
+        """Allocate a log seq, persist, then deliver locally (None if no seq)."""
+        lock = self._publish_locks.setdefault(run_id, asyncio.Lock())
+        async with lock:
+            try:
+                seq = await self._log_op(self._log.allocate(run_id, project_id))  # type: ignore[union-attr]
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.debug("AG-UI log seq allocation failed for run %s", run_id, exc_info=True)
+                return None
+            if seq < 1:
+                return None
+            event = AGUIEvent(
+                event_id=seq,
+                agui_type=KERNEL_TO_AGUI_TYPE.get(kernel_event, "CUSTOM"),
+                kernel_event=kernel_event,
+                project_id=project_id,
+                run_id=run_id,
+                payload=dict(payload),
+            )
+            try:
+                await self._log_op(self._log.append(event))  # type: ignore[union-attr]
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                # Delivered live with its seq; other workers skip the hole after a wait.
+                logger.debug("AG-UI log append failed for run %s", run_id, exc_info=True)
+            if seq > self._counters.get(run_id, 0) + 1:
+                # Another worker published in between: deliver its events first.
+                await self._fill_from_log(run_id, upto=seq - 1)
+            self._deliver_if_new(event)
+            if kernel_event == _AGUI_TERMINAL_EVENT:
+                self._publish_locks.pop(run_id, None)
+            return event
+
     async def publish(
         self,
         *,
@@ -193,16 +496,25 @@ class AGUIStreamBroker:
         kernel_event: str,
         payload: Dict[str, Any],
     ) -> AGUIEvent:
-        event = self._next_event(
-            project_id=project_id, run_id=run_id, kernel_event=kernel_event, payload=payload
-        )
-        self._deliver_local(event)
+        event: Optional[AGUIEvent] = None
+        if self._log_usable():
+            event = await self._publish_durable(
+                project_id=project_id, run_id=run_id, kernel_event=kernel_event, payload=payload
+            )
+        sequenced = event is not None
+        if event is None:
+            event = self._next_event(
+                project_id=project_id, run_id=run_id, kernel_event=kernel_event, payload=payload
+            )
+            self._deliver_local(event)
 
         if self._redis_publisher is not None:
+            envelope: Dict[str, Any] = {"o": self.instance_id, "e": event.to_dict()}
+            if sequenced:
+                envelope["d"] = 1  # event_id is the run's log seq, shared by every worker
             try:
                 await self._redis_publisher(
-                    self.redis_channel_for_run(run_id),
-                    json.dumps({"o": self.instance_id, "e": event.to_dict()}, default=str),
+                    self.redis_channel_for_run(run_id), json.dumps(envelope, default=str)
                 )
             except Exception:
                 logger.debug("AG-UI Redis fanout failed open for run %s", run_id, exc_info=True)
@@ -210,8 +522,8 @@ class AGUIStreamBroker:
 
     # -- cross-worker ------------------------------------------------------- #
 
-    def handle_pubsub_message(self, message: Any) -> Optional[AGUIEvent]:
-        """Deliver one other worker's event to local subscribers (None if dropped)."""
+    def _parse_remote(self, message: Any) -> Optional[Tuple[str, AGUIEvent, bool]]:
+        """Validate a pub/sub message; (origin, event, log-sequenced) or None if dropped."""
         if not isinstance(message, dict) or message.get("type") not in ("pmessage", "message"):
             return None
         channel = message.get("channel")
@@ -240,41 +552,62 @@ class AGUIStreamBroker:
         run_id = channel[len(AGUI_CHANNEL_PREFIX):]
         if not isinstance(origin, str) or not origin or len(origin) > 64 or not isinstance(raw, dict):
             return None
-        kernel_event = raw.get("kernel_event")
-        project_id = raw.get("project_id")
-        payload = raw.get("payload")
-        event_id = raw.get("event_id")
-        if (
-            raw.get("run_id") != run_id
-            or not _AGUI_ID_RE.match(run_id)
-            or not isinstance(kernel_event, str)
-            or not _AGUI_EVENT_NAME_RE.match(kernel_event)
-            or kernel_event == "heartbeat"
-            or not isinstance(project_id, str)
-            or len(project_id) > 128
-            or not isinstance(payload, dict)
-            or not isinstance(event_id, int)
-            or isinstance(event_id, bool)
-            or event_id < 1
-        ):
+        event = _coerce_agui_event(raw, run_id)
+        if event is None:
             logger.warning("Dropping invalid AG-UI event from pub/sub for run %s", run_id[:128])
             return None
         if run_id not in self._subscribers:
             return None  # nobody here is watching this run
+        return origin, event, body.get("d") == 1 and self._log is not None
+
+    def _deliver_unsequenced(self, origin: str, event: AGUIEvent) -> Optional[AGUIEvent]:
+        """A remote event without a log seq: drop duplicates and re-sequence locally."""
+        run_id = event.run_id
         seen = self._remote_seen.setdefault(run_id, set())
-        key = (origin, event_id)
+        key = (origin, event.event_id)
         if key in seen:
             return None
         if len(seen) >= _AGUI_SEEN_PER_RUN:
             seen.clear()
         seen.add(key)
-        timestamp = raw.get("timestamp")
-        event = self._next_event(
-            project_id=project_id, run_id=run_id, kernel_event=kernel_event, payload=payload,
-            timestamp=timestamp if isinstance(timestamp, str) and len(timestamp) <= 64 else None,
+        local = self._next_event(
+            project_id=event.project_id, run_id=run_id, kernel_event=event.kernel_event,
+            payload=event.payload, timestamp=event.timestamp,
         )
-        self._deliver_local(event)
-        return event
+        self._deliver_local(local)
+        return local
+
+    def handle_pubsub_message(self, message: Any) -> Optional[AGUIEvent]:
+        """Deliver one other worker's event to local subscribers (None if dropped).
+
+        Synchronous variant: no gap fill (subscribers refill gaps themselves).
+        """
+        parsed = self._parse_remote(message)
+        if parsed is None:
+            return None
+        origin, event, sequenced = parsed
+        if not sequenced:
+            return self._deliver_unsequenced(origin, event)
+        return event if self._deliver_if_new(event) else None
+
+    async def handle_pubsub_message_async(self, message: Any) -> Optional[AGUIEvent]:
+        """Like ``handle_pubsub_message``, but fills a seq gap from the log first."""
+        parsed = self._parse_remote(message)
+        if parsed is None:
+            return None
+        origin, event, sequenced = parsed
+        if not sequenced:
+            return self._deliver_unsequenced(origin, event)
+        if event.event_id > self._counters.get(event.run_id, 0) + 1:
+            await self._fill_from_log(event.run_id, upto=event.event_id - 1)
+        return event if self._deliver_if_new(event) else None
+
+    async def backfill_watched_runs(self) -> int:
+        """Deliver logged events this worker missed, for every run watched here."""
+        total = 0
+        for run_id in list(self._subscribers):
+            total += await self._fill_from_log(run_id)
+        return total
 
     def ensure_listener(self) -> None:
         if self._redis_getter is None:
@@ -287,18 +620,21 @@ class AGUIStreamBroker:
             self._listener = None
 
     async def _listen(self) -> None:
-        backoff = 1.0
+        backoff = self.listener_backoff_seconds
         while True:
             pubsub = None
             try:
                 redis = await self._redis_getter()  # type: ignore[misc]
                 pubsub = redis.pubsub()
                 await pubsub.psubscribe(AGUI_CHANNEL_PATTERN)
-                backoff = 1.0
+                backoff = self.listener_backoff_seconds
+                # Events published while we were not subscribed (a Redis outage,
+                # before the first connect) exist only in the log: refill them.
+                await self.backfill_watched_runs()
                 while True:
                     message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
                     if message is not None:
-                        self.handle_pubsub_message(message)
+                        await self.handle_pubsub_message_async(message)
                     elif not self._subscribers:
                         await asyncio.sleep(0.05)
             except asyncio.CancelledError:
@@ -327,47 +663,91 @@ class AGUIStreamBroker:
     def get_history(self, run_id: str, *, after_event_id: int = 0) -> List[AGUIEvent]:
         return [e for e in self._history.get(run_id, []) if e.event_id > after_event_id]
 
+    async def _replay(self, run_id: str, after: int, project_id: Optional[str]) -> List[AGUIEvent]:
+        """Events after ``after``: the durable log first, then newer in-memory ones."""
+        out = await self._read_log(run_id, after, project_id=project_id) if self._log is not None else []
+        last = out[-1].event_id if out else after
+        out.extend(self.get_history(run_id, after_event_id=last))
+        return out
+
     async def subscribe(
         self,
         run_id: str,
         *,
         after_event_id: int = 0,
         heartbeat_seconds: float = 15.0,
+        project_id: Optional[str] = None,
     ) -> AsyncIterator[AGUIEvent]:
-        """Yield replay events after `after_event_id`, then live events until run completion."""
+        """Yield events after `after_event_id` (replay, then live) until run completion.
+
+        With a log attached, replay reads the log (``after_event_id`` is a
+        ``Last-Event-ID`` valid on any worker), a skipped id is refilled from
+        the log, and an idle heartbeat re-polls the log, so events missed while
+        Redis was down still arrive, in order and once each.
+        """
         queue: asyncio.Queue[Optional[AGUIEvent]] = asyncio.Queue(maxsize=200)
         subs = self._subscribers.setdefault(run_id, set())
         subs.add(queue)
         self.ensure_listener()
         seen_id = after_event_id
         try:
-            for past in self.get_history(run_id, after_event_id=after_event_id):
-                seen_id = max(seen_id, past.event_id)
+            replay = await self._replay(run_id, after_event_id, project_id)
+            for past in replay:
+                if past.event_id <= seen_id:
+                    continue
+                seen_id = past.event_id
                 yield past
-                if past.kernel_event == "kernel_run_completed":
+                if past.kernel_event == _AGUI_TERMINAL_EVENT:
                     return
+            if self._log is not None and replay and seen_id > self._counters.get(run_id, 0):
+                # The log is ahead of this worker: let the listener resume from here.
+                self._counters[run_id] = seen_id
 
             while True:
                 try:
                     item = await asyncio.wait_for(queue.get(), timeout=heartbeat_seconds)
                 except asyncio.TimeoutError:
-                    # Emit keepalive event to prevent proxy timeouts without advancing event_id
-                    yield AGUIEvent(
-                        event_id=seen_id,
-                        agui_type="HEARTBEAT",
-                        kernel_event="heartbeat",
-                        project_id="",
-                        run_id=run_id,
-                        payload={"status": "alive"},
-                    )
+                    caught = False
+                    if self._log is not None:
+                        # Recover anything a dropped pub/sub message hid from us.
+                        for past in await self._read_log(run_id, seen_id, project_id=project_id):
+                            if past.event_id <= seen_id:
+                                continue
+                            seen_id = past.event_id
+                            caught = True
+                            yield past
+                            if past.kernel_event == _AGUI_TERMINAL_EVENT:
+                                return
+                    if not caught:
+                        # Keepalive to prevent proxy timeouts, without advancing event_id
+                        yield AGUIEvent(
+                            event_id=seen_id,
+                            agui_type="HEARTBEAT",
+                            kernel_event="heartbeat",
+                            project_id="",
+                            run_id=run_id,
+                            payload={"status": "alive"},
+                        )
                     continue
                 if item is None:
                     return
                 if item.event_id <= seen_id:
                     continue
+                if item.event_id > seen_id + 1 and self._log is not None:
+                    for past in await self._read_log(
+                        run_id, seen_id, upto=item.event_id - 1, project_id=project_id
+                    ):
+                        if past.event_id <= seen_id:
+                            continue
+                        seen_id = past.event_id
+                        yield past
+                        if past.kernel_event == _AGUI_TERMINAL_EVENT:
+                            return
+                    if item.event_id <= seen_id:
+                        continue
                 seen_id = item.event_id
                 yield item
-                if item.kernel_event == "kernel_run_completed":
+                if item.kernel_event == _AGUI_TERMINAL_EVENT:
                     return
         finally:
             subs.discard(queue)

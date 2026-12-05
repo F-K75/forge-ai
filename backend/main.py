@@ -112,10 +112,14 @@ async def lifespan(app: FastAPI):
     org_manager.start()
 
     # AG-UI progress fans out across workers over Redis pub/sub (fail-open).
-    from core.database import get_redis as _get_redis
-    from core.protocol_gateway import get_agui_broker
+    # Kernel progress is also appended to a durable per-run log in MongoDB, so
+    # events missed during a Redis outage are backfilled from it.
+    from core.database import get_db as _get_db, get_redis as _get_redis
+    from core.protocol_gateway import AGUIRunLog, get_agui_broker
 
     get_agui_broker().attach_redis(_get_redis)
+    if not get_agui_broker().log_attached:
+        get_agui_broker().attach_log(AGUIRunLog(_get_db))
 
     # Register engineering plugins (few-shot injection, context budget tagging,
     # version tracking, metrics annotation) into the prompt_builder pipeline.
@@ -215,6 +219,7 @@ async def lifespan(app: FastAPI):
     await pm_manager.stop()
     await org_manager.stop()
     await get_agui_broker().aclose()
+    get_agui_broker().attach_log(None)
 
     # Release MCP sessions (DELETE on servers that issued an Mcp-Session-Id).
     # Only touch the gateway if something in this process created it.
