@@ -12,7 +12,7 @@ renderer SDK (for now).**
    inside the Forge OS event stream (`a2ui.message` events, `frontend/src/os/contracts.ts`).
 2. The only catalog the shell renders is the **Forge Ember catalog**
    (`catalogId: "urn:forge:a2ui:catalog:ember:1"`, `shared/os-schemas/forge-ember.catalog.json`), written in
-   the A2UI v1.0 catalog document layout. It is a closed allowlist of 38 components. Each one maps to a
+   the A2UI v1.0 catalog document layout. It is a closed allowlist of 60 components (53 core, 7 composite). Each one maps to a
    hand-written React component in the WS-B registry, styled with Ember Night tokens.
 3. Forge uses a **restricted profile** of A2UI. There are no renderer-side functions (`functions: {}`),
    `Action` is `{event: …}` only (no `functionCall`), there is no `callRendererFunction` or
@@ -70,7 +70,7 @@ scratch directory and never executed.
 | Component shape | `{type: "metric_row", ...snake_case props}`, a flat list with no ids and no nesting | `{id, component: "Row", ...props}`, an adjacency list with children referenced by id | v1.0 shape; PascalCase names; camelCase props |
 | Layout | Implicit vertical stack | Explicit `Column`, `Row`, `Card`, `Tabs` and so on, with a `root` component | v1.0 explicit layout |
 | Data | Values inlined; no data model | Separate data model; `{"@path"}` bindings; incremental `updateDataModel` | v1.0 data model and bindings (needed for live tables, charts and forms) |
-| Catalog | Hard-coded 16 types in `A2UI_COMPONENT_SCHEMAS` and `parseA2UI.ts` | Catalog document negotiated by `catalogId` | Closed Forge Ember catalog in the v1.0 catalog document format, 38 components (the 16 legacy types are ported) |
+| Catalog | Hard-coded 16 types in `A2UI_COMPONENT_SCHEMAS` and `parseA2UI.ts` | Catalog document negotiated by `catalogId` | Closed Forge Ember catalog in the v1.0 catalog document format, 60 components (the 16 legacy types are ported) |
 | Interaction | `approval_card.actions: ["approve", "reject"]` handled ad hoc | `Action.event` → renderer→agent `action` message; optional function calls | `Action.event` only → `POST /v1/os/sessions/{id}/actions` carrying the v1.0 `action` payload |
 | Validation | Server: closed per-type schemas, components dropped on failure. Client: `parseA2UIComponent` narrowing | JSON Schema plus catalog validation in `web_core` | Same idea, formalised: JSON Schema envelope plus catalog, on both server (`jsonschema`) and client (`frontend/src/os/jsonSchema.ts`), from one shared schema file |
 | Streaming | None (poll the REST endpoint) | Progressive by design | Progressive via the OS SSE stream, with replay by `seq` |

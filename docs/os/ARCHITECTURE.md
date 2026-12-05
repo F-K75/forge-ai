@@ -222,7 +222,7 @@ The existing `/v1/projects/{project_id}/os/*` router (`api/enterprise.py`) is un
 files and any text derived from them are untrusted data.
 
 1. **No generated code in the shell.** Generated UI is A2UI JSON validated against the closed Forge Ember
-   catalog, which allows only 38 components, closed props and no functions. Rendering maps a component name
+   catalog, which allows only 60 components, closed props and no functions. Rendering maps a component name
    to a hand-written React component. Props are plain text, numbers, booleans, `{"@path"}` bindings,
    component ids, http(s) links (`HttpUrl` pattern plus `safeHttpUrl` at render time) and agent-side
    `Action.event` names. React escaping applies. There is no `dangerouslySetInnerHTML` path. Markdown

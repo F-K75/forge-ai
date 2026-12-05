@@ -22,6 +22,9 @@ logger = logging.getLogger(__name__)
 MAX_MESSAGE_BYTES = 512 * 1024
 ROOT_ID = "root"
 FALLBACK_TEXT = "I couldn't display this result."
+# Catalog props holding a list of ``{..., "child": ComponentId}`` entries
+# (Tabs.tabs, Accordion.sections).
+CHILD_ENTRY_LISTS = ("tabs", "sections")
 
 
 def _child_refs(comp: Dict[str, Any]) -> List[str]:
@@ -34,9 +37,10 @@ def _child_refs(comp: Dict[str, Any]) -> List[str]:
     for key in ("child", "content"):
         if isinstance(comp.get(key), str):
             refs.append(comp[key])
-    tabs = comp.get("tabs")
-    if isinstance(tabs, list):
-        refs.extend(t["child"] for t in tabs if isinstance(t, dict) and isinstance(t.get("child"), str))
+    for key in CHILD_ENTRY_LISTS:
+        entries = comp.get(key)
+        if isinstance(entries, list):
+            refs.extend(t["child"] for t in entries if isinstance(t, dict) and isinstance(t.get("child"), str))
     return refs
 
 
@@ -45,9 +49,10 @@ def _prune(comp: Dict[str, Any], dropped: set) -> Dict[str, Any]:
     children = out.get("children")
     if isinstance(children, list):
         out["children"] = [c for c in children if c not in dropped]
-    tabs = out.get("tabs")
-    if isinstance(tabs, list):
-        out["tabs"] = [t for t in tabs if not (isinstance(t, dict) and t.get("child") in dropped)]
+    for key in CHILD_ENTRY_LISTS:
+        entries = out.get(key)
+        if isinstance(entries, list):
+            out[key] = [t for t in entries if not (isinstance(t, dict) and t.get("child") in dropped)]
     return out
 
 

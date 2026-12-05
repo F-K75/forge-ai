@@ -13,7 +13,7 @@ contracts as code**. Phase 2 splits the build into four workstreams that can run
 | Path | What |
 |---|---|
 | `shared/os-schemas/os-contracts.schema.json` | Canonical JSON Schema: event stream, A2UI v1.0 profile, requests, state, capability descriptor |
-| `shared/os-schemas/forge-ember.catalog.json` | Canonical closed A2UI component catalog (38 components) |
+| `shared/os-schemas/forge-ember.catalog.json` | Canonical closed A2UI component catalog (60 components: 53 core, 7 composite) |
 | `shared/os-schemas/examples/*.json` | Valid and invalid example payloads run by both test suites |
 | `shared/os-schemas/vendor/a2ui-v1_0/*` | Official A2UI v1.0 schemas (conformance tests only) |
 | `frontend/src/os/contracts.ts` | TypeScript types, constants and in-process seams (`CapabilityRendererProps`, `CompositeComponentProps`, `SubscribeSession`) |
@@ -65,7 +65,7 @@ Consumes WS-B's `subscribeSession` (`SubscribeSession` type) and `<SurfaceView s
 | Owns | Notes |
 |---|---|
 | `frontend/src/os/stream/**` (new) | `osStreamClient.ts` implementing `SubscribeSession`: fetch-based SSE reader (same approach as `kernelApi.subscribeAguiStream`), Last-Event-ID/`after_seq` resume, backoff, heartbeat watchdog, `validateOsEvent` on every frame (invalid frames go to `onInvalid`, never applied), fan-out to multiple subscribers |
-| `frontend/src/os/genui/**` (new) | `surfaceStore.ts` (applies `createSurface`, `updateComponents`, `updateDataModel` and `deleteSurface` in order; per-surface data model; snapshot hydrate from `StoredSurface`), `binding.ts` (RFC 6901 get and set, `{"@path"}` resolution, template children), `registry/` (catalog name → lazy React component; **all 31 core components**: layout, content, data, status and input, Ember Night styled, a11y; plus `registerComposite()` for composites), `SurfaceView.tsx` (renders a surface from `root`, with an error boundary per component), `TextFallback.tsx`, `actions.ts` + `actionsApi.ts` (A2UI `action` → `POST /v1/os/sessions/{id}/actions`, optimistic pending state, confirmation hook), `composites/ExecutionTimeline.tsx` (live AG-UI via `agent.progress` and `subscribeAguiStream`), `mcp/MCPAppSurface.tsx` (handles `mcp_app.placed`: fetch resource, mount `MCPAppFrame`) |
+| `frontend/src/os/genui/**` (new) | `surfaceStore.ts` (applies `createSurface`, `updateComponents`, `updateDataModel` and `deleteSurface` in order; per-surface data model; snapshot hydrate from `StoredSurface`), `binding.ts` (RFC 6901 get and set, `{"@path"}` resolution, template children), `registry/` (catalog name → lazy React component; **all 53 core components**: layout, content, data, status, visualisation and input, Ember Night styled, a11y; plus `registerComposite()` for composites), `SurfaceView.tsx` (renders a surface from `root`, with an error boundary per component), `TextFallback.tsx`, `actions.ts` + `actionsApi.ts` (A2UI `action` → `POST /v1/os/sessions/{id}/actions`, optimistic pending state, confirmation hook), `composites/ExecutionTimeline.tsx` (live AG-UI via `agent.progress` and `subscribeAguiStream`), `mcp/MCPAppSurface.tsx` (handles `mcp_app.placed`: fetch resource, mount `MCPAppFrame`) |
 | `frontend/src/components/a2ui/**` | Legacy renderer stays; any shared styling extraction happens here. `MCPAppFrame.tsx` and `mcpAppSecurity.ts` are hardened, not replaced |
 
 Rule: no `dangerouslySetInnerHTML`, no `eval` or `new Function`, no style or URL props beyond the catalog.

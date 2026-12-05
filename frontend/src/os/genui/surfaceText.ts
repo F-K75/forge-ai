@@ -85,6 +85,47 @@ export function surfaceToText(components: Record<string, A2UIComponent>, dataMod
       case "CostBreakdown":
         push(`Total cost: $${typeof node.total === "number" ? node.total.toFixed(4) : "0"}`)
         break
+      case "KeyValueGrid": {
+        for (const i of arr(resolveDynamic(node.items, ctx))) push(`${str(i.key, ctx)}: ${str(i.value, ctx)}`)
+        break
+      }
+      case "StatCard":
+        push(`${String(node.label ?? "")}: ${str(node.value, ctx)}${node.delta !== undefined ? ` (${str(node.delta, ctx)})` : ""}`)
+        break
+      case "ProgressRing":
+      case "Gauge":
+        push(`${str(node.label, ctx)}: ${str(node.value, ctx)}${node.max !== undefined ? ` / ${str(node.max, ctx)}` : ""}`)
+        break
+      case "Stepper":
+        for (const s of arr(node.steps)) push(`${s.status === "complete" ? "[x]" : s.status === "current" ? "[>]" : "[ ]"} ${String(s.label ?? "")}`)
+        break
+      case "Funnel":
+        for (const s of arr(node.stages)) push(`${String(s.label ?? "")}: ${str(s.value, ctx)}`)
+        break
+      case "Heatmap":
+      case "Treemap":
+        push(`Chart: ${str(node.title, ctx) || node.component}`)
+        break
+      case "DiffView":
+        push(`Diff: ${typeof node.filePath === "string" ? node.filePath : "text"}`)
+        break
+      case "Tree":
+        for (const n of arr(resolveDynamic(node.nodes, ctx)).slice(0, 100)) {
+          push(`${"  ".repeat(typeof n.depth === "number" ? Math.min(12, Math.max(0, n.depth)) : 0)}${String(n.label ?? "")}`)
+        }
+        break
+      case "Calendar":
+        for (const e of arr(resolveDynamic(node.events, ctx))) push(`${String(e.date ?? "")}: ${String(e.label ?? "")}`)
+        break
+      case "AvatarGroup":
+        push(arr(node.people).map((p) => String(p.name ?? "")).join(", "))
+        break
+      case "EmptyState":
+        push([str(node.title, ctx), str(node.text, ctx)].filter(Boolean).join(": "))
+        break
+      case "Kanban":
+        for (const c of arr(node.columns)) push(`${String(c.title ?? "")}: ${arr(c.cards).map((k) => String(k.title ?? "")).join(", ")}`)
+        break
       case "Button":
         break
       default:
@@ -93,8 +134,8 @@ export function surfaceToText(components: Record<string, A2UIComponent>, dataMod
     for (const prop of ["children"]) {
       for (const c of expandChildren(node[prop], ctx)) visit(c.componentId, c.scope || null, depth + 1)
     }
-    if (node.component === "Tabs") {
-      for (const t of arr(node.tabs)) {
+    if (node.component === "Tabs" || node.component === "Accordion") {
+      for (const t of arr(node.component === "Tabs" ? node.tabs : node.sections)) {
         push(str(t.title, ctx))
         if (typeof t.child === "string") visit(t.child, scope, depth + 1)
       }
