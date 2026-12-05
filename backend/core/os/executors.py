@@ -604,7 +604,13 @@ class DefaultKernelRunner:
     async def start(self, *, user, project: Dict[str, Any], objective: str) -> str:
         from core.agent_kernel import get_agent_kernel, get_kernel_run_repository, plan_objective_dag, record_kernel_run_outcomes
 
+        from core.agent_kernel import launcher_record
+
         run = plan_objective_dag(project["id"], objective)
+        # Persist who launched the run: a resume after a gate decision runs as them.
+        run.launched_by = launcher_record(
+            user.id, project.get("org_id"), "owner" if project.get("user_id") == user.id else None
+        )
         repo = get_kernel_run_repository()
         await repo.save(run)
 

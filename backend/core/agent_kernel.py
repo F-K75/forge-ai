@@ -635,6 +635,10 @@ class KernelRun:
     started_at: Optional[str] = None
     finished_at: Optional[str] = None
     duration_ms: int = 0
+    # Who started the run (``launcher_record``). A run resumed after a gate
+    # decision executes as this user, never as the approver.
+    launched_by: Dict[str, Any] = field(default_factory=dict)
+    halt_reason: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         avg_quality = (
@@ -677,6 +681,8 @@ class KernelRun:
             "started_at": self.started_at,
             "finished_at": self.finished_at,
             "duration_ms": self.duration_ms,
+            "launched_by": dict(self.launched_by),
+            "halt_reason": self.halt_reason,
             "metrics": {
                 "total_tasks": len(self.tasks),
                 "wave_count": len(self.waves),
@@ -777,6 +783,8 @@ def kernel_run_from_dict(doc: Dict[str, Any]) -> KernelRun:
             started_at=doc.get("started_at"),
             trace_summary=dict(doc.get("trace_summary") or {}),
             cost_summary=dict(doc.get("cost_summary") or {}),
+            launched_by=dict(doc.get("launched_by") or {}) if isinstance(doc.get("launched_by"), dict) else {},
+            halt_reason=doc.get("halt_reason"),
         )
         for name in _RUN_LIST_FIELDS:
             setattr(run, name, list(doc.get(name) or []))
@@ -786,6 +794,34 @@ def kernel_run_from_dict(doc: Dict[str, Any]) -> KernelRun:
         raise
     except (KeyError, TypeError, ValueError, KernelError) as exc:
         raise RunRehydrationError(f"cannot re-hydrate run: {exc}") from exc
+
+
+def launcher_record(user_id: str, org_id: Optional[str], role: Optional[str] = None) -> Dict[str, Any]:
+    """The identity a run executes as, snapshotted when it starts."""
+    return {
+        "user_id": str(user_id),
+        "org_id": org_id,
+        "role": role,
+        "launched_at": _utc_now(),
+    }
+
+
+def halt_run_for_launcher(run: KernelRun, reason: str) -> KernelRun:
+    """Halt a run that must not resume as its launcher (access lost or unknown).
+
+    Pending tasks are blocked with ``reason`` and the run gets a terminal
+    status and ``halt_reason``; nothing executes under another identity.
+    """
+    message = f"Blocked: {reason}"
+    for t in run.tasks:
+        if t.status in (KernelTaskStatus.PENDING, KernelTaskStatus.RUNNING):
+            t.status = KernelTaskStatus.BLOCKED
+            t.error = message
+    completed = sum(1 for t in run.tasks if t.status == KernelTaskStatus.COMPLETED)
+    run.status = KernelRunStatus.PARTIAL_FAILURE if completed > 0 else KernelRunStatus.FAILED
+    run.halt_reason = reason
+    run.finished_at = _utc_now()
+    return run
 
 
 def halt_run_after_rejection(run: KernelRun, gate: Dict[str, Any]) -> KernelRun:
@@ -1192,6 +1228,7 @@ class AgentKernel:
         actor: str,
         note: str = "",
         decided_at: Optional[str] = None,
+        approver_user_id: Optional[str] = None,
     ) -> Optional[ApprovalGate]:
         """Resolve a pending human-in-the-loop approval gate and wake the paused run."""
         entry = self._approval_waiters.get((run_id, gate_id))
@@ -1202,6 +1239,7 @@ class AgentKernel:
             return None
         gate.status = ApprovalStatus.APPROVED if approved else ApprovalStatus.REJECTED
         gate.decided_by = actor
+        gate.approver_user_id = approver_user_id
         gate.note = (note or "")[:1000]
         gate.decided_at = decided_at or _utc_now()
         active_run = self._active_runs.get(run_id)
@@ -1249,6 +1287,9 @@ class AgentKernel:
             self._run_stores[run.id] = run_store
 
         run.status = KernelRunStatus.RUNNING
+        ctx_user = (shared_context or {}).get("user_id")
+        if not run.launched_by and ctx_user:
+            run.launched_by = launcher_record(ctx_user, (shared_context or {}).get("org_id"))
         if resume:
             for t in run.tasks:
                 if t.status == KernelTaskStatus.RUNNING:
@@ -1902,6 +1943,7 @@ class AgentKernel:
             return False
         gate.status = ApprovalStatus(persisted["status"])
         gate.decided_by = persisted.get("decided_by")
+        gate.approver_user_id = persisted.get("approver_user_id")
         gate.note = str(persisted.get("note") or "")[:1000]
         gate.decided_at = persisted.get("decided_at") or _utc_now()
         return True
@@ -2506,6 +2548,7 @@ class KernelRunRepository:
         actor: str,
         note: str,
         decided_at: str,
+        approver_user_id: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
         """Atomically move a *pending* gate to ``decision``; the decided gate, or
         None if it was not pending (already decided, unknown, or not persisted)."""
@@ -2522,6 +2565,7 @@ class KernelRunRepository:
                 "$set": {
                     "approval_gates.$.status": decision,
                     "approval_gates.$.decided_by": actor,
+                    "approval_gates.$.approver_user_id": approver_user_id,
                     "approval_gates.$.note": (note or "")[:1000],
                     "approval_gates.$.decided_at": decided_at,
                 }

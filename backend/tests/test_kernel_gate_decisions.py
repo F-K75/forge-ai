@@ -147,7 +147,10 @@ class Harness:
 
         async def _execute():
             # Mirrors api.kernel._execute_and_persist_run (durable store + final save).
-            result = await self.kernel.execute_run(run, event_sink=sink, run_store=self.repo)
+            result = await self.kernel.execute_run(
+                run, event_sink=sink, run_store=self.repo,
+                shared_context={"user_id": OWNER_ID, "org_id": ORG_ID},
+            )
             await self.repo.save(result)
             return result
 

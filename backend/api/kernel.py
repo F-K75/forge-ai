@@ -32,7 +32,9 @@ from core.agent_kernel import (
     get_kernel_run_repository,
     get_org_blueprint_summary,
     halt_run_after_rejection,
+    halt_run_for_launcher,
     kernel_run_from_dict,
+    launcher_record,
     plan_objective_dag,
     record_kernel_run_outcomes,
 )
@@ -59,6 +61,20 @@ async def _assert_project_write_access(db, project_id: str, user_id: str) -> Dic
     if not await has_project_write_access(db, user_id, project):
         raise HTTPException(status_code=403, detail="Write access to this project is required")
     return project
+
+
+async def _project_role(db, user_id: str, project: Dict[str, Any]) -> Optional[str]:
+    """The user's role on the project right now (owner, or their org role)."""
+    if project.get("user_id") == user_id:
+        return "owner"
+    org_id = project.get("org_id")
+    if not org_id:
+        return None
+    membership = await db.team_members.find_one({"org_id": org_id, "user_id": user_id}, {"_id": 0})
+    if not membership:
+        return None
+    role = membership.get("role")
+    return str(getattr(role, "value", role))
 
 
 class KernelPlanRequest(BaseModel):
@@ -237,10 +253,14 @@ async def start_kernel_run(
             config=exec_config,
         )
 
+    org_id = project.get("org_id")
+    # Persist who launched the run: a resume after a gate decision runs as them.
+    run.launched_by = launcher_record(
+        current_user.id, org_id, await _project_role(db, current_user.id, project)
+    )
     repo = get_kernel_run_repository()
     await repo.save(run)
 
-    org_id = project.get("org_id")
     background_tasks.add_task(
         _execute_and_persist_run,
         run,
@@ -330,16 +350,28 @@ def _lease_is_live(run_doc: Dict[str, Any]) -> bool:
     return (datetime.now(timezone.utc) - beat).total_seconds() < EXECUTOR_LEASE_SECONDS
 
 
+async def _launcher_block_reason(db, run: KernelRun, project: Dict[str, Any]) -> Optional[str]:
+    """Why ``run`` may not resume as its launcher, or None if it may."""
+    launcher_id = (run.launched_by or {}).get("user_id")
+    if not launcher_id:
+        return "run has no recorded launcher, so it cannot be resumed under the launcher's identity"
+    if not await has_project_write_access(db, launcher_id, project):
+        return "the user who launched this run no longer has write access to the project"
+    return None
+
+
 async def _continue_decided_run(
-    run_doc: Dict[str, Any], gate: Dict[str, Any], *, user_id: str, org_id: Optional[str]
+    run_doc: Dict[str, Any], gate: Dict[str, Any], *, db, project: Dict[str, Any]
 ) -> str:
     """Carry a durable decision through for a run whose executor is not in this process.
 
     Returns how the run proceeds: ``live_elsewhere`` (another worker holds a
     live executor lease and picks the decision up from the run document),
     ``resumed`` (approve: this worker re-hydrated the run and continues it from
-    the gated wave), ``halted`` (reject: downstream tasks skipped, run halted
-    and persisted), ``resumable`` (the run could not be re-hydrated; it is
+    the gated wave, as the user who launched it), ``halted`` (reject: downstream
+    tasks skipped, run halted and persisted), ``launcher_revoked`` (approve, but
+    the launcher lost write access to the project or is unknown: the run is
+    halted with that reason instead of running as the approver), ``resumable`` (the run could not be re-hydrated; it is
     flagged and ``POST .../resume`` retries) or ``finished``.
     """
     repo = get_kernel_run_repository()
@@ -361,8 +393,18 @@ async def _continue_decided_run(
         await repo.save(run)
         await record_kernel_run_outcomes(run)
         return "halted"
+    blocked = await _launcher_block_reason(db, run, project)
+    if blocked is not None:
+        logger.warning("Kernel run %s halted on resume: %s", run_id, blocked)
+        halt_run_for_launcher(run, blocked)
+        await repo.save(run)
+        await record_kernel_run_outcomes(run)
+        return "launcher_revoked"
+    launcher = run.launched_by
     task = asyncio.get_running_loop().create_task(
-        _execute_and_persist_run(run, user_id=user_id, org_id=org_id, resume=True)
+        _execute_and_persist_run(
+            run, user_id=launcher["user_id"], org_id=launcher.get("org_id", project.get("org_id")), resume=True
+        )
     )
     _RESUME_TASKS.add(task)
     task.add_done_callback(_RESUME_TASKS.discard)
@@ -435,18 +477,18 @@ async def _decide_kernel_gate(
         decided: Optional[Dict[str, Any]] = await repo.decide_gate(
             project_id, run_id, gate_id,
             decision=decision, actor=actor, note=note, decided_at=decided_at,
+            approver_user_id=current_user.id,
         )
         if decided is not None:
             # We won the durable decision; now let the run proceed.
             if active is not None:
                 kernel.resolve_approval_gate(
-                    run_id, gate_id, approved=approved, actor=actor, note=note, decided_at=decided_at
+                    run_id, gate_id, approved=approved, actor=actor, note=note, decided_at=decided_at,
+                    approver_user_id=current_user.id,
                 )
             else:
                 latest = await repo.get(project_id, run_id) or run_doc or {}
-                resumption = await _continue_decided_run(
-                    latest, decided, user_id=current_user.id, org_id=project.get("org_id")
-                )
+                resumption = await _continue_decided_run(latest, decided, db=db, project=project)
         else:
             persisted = _find_gate((await repo.get(project_id, run_id) or {}).get("approval_gates"), gate_id)
             if persisted is not None and persisted.get("status") != "pending":
@@ -454,7 +496,8 @@ async def _decide_kernel_gate(
             elif active is not None:
                 # The gate exists only in memory (run executed without a durable store).
                 resolved = kernel.resolve_approval_gate(
-                    run_id, gate_id, approved=approved, actor=actor, note=note, decided_at=decided_at
+                    run_id, gate_id, approved=approved, actor=actor, note=note, decided_at=decided_at,
+                    approver_user_id=current_user.id,
                 )
                 if resolved is not None:
                     decided = resolved.to_dict()
@@ -563,9 +606,7 @@ async def resume_kernel_run(
     gates = [g for g in run_doc.get("approval_gates") or [] if isinstance(g, dict)]
     if run_doc.get("status") != "waiting_approval" or not gates or gates[-1].get("status") == "pending":
         raise HTTPException(status_code=409, detail="Kernel run is not awaiting resumption")
-    outcome = await _continue_decided_run(
-        run_doc, gates[-1], user_id=current_user.id, org_id=project.get("org_id")
-    )
+    outcome = await _continue_decided_run(run_doc, gates[-1], db=db, project=project)
     if outcome == "live_elsewhere":
         raise HTTPException(status_code=409, detail="Kernel run is executing on another worker")
     if outcome == "resumable":
