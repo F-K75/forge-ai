@@ -142,4 +142,190 @@ export const CORE_SAMPLES: Record<string, ComponentSample> = {
     ],
     dataModel: { form: { name: "Scout" } },
   },
+  Accordion: {
+    components: [
+      { id: "root", component: "Accordion", sections: [{ title: "Overview", child: "a", open: true }, { title: "Details", child: "b" }] },
+      t("a", "Overview panel"),
+      t("b", "Details panel"),
+    ],
+  },
+  Stepper: {
+    components: [
+      {
+        id: "root",
+        component: "Stepper",
+        steps: [
+          { label: "Plan", status: "complete" },
+          { label: "Build", status: "current", description: "Compiling the bundle" },
+          { label: "Deploy" },
+        ],
+      },
+    ],
+  },
+  KeyValueGrid: {
+    components: [{ id: "root", component: "KeyValueGrid", columns: 2, items: { "@path": "/facts" } }],
+    dataModel: { facts: [{ key: "Region", value: "eu-west-1" }, { key: "Owner", value: "Ada", hint: "since 2024" }] },
+  },
+  StatCard: {
+    components: [
+      {
+        id: "root",
+        component: "StatCard",
+        label: "Weekly active users",
+        value: "12,480",
+        delta: "+8.2%",
+        trend: "up",
+        sentiment: "positive",
+        sparkline: [3, 5, 4, 7, 9, 8, 12],
+        caption: "vs last week",
+      },
+    ],
+  },
+  ProgressRing: { components: [{ id: "root", component: "ProgressRing", label: "Tests passing", value: 42, max: 50, tone: "success" }] },
+  Gauge: {
+    components: [{ id: "root", component: "Gauge", label: "CPU", value: { "@path": "/cpu" }, min: 0, max: 100, unit: "%", warning: 70, critical: 90 }],
+    dataModel: { cpu: 76 },
+  },
+  Heatmap: {
+    components: [
+      {
+        id: "root",
+        component: "Heatmap",
+        title: "Errors by hour",
+        rows: ["Mon", "Tue"],
+        columns: ["09", "10", "11"],
+        values: [
+          [1, 4, null],
+          [0, 9, 2],
+        ],
+      },
+    ],
+  },
+  Treemap: {
+    components: [{ id: "root", component: "Treemap", title: "Spend by team", data: { "@path": "/spend" } }],
+    dataModel: { spend: [{ label: "Platform", value: 50 }, { label: "Data", value: 30 }, { label: "Web", value: 20 }] },
+  },
+  Funnel: {
+    components: [
+      {
+        id: "root",
+        component: "Funnel",
+        title: "Signup funnel",
+        stages: [
+          { label: "Visited", value: 1000 },
+          { label: "Signed up", value: 250 },
+          { label: "Activated", value: { "@path": "/activated" } },
+        ],
+      },
+    ],
+    dataModel: { activated: 100 },
+  },
+  DiffView: {
+    components: [{ id: "root", component: "DiffView", filePath: "config.yaml", before: "a: 1\nb: 2\nc: 3", after: "a: 1\nb: 20\nc: 3\nd: 4" }],
+  },
+  Tree: {
+    components: [
+      {
+        id: "root",
+        component: "Tree",
+        title: "Files",
+        nodes: [
+          { label: "src", depth: 0, kind: "folder" },
+          { label: "app.ts", depth: 1, kind: "file", badge: "M" },
+          { label: "README.md", depth: 0, kind: "file" },
+        ],
+      },
+    ],
+  },
+  Calendar: {
+    components: [
+      {
+        id: "root",
+        component: "Calendar",
+        month: "2026-03",
+        events: [{ date: "2026-03-10", label: "Launch", tone: "accent" }],
+        value: { "@path": "/day" },
+      },
+    ],
+    dataModel: { day: "2026-03-10" },
+  },
+  DatePicker: {
+    components: [{ id: "root", component: "DatePicker", label: "Start date", value: { "@path": "/start" }, min: "2026-01-01" }],
+    dataModel: { start: "2026-02-01" },
+  },
+  Slider: {
+    components: [{ id: "root", component: "Slider", label: "Budget", value: { "@path": "/budget" }, min: 0, max: 1000, step: 50, unit: "USD" }],
+    dataModel: { budget: 300 },
+  },
+  RadioGroup: {
+    components: [
+      {
+        id: "root",
+        component: "RadioGroup",
+        label: "Plan",
+        value: { "@path": "/plan" },
+        options: [
+          { value: "free", label: "Free" },
+          { value: "pro", label: "Pro", description: "Team features" },
+        ],
+      },
+    ],
+    dataModel: { plan: "free" },
+  },
+  MultiSelect: {
+    components: [
+      {
+        id: "root",
+        component: "MultiSelect",
+        label: "Channels",
+        value: { "@path": "/channels" },
+        maxSelected: 2,
+        options: [
+          { value: "email", label: "Email" },
+          { value: "sms", label: "SMS" },
+          { value: "push", label: "Push" },
+        ],
+      },
+    ],
+    dataModel: { channels: ["email"] },
+  },
+  TagInput: {
+    components: [{ id: "root", component: "TagInput", label: "Labels", value: { "@path": "/tags" }, maxTags: 3, suggestions: ["bug", "infra"] }],
+    dataModel: { tags: ["urgent"] },
+  },
+  FileDropzone: {
+    components: [{ id: "root", component: "FileDropzone", label: "Dataset", value: { "@path": "/files" }, accept: ["dataset"], maxFiles: 2 }],
+    dataModel: { files: [] },
+  },
+  Rating: {
+    components: [{ id: "root", component: "Rating", label: "How useful was this?", value: { "@path": "/score" }, max: 5 }],
+    dataModel: { score: 3 },
+  },
+  AvatarGroup: {
+    components: [
+      {
+        id: "root",
+        component: "AvatarGroup",
+        max: 2,
+        people: [{ name: "Ada Lovelace", role: "Architect", status: "online" }, { name: "Grace Hopper", status: "busy" }, { name: "Linus" }],
+      },
+    ],
+  },
+  EmptyState: {
+    components: [
+      { id: "root", component: "EmptyState", title: "No runs yet", text: "Start a run to see results.", icon: "chart", action: action("run.start"), actionLabel: "Start run" },
+    ],
+  },
+  Kanban: {
+    components: [
+      {
+        id: "root",
+        component: "Kanban",
+        columns: [
+          { title: "To do", cards: [{ title: "Write spec", badge: "P1", tone: "warning" }] },
+          { title: "Done", tone: "success", cards: [{ title: "Set up CI", subtitle: "GitHub Actions" }] },
+        ],
+      },
+    ],
+  },
 }

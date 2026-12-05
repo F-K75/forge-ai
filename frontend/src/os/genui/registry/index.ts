@@ -4,7 +4,7 @@
  * never rendered, and composites can only be registered under catalog names
  * whose `x-forge-tier` is "composite".
  *
- * Core components (31) are built in. Composites are registered at startup:
+ * Core components (53) are built in. Composites are registered at startup:
  * ExecutionTimeline by WS-B (./composites), LivePreview, DeployPanel,
  * WorkflowCanvas, AgentConfigForm, ProjectGrid and CapabilityLauncher by WS-D
  * (src/os/capabilities/composites) via `registerComposite()`.
@@ -15,9 +15,12 @@ import type { CompositeComponentProps } from "../../contracts"
 import { lazyWithRetry } from "../../../lib/lazyRetry"
 import * as content from "./content"
 import * as data from "./data"
+import * as display from "./display"
+import * as fields from "./fields"
 import * as input from "./input"
 import * as layout from "./layout"
 import * as status from "./status"
+import * as viz from "./viz"
 import type { CompositeComponent, CoreComponent, RegistryEntry } from "./types"
 
 export type { CoreComponent, CompositeComponent, RegistryEntry, RenderContext, CoreComponentProps, DispatchHint } from "./types"
@@ -66,6 +69,28 @@ const CORE: Record<string, CoreComponent> = {
   Select: input.Select,
   Toggle: input.Toggle,
   Form: input.Form,
+  Accordion: display.Accordion,
+  Stepper: display.Stepper,
+  KeyValueGrid: display.KeyValueGrid,
+  StatCard: display.StatCard,
+  ProgressRing: display.ProgressRing,
+  Gauge: display.Gauge,
+  Heatmap: viz.Heatmap,
+  Treemap: viz.Treemap,
+  Funnel: viz.Funnel,
+  DiffView: viz.DiffView,
+  Tree: display.Tree,
+  Calendar: display.Calendar,
+  DatePicker: fields.DatePicker,
+  Slider: fields.Slider,
+  RadioGroup: fields.RadioGroup,
+  MultiSelect: fields.MultiSelect,
+  TagInput: fields.TagInput,
+  FileDropzone: fields.FileDropzone,
+  Rating: fields.Rating,
+  AvatarGroup: display.AvatarGroup,
+  EmptyState: display.EmptyState,
+  Kanban: display.Kanban,
 }
 
 for (const name of Object.keys(CORE)) {

@@ -66,7 +66,7 @@ const model = () => JSON.parse(screen.getByTestId("model").textContent ?? "{}")
 
 describe("registry coverage", () => {
   it("maps every core catalog component, and only catalog components", () => {
-    expect(CORE_COMPONENT_NAMES).toHaveLength(31)
+    expect(CORE_COMPONENT_NAMES).toHaveLength(53)
     for (const name of CORE_COMPONENT_NAMES) expect(resolveComponent(name)?.kind).toBe("core")
     expect(registeredComponentNames().every((n) => CATALOG_COMPONENTS.includes(n))).toBe(true)
     expect(CORE_COMPONENT_NAMES.length + COMPOSITE_COMPONENT_NAMES.length).toBe(CATALOG_COMPONENTS.length)
