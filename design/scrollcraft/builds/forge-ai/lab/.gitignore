@@ -1,0 +1,4 @@
+# Only the final contact sheets are kept in git; raw shots stay local.
+*
+!.gitignore
+!sheet-*.webp

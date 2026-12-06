@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import LandingPage from './LandingPage'
 import { PLANS, FAQS, INTENTS, SKILL_DOMAINS } from '../components/landing/landingContent'
 import { agentsPane, diffPane, gateComponents, planPane, tasksPane } from '../components/landing/scroll/sampleSession'
-import { parseManifest } from '../components/landing/scroll/captureAssets'
+import { CAPTURES, parseManifest } from '../components/landing/scroll/captureAssets'
 import { validateComponent } from '../os/validate'
 
 afterEach(cleanup)
@@ -145,10 +145,19 @@ describe('landing sample session', () => {
     for (const c of all) expect(validateComponent(c), `${c.component} ${c.id}`).toMatchObject({ valid: true })
   })
 
-  it('reads the capture manifest in its likely shapes', () => {
-    expect(parseManifest([{ id: 'os-home', file: 'os-home.webp' }])).toEqual({ 'os-home': '/brand/capture/os-home.webp' })
-    expect(parseManifest({ assets: [{ path: '/brand/capture/window-diff.png' }] })).toEqual({ 'window-diff': '/brand/capture/window-diff.png' })
+  it('uses a capture only when the manifest lists its file', () => {
+    expect(parseManifest({ assets: [{ file: 'planes/approval-card-dark.webp' }, { file: 'stills/desktop-tiled-windows-dark.webp' }] })).toEqual({
+      'window-approval': '/brand/capture/planes/approval-card-dark.webp',
+      'os-home': '/brand/capture/stills/desktop-tiled-windows-dark.webp',
+    })
+    expect(parseManifest([{ path: '/brand/capture/planes/chart-surface-dark.webp' }])).toEqual({ 'window-diff': '/brand/capture/planes/chart-surface-dark.webp' })
     expect(parseManifest({ files: [{ src: 'unrelated.png' }] })).toEqual({})
     expect(parseManifest(null)).toEqual({})
+  })
+
+  it('maps every capture to a file the shipped manifest lists', async () => {
+    const fs = await import('node:fs')
+    const manifest = JSON.parse(fs.readFileSync('public/brand/capture/manifest.json', 'utf8'))
+    expect(Object.keys(parseManifest(manifest)).sort()).toEqual(Object.keys(CAPTURES).sort())
   })
 })

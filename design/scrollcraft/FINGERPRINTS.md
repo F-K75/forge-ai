@@ -28,9 +28,8 @@ changes only grammar and world will fail it.
 
 | Build | Grammar | Nav treatment | Hero device | Act-sequence shape | Close pattern | Signature move | World | Port |
 |---|---|---|---|---|---|---|---|---|
+| forge-ai | Live surface | Shell top bar: mark, section tab strip, Sign in + Start building (the product's own chrome) | Natural-flow hero: centred product composer with intent chips, real alpha UI planes at 4 depths + pointer depth, windows sink on exit | flow > pin(3.2, peak) > flow+reveal > pan(2.4) > pin(1.6) > flow > pin(1.2); 7 acts, 11.7vh desktop | Pinned hold on a real composer input pre-filled with the visitor's intent; submit = Start building; legal footer inside the stage | Intent tether: the visitor's sentence titles the windows that fly from depth and dock around a docking composer, then waits in the closing input | Product surface, Ember Night lit low (real captures + live A2UI catalog) | vite 3602 /home |
 
-*(empty: your first build has nothing to clear, so build whatever the interview
-points at. From the second onwards, this table is the constraint.)*
 
 ---
 
@@ -41,7 +40,9 @@ reusing: a grammar, a nav treatment, a close pattern, a signature move, an
 act-count-and-length band. The shared columns are what the next build inherits
 as a constraint, so writing them down is the whole point.
 
-Nothing is taken yet.
+- Live surface grammar with shell-chrome nav and a real-input close (forge-ai).
+- Intent tether / windows docking around a composer (forge-ai).
+- 7 acts at 11.7vh with a single pinned peak of 3.2 (forge-ai).
 
 ---
 

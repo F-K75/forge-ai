@@ -73,3 +73,12 @@ docked composer; travel distances are shorter. Rail cards narrower. Gateway list
 No pinned space is added for motion. The hero keeps its depth statically (scale, overlap, softness).
 The assembled workspace is shown already docked. Route trace drawn complete. Rail becomes the engine's
 scroll region.
+
+## Assets as shipped (after capture merge, commit 6e22dbf)
+
+Hero planes resolve through `captureAssets.ts`: far `stills/desktop-tiled-windows-dark.webp`
+(blurred, 10%), mid `planes/window-run-42-dark.webp`, `planes/window-model-comparison-dark.webp`,
+`planes/chart-surface-dark.webp`, near `planes/approval-card-dark.webp` (blurred). CSS
+`drop-shadow` follows each plane's alpha. The assemble and govern acts stay on the live A2UI
+catalog render (the claim "rendered by that catalog" depends on it). Clips are not used: the
+live-surface grammar bans `scrub`. Nothing generated.

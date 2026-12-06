@@ -101,7 +101,10 @@
 .fl-win__title { font-family: var(--sc-font-mono); color: var(--sc-ink); text-transform: uppercase; letter-spacing: 0.06em; }
 .fl-win__for { color: var(--sc-ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .fl-win__body { padding: 0.75rem; min-height: 0; overflow: hidden; font-size: 0.85rem; flex: 1; }
-.fl-capture { width: 100%; height: auto; border-radius: 12px; box-shadow: var(--sc-e3); }
+/* Real alpha planes: no baked shadow, so the shadow follows the alpha here. */
+.fl-capture { display: block; width: 100%; height: auto; max-width: none; filter: drop-shadow(0 18px 30px hsl(var(--sc-shadow-color) / 0.55)) drop-shadow(0 4px 8px hsl(var(--sc-shadow-color) / 0.4)); }
+.fl-far .fl-capture { position: absolute; inset: 0; height: 100%; object-fit: cover; border-radius: 14px; }
+.fl-plane--a .fl-plane__in { max-height: 34rem; overflow: hidden; -webkit-mask-image: linear-gradient(#000 72%, transparent); mask-image: linear-gradient(#000 72%, transparent); }
 
 /* ---------------------------------------------------------------- hero -- */
 .fl-hero {
@@ -128,17 +131,18 @@
 }
 .fl-plane .fl-win { height: auto; }
 .fl-plane .fl-win__body { max-height: 15rem; }
-.fl-far { --d: 4; --base: 0.55; }
-.fl-depth-2 { --d: 12; --base: 0.62; --scale: 0.88; }
+.fl-far { --d: 4; --base: 0.1; position: absolute; inset: 0; }
+.fl-far .fl-capture { filter: blur(3px); }
+.fl-depth-2 { --d: 12; --base: 0.78; --scale: 0.9; }
 .fl-depth-3 { --d: 18; --base: 0.8; --scale: 0.95; }
-.fl-depth-near { --d: 30; --base: 0.92; --scale: 1.06; filter: blur(2.2px); }
+.fl-depth-near { --d: 30; --base: 1; --scale: 1.06; filter: blur(2.4px); }
 
 .fl-plane--far { inset: calc(var(--fl-bar-h) + 1.5rem) 3vw 2vh; }
 .fl-far__grid { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr); gap: 1.4rem; }
 .fl-far__grid span { border: 1px solid color-mix(in oklab, var(--sc-ink) 7%, transparent); border-radius: 14px; background: color-mix(in oklab, var(--sc-ink) 1.5%, transparent); }
-.fl-plane--a { left: 3vw; top: 25%; width: clamp(16rem, 21vw, 21rem); }
-.fl-plane--b { right: 3.5vw; top: 21%; width: clamp(17rem, 23vw, 23rem); }
-.fl-plane--c { left: 7vw; bottom: 7%; width: clamp(18rem, 25vw, 25rem); }
+.fl-plane--a { left: 2.5vw; top: 13%; width: clamp(14rem, 18vw, 18rem); }
+.fl-plane--b { right: 2.5vw; top: 13%; width: clamp(19rem, 26vw, 27rem); }
+.fl-plane--c { left: 12vw; bottom: 5%; width: clamp(18rem, 25vw, 25rem); }
 .fl-plane--near { right: -3.5rem; bottom: -3.5rem; width: clamp(20rem, 30vw, 30rem); }
 
 .fl-hero__focal { position: relative; z-index: 2; width: min(40rem, 100%); text-align: center; }
@@ -327,7 +331,8 @@
   .fl-hero { align-content: end; padding-bottom: 2.5rem; }
   .fl-tab[href="#skills"] { display: none; }
   .fl-plane--c, .fl-plane--near { display: none; }
-  .fl-plane--a { left: -2.5rem; top: 8%; width: 13rem; }
+  .fl-plane--a { left: -2.5rem; top: 8%; width: 10rem; }
+  .fl-plane--a .fl-plane__in { max-height: 12rem; }
   .fl-plane--b { right: -3rem; top: 14%; width: 13rem; }
   .fl-plane .fl-win__body { max-height: 5.5rem; }
   .fl-far__grid { grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(3, 1fr); }
