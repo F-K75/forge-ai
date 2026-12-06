@@ -1,43 +1,8 @@
 import { Link } from "react-router-dom";
-import { ArrowRight } from "lucide-react";
-import { PillLink } from "./PillLink";
-import { Reveal } from "./Reveal";
 import { Wordmark } from "./LandingNav";
-import { GRAIN, rgba } from "./atmosphere";
 import { useLandingHref } from "./useLandingHref";
 import { footerColumns } from "./footerLinks";
 import { LIVE_MODE } from "../../lib/env";
-
-export function FinalCta() {
-  return (
-    <section aria-labelledby="cta-title" className="relative overflow-hidden px-5 pb-32 pt-8 sm:px-8 sm:pb-40">
-      <div
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[420px]"
-        aria-hidden="true"
-        style={{
-          background: `radial-gradient(50% 70% at 50% 100%, ${rgba("ember", 0.22)} 0%, ${rgba("rust", 0.55)} 30%, ${rgba("rust", 0)} 70%)`,
-        }}
-      />
-      <div className="pointer-events-none absolute inset-0 opacity-[0.06] mix-blend-overlay" aria-hidden="true" style={{ backgroundImage: GRAIN }} />
-      <Reveal className="relative mx-auto max-w-2xl text-center">
-        <h2 id="cta-title" className="text-balance text-[40px] font-medium leading-[1.02] tracking-[-0.04em] text-ink sm:text-[64px]">
-          Your next idea already has a team.
-        </h2>
-        <p className="mx-auto mt-5 max-w-md text-balance text-[16px] text-muted">
-          Start with 10 free credits. Your first build is on us.
-        </p>
-        <div className="mt-8 flex flex-wrap justify-center gap-3">
-          <PillLink to="/signup" variant="primary" size="lg">
-            Start building <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </PillLink>
-          <PillLink to="/login" variant="secondary" size="lg">
-            Sign in
-          </PillLink>
-        </div>
-      </Reveal>
-    </section>
-  );
-}
 
 const linkCls =
   "rounded-sm text-[14px] text-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";

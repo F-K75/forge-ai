@@ -18,6 +18,46 @@
 
 export const PROTOCOLS_LIVE = ["MCP", "MCP Apps", "A2A", "AG-UI", "A2UI", "AI SDK UI"] as const;
 
+/** _register_default_providers in backend/core/llm/router.py. */
+export const CLOUD_PROVIDERS = [
+  "Anthropic",
+  "OpenAI",
+  "Azure OpenAI",
+  "Gemini",
+  "Groq",
+  "Mistral",
+  "OpenRouter",
+  "Together",
+] as const;
+export const SELF_HOSTED = ["Ollama", "vLLM", "LiteLLM"] as const;
+
+/**
+ * Skill domains with their real counts, from the `domain:` frontmatter of
+ * backend/skills/<skill>/SKILL.md (104 in total). The example names are real
+ * skill directories in each domain.
+ */
+export const SKILL_DOMAINS: { name: string; count: number; examples: string[] }[] = [
+  { name: "Software engineering", count: 12, examples: ["api-hardening", "api-versioning-compatibility", "background-jobs-queues"] },
+  { name: "AI engineering", count: 12, examples: ["document-extraction-pipelines", "fine-tuning-workflows", "content-moderation-safety"] },
+  { name: "Agent engineering", count: 12, examples: ["agent-approval-gates", "agent-evaluation-benchmarks", "agent-failure-recovery"] },
+  { name: "DevOps", count: 12, examples: ["ci-pipeline-engineering", "autoscaling-capacity-planning", "backup-disaster-recovery"] },
+  { name: "Quality engineering", count: 12, examples: ["automated-qa-verification", "accessibility-testing", "bug-reproduction-reporting"] },
+  { name: "Security", count: 11, examples: ["authn-authz-design", "cloud-iam-hardening", "abuse-prevention-rate-limiting"] },
+  { name: "Product and business", count: 11, examples: ["customer-discovery-interviews", "competitive-analysis", "customer-feedback-synthesis"] },
+  { name: "Data engineering", count: 11, examples: ["data-quality-contracts", "data-governance-lineage", "data-lake-storage-formats"] },
+  { name: "Design tools", count: 11, examples: ["design-to-code-handoff", "accessible-design-systems", "dashboard-data-visualization"] },
+];
+
+/** Sample intents for the landing composer. Examples, not customer quotes. */
+export const INTENTS = [
+  "A client portal where customers track their orders",
+  "An internal tool to triage support tickets",
+  "A booking app for a two-chair barbershop",
+] as const;
+
+/** docs/os/A2UI_DECISION.md and shared/os-schemas/forge-ember.catalog.json. */
+export const A2UI_CATALOG = { version: "A2UI v1.0", components: 60, core: 53, composite: 7 } as const;
+
 export const STATS = [
   { value: "104", label: "Skills in the engine", note: "SKILL.md, routed by task" },
   { value: "9", label: "Skill domains", note: "Engineering to design tools" },

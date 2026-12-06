@@ -1,68 +1,96 @@
-import { describe, it, expect, beforeAll, afterEach } from 'vitest'
-import { cleanup, render, screen, within, fireEvent, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { describe, it, expect, afterEach } from 'vitest'
+import { cleanup, render, screen, within, fireEvent } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import LandingPage from './LandingPage'
-import { PLANS, FAQS, STEPS } from '../components/landing/landingContent'
-
-beforeAll(() => {
-  // jsdom has no canvas; the ember field must degrade silently.
-  HTMLCanvasElement.prototype.getContext = (() => null) as unknown as HTMLCanvasElement['getContext']
-})
+import { PLANS, FAQS, INTENTS, SKILL_DOMAINS } from '../components/landing/landingContent'
+import { agentsPane, diffPane, gateComponents, planPane, tasksPane } from '../components/landing/scroll/sampleSession'
+import { parseManifest } from '../components/landing/scroll/captureAssets'
+import { validateComponent } from '../os/validate'
 
 afterEach(cleanup)
 
 function renderPage() {
   return render(
     <MemoryRouter initialEntries={['/home']}>
-      <LandingPage />
+      <Routes>
+        <Route path="/home" element={<LandingPage />} />
+        <Route path="/signup" element={<p>signup page</p>} />
+      </Routes>
     </MemoryRouter>,
   )
 }
 
 describe('LandingPage', () => {
-  it('renders one h1 and every section landmark', () => {
+  it('renders one h1, the shell nav and every section heading', () => {
     renderPage()
-    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ship ideas, autonomously.')
+    const h1 = screen.getAllByRole('heading', { level: 1 })
+    expect(h1).toHaveLength(1)
+    expect(h1[0]).toHaveTextContent('Forge AI, the agentic software engineering OS.')
     expect(screen.getByRole('main')).toBeInTheDocument()
     expect(screen.getByRole('contentinfo')).toBeInTheDocument()
-    expect(screen.getByRole('navigation', { name: 'Primary' })).toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: 'Primary' })
+    expect(within(nav).getByRole('link', { name: 'Docs' })).toHaveAttribute('href', '/docs')
+    expect(within(nav).getByRole('link', { name: 'Pricing' })).toHaveAttribute('href', '#pricing')
     for (const name of [
-      /See the work/,
-      /Everything an engineering org needs/,
-      /One OS for the whole lifecycle/,
-      /Simple, credit-based pricing/,
+      /Windows assembled around your prompt/,
+      /The org runs it. You hold the gate./,
+      /104 skills in 9 domains/,
+      /Speaks the protocols. Routes the models./,
+      /Credits, not seats./,
       /Questions/,
-      /Your next idea already has a team/,
+      /What should we make\?/,
     ]) {
       expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument()
     }
-    expect(screen.getByText(/Software shouldn't need a hundred handoffs/)).toBeInTheDocument()
+    // Anchors the docs and legal pages link back to.
+    for (const id of ['product', 'platform', 'pricing', 'faq']) expect(document.getElementById(id)).not.toBeNull()
   })
 
-  it('labels the testimonial as illustrative', () => {
+  it('keeps the public links: Start building, Sign in, Docs, Privacy, Terms', () => {
     renderPage()
-    expect(screen.getByText(/Illustrative example, not a customer quote/)).toBeInTheDocument()
-  })
-
-  it('links the CTAs to /signup and /login', () => {
-    renderPage()
-    const start = screen.getAllByRole('link', { name: /Start building/ })
-    expect(start.length).toBeGreaterThanOrEqual(2)
+    const start = screen.getAllByRole('link', { name: 'Start building' })
+    expect(start.length).toBeGreaterThanOrEqual(1)
     start.forEach((a) => expect(a).toHaveAttribute('href', '/signup'))
     const signIn = screen.getAllByRole('link', { name: /^Sign in$/ })
     expect(signIn.length).toBeGreaterThanOrEqual(2)
     signIn.forEach((a) => expect(a).toHaveAttribute('href', '/login'))
+    const legal = screen.getByRole('navigation', { name: 'Legal' })
+    expect(within(legal).getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy')
+    expect(within(legal).getByRole('link', { name: 'Terms' })).toHaveAttribute('href', '/terms')
   })
 
-  it('switches lifecycle steps', async () => {
+  it('carries the chosen intent from the hero composer to the closing composer', () => {
     renderPage()
-    const tabs = screen.getAllByRole('tab')
-    expect(tabs).toHaveLength(STEPS.length)
-    expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
-    fireEvent.click(screen.getByRole('tab', { name: /04 Ship/ }))
-    expect(screen.getByRole('tab', { name: /04 Ship/ })).toHaveAttribute('aria-selected', 'true')
-    await waitFor(() => expect(screen.getByRole('tabpanel')).toHaveTextContent(STEPS[3].title))
+    const hero = screen.getByLabelText('What should we build?')
+    const close = screen.getByLabelText('Describe what to build')
+    expect(hero).toHaveValue(INTENTS[0])
+    fireEvent.click(screen.getByRole('button', { name: INTENTS[2] }))
+    expect(screen.getByRole('button', { name: INTENTS[2] })).toHaveAttribute('aria-pressed', 'true')
+    expect(close).toHaveValue(INTENTS[2])
+    fireEvent.change(close, { target: { value: 'A recipe box for my family' } })
+    expect(hero).toHaveValue('A recipe box for my family')
+  })
+
+  it('starts building from the closing composer', () => {
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Start building' }))
+    expect(screen.getByText('signup page')).toBeInTheDocument()
+  })
+
+  it('runs the real ApprovalCard and writes the decision to the sample audit log', () => {
+    renderPage()
+    const gate = screen.getByRole('region', { name: 'Approval: Release to production' })
+    expect(screen.getByText('Release is waiting for your sign-off')).toBeInTheDocument()
+    fireEvent.click(within(gate).getByRole('button', { name: /Approve/ }))
+    expect(screen.queryByRole('region', { name: 'Approval: Release to production' })).toBeNull()
+    expect(screen.getByText('Approved. Written to the audit log.')).toBeInTheDocument()
+    expect(screen.getByText('Sample run. Approve or Reject changes this page only.')).toBeInTheDocument()
+  })
+
+  it('shows every skill domain with counts that add up to 104', () => {
+    renderPage()
+    expect(SKILL_DOMAINS.reduce((n, d) => n + d.count, 0)).toBe(104)
+    for (const d of SKILL_DOMAINS) expect(screen.getByRole('heading', { level: 3, name: d.name })).toBeInTheDocument()
   })
 
   it('toggles pricing between monthly and yearly', () => {
@@ -80,20 +108,47 @@ describe('LandingPage', () => {
 
   it('opens and closes FAQ answers accessibly', () => {
     renderPage()
-    const faq = screen.getByRole('heading', { level: 2, name: /Questions/ }).closest('section')!
+    const faq = document.getElementById('faq')!
     const buttons = within(faq).getAllByRole('button')
     expect(buttons).toHaveLength(FAQS.length)
     expect(buttons[0]).toHaveAttribute('aria-expanded', 'true')
     expect(buttons[1]).toHaveAttribute('aria-expanded', 'false')
-
-    const panelId = buttons[1].getAttribute('aria-controls')!
-    expect(document.getElementById(panelId)).not.toBeVisible()
+    const panel = document.getElementById(buttons[1].getAttribute('aria-controls')!)!
+    expect(panel).toHaveAttribute('hidden')
     fireEvent.click(buttons[1])
     expect(buttons[1]).toHaveAttribute('aria-expanded', 'true')
     expect(buttons[0]).toHaveAttribute('aria-expanded', 'false')
-    const region = screen.getByRole('region', { name: FAQS[1].q })
-    expect(region).toHaveTextContent(FAQS[1].a)
+    expect(screen.getByRole('region', { name: FAQS[1].q })).toHaveTextContent(FAQS[1].a)
     fireEvent.click(buttons[1])
     expect(buttons[1]).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('hides the decorative hero windows from assistive tech', () => {
+    const { container } = renderPage()
+    const planes = container.querySelectorAll('.fl-plane > [aria-hidden="true"]')
+    expect(planes.length).toBeGreaterThanOrEqual(5)
+    planes.forEach((p) => expect(p).toHaveAttribute('inert'))
+  })
+})
+
+describe('landing sample session', () => {
+  it('only uses valid Forge Ember catalog components', () => {
+    const all = [
+      ...agentsPane().components,
+      ...tasksPane(INTENTS[0]).components,
+      ...diffPane().components,
+      ...[0, 1, 2, 3].flatMap((s) => planPane(s).components),
+      ...gateComponents('waiting', null),
+      ...gateComponents('approved', '10:00'),
+      ...gateComponents('rejected', '10:00'),
+    ]
+    for (const c of all) expect(validateComponent(c), `${c.component} ${c.id}`).toMatchObject({ valid: true })
+  })
+
+  it('reads the capture manifest in its likely shapes', () => {
+    expect(parseManifest([{ id: 'os-home', file: 'os-home.webp' }])).toEqual({ 'os-home': '/brand/capture/os-home.webp' })
+    expect(parseManifest({ assets: [{ path: '/brand/capture/window-diff.png' }] })).toEqual({ 'window-diff': '/brand/capture/window-diff.png' })
+    expect(parseManifest({ files: [{ src: 'unrelated.png' }] })).toEqual({})
+    expect(parseManifest(null)).toEqual({})
   })
 })
