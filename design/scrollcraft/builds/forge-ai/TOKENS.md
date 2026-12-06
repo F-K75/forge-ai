@@ -1,7 +1,8 @@
 # TOKENS: Forge AI landing
 
 Source of truth in code: `frontend/src/components/landing/scroll/forge-landing.css`
-(`:root:has(.fl)` block). Scoped to the landing route; the app still runs Ember Night.
+(`:root:has(.fl)` block), which reads the shared `--ember-*` primitives in `frontend/src/index.css`.
+The app's dark theme uses the same primitives (adopted in the app refresh), so the values live in one place.
 
 Direction: **Ember Night, lit low and warmed.** The page is a live surface built from the
 product's own parts, so it stays in the product's family rather than inventing a second brand.

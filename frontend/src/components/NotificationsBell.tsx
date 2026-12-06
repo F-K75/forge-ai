@@ -47,7 +47,7 @@ export function NotificationsBell({ className }: NotificationsBellProps = {}) {
         aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}
         className={
           className ||
-          "relative flex items-center justify-center w-7 h-7 bg-panel border-2 border-border text-ink hover:bg-brutal-yellow hover:text-ink active:translate-x-[1px] active:translate-y-[1px] focus:outline-none"
+          "relative flex items-center justify-center w-7 h-7 bg-panel border-2 border-border text-ink hover:bg-accent hover:text-on-accent active:translate-x-[1px] active:translate-y-[1px] focus:outline-none"
         }
         whileHover={reduceMotion ? {} : { scale: 1.05 }}
         whileTap={reduceMotion ? {} : { scale: 0.95 }}

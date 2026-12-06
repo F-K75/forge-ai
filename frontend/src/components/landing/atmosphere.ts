@@ -11,8 +11,8 @@ export const HUE = {
   olive: "110 110 77", // #6E6E4D
   rust: "97 48 32", // #613020
   teal: "61 87 87", // #3D5757
-  ember: "255 102 0", // #FF6600 (accent, only ever as a faint glow)
-  base: "7 7 7", // #070707 canvas
+  ember: "255 122 46", // #FF7A2E (accent, only ever as a faint glow)
+  base: "12 11 10", // #0C0B0A canvas
 } as const;
 
 export type Hue = keyof typeof HUE;

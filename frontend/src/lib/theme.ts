@@ -3,18 +3,25 @@ import { THEME_STORAGE_KEY, type ThemeMode } from './designTokens'
 export type { ThemeMode }
 
 // Single source of truth for semantic color values used as raw JS strings (charts, Three.js, canvas).
+// Mirrors the dark theme (Ember Night, lit low and warmed) in src/index.css (--ember-* primitives).
 export const COLORS = {
-  base: '#070707',
-  ink: '#FFFFFF',
-  muted: '#A8A8A8',
-  accent: '#FF6600',
+  base: '#0C0B0A',
+  ink: '#F3EFE9',
+  muted: '#A9A196',
+  accent: '#FF7A2E',
+  // Text on a solid accent fill
+  accentInk: '#160B04',
   ok: '#34C778',
   warn: '#F5A623',
-  error: '#F45050',
-  faint: '#828282',
-  panel: '#111111',
-  panelAlt: '#181818',
-  hairline: 'rgba(255,255,255,0.12)',
+  error: '#F4605A',
+  faint: '#91897E',
+  panel: '#161412',
+  panelAlt: '#1D1A17',
+  surfaceHigh: '#26221E',
+  hairline: 'rgba(243,239,233,0.12)',
+  hairlineStrong: 'rgba(243,239,233,0.22)',
+  // HSL triple: shadows tinted to the canvas
+  shadow: 'hsl(24 30% 3%)',
   info: '#60A5FA',
   // Agent role hues: restrained and harmonious on the Ember Night canvas
   agentArchitect: '#7FA6D9',

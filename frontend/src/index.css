@@ -3,68 +3,93 @@
 @tailwind utilities;
 
 /* ==========================================================================
-   Ember Night Design System — Forge AI
-   Near-black canvas, white-alpha hairlines, one ember accent (dark default)
-   Warm paper & ink (light) · Hairline depth, no offset shadows
+   Ember Night Design System — Forge AI ("lit low and warmed")
+   Warm off-black canvas, ink-alpha hairlines, one ember accent (dark default)
+   Warm paper & ink (light) · Hairline depth, shadows tinted to the canvas
+   Source palette: design/scrollcraft/builds/forge-ai/TOKENS.md
    ========================================================================== */
+
+:root {
+  /* Ember palette primitives (space-separated RGB). Theme-independent: the
+     dark theme below and the public landing (forge-landing.css) both read
+     these, so the values live in exactly one place. */
+  --ember-canvas: 12 11 10;          /* #0c0b0a warm off-black, no pure black */
+  --ember-surface: 22 20 18;         /* #161412 windows, panels */
+  --ember-raised: 29 26 23;          /* #1d1a17 composer, raised */
+  --ember-raised-high: 38 34 30;     /* #26221e hover on raised */
+  --ember-ink: 243 239 233;          /* #f3efe9 warm white */
+  --ember-ink-soft: 169 161 150;     /* #a9a196 tinted secondary ink */
+  --ember-ink-faint: 145 137 126;    /* #91897e faint text, ≥4.5:1 on raised */
+  --ember-accent: 255 122 46;        /* #ff7a2e */
+  --ember-accent-hover: 255 150 92;  /* #ff965c */
+  --ember-accent-ink: 22 11 4;       /* #160b04 text on solid accent */
+  --ember-shadow: 24 30% 3%;         /* HSL: shadows tinted to the canvas */
+  --ember-hairline-alpha: 0.12;      /* ink 12% */
+  --ember-hairline-strong-alpha: 0.22; /* ink 22% */
+}
 
 :root,
 :root.light {
   color-scheme: light;
 
   /* Core neutral scale (warm paper) */
-  --bg: 250 250 249;
-  --surface: 255 255 255;
-  --surface-container: 244 244 242;
-  --surface-container-high: 232 232 229;
+  --bg: 250 248 245;                     /* #faf8f5 */
+  --surface: 255 254 252;                /* #fffefc */
+  --surface-container: 243 240 235;      /* #f3f0eb */
+  --surface-container-high: 233 229 222; /* #e9e5de */
 
-  /* Hairline Outlines */
-  --outline: 10 10 10;
-  --outline-alpha: 0.1;
+  /* Hairline Outlines (warm ink at low alpha) */
+  --outline: 28 24 20;
+  --outline-alpha: 0.12;
   --outline-soft-alpha: 0.06;
-  --outline-muted: 112 112 108;              /* faint text, ≥4.5:1 on white */
+  --outline-strong-alpha: 0.22;
+  --outline-muted: 106 98 88;             /* #6a6258 faint text, ≥4.5:1 on every surface */
 
-  /* Typography Ink (WCAG AAA / AA) */
-  --on-surface: 10 10 10;
-  --on-surface-variant: 82 82 78;
+  /* Typography Ink */
+  --on-surface: 28 24 20;                 /* #1c1814 warm ink */
+  --on-surface-variant: 88 81 72;         /* #585148 */
 
-  /* Signature accent — Ember (deepened for AA on paper) */
-  --primary: 214 72 0;
-  --primary-hover: 184 61 0;
-  --primary-container: rgba(255, 102, 0, 0.1);
-  --secondary: 38 38 36;
-  --secondary-container: rgba(10, 10, 10, 0.05);
+  /* Signature accent — Ember, deepened for AA as text on paper */
+  --primary: 170 68 12;                   /* #aa440c */
+  --primary-hover: 144 56 8;
+  --on-primary: 255 255 255;              /* text on a solid accent fill */
+  --primary-container: rgba(255, 122, 46, 0.12);
+  --secondary: 46 41 36;
+  --secondary-container: rgba(28, 24, 20, 0.05);
 
-  /* Semantic Status Colors */
-  --success: 5 150 105;
-  --warning: 217 119 6;
-  --error: 220 38 38;
-  --info: 2 132 199;
+  /* Semantic Status Colors (AA as text on paper surfaces) */
+  --success: 4 114 82;
+  --warning: 160 78 6;
+  --error: 190 30 30;
+  --info: 3 105 161;
 
   /* Agent role hues (restrained; deeper on light paper for contrast) */
-  --agent-architect: 59 101 158;
-  --agent-business: 102 88 160;
-  --agent-designer: 154 74 118;
-  --agent-developer: 33 122 82;
-  --agent-integration: 28 120 128;
-  --agent-pm: 166 98 22;
+  --agent-architect: 59 97 150;
+  --agent-business: 98 84 156;
+  --agent-designer: 146 68 112;
+  --agent-developer: 30 112 75;
+  --agent-integration: 24 109 117;
+  --agent-pm: 146 85 18;
 
   /* Interactive States */
-  --state-hover: rgba(10, 10, 10, 0.04);
-  --state-pressed: rgba(10, 10, 10, 0.08);
-  --state-focus: rgba(214, 72, 0, 0.3);
+  --state-hover: rgba(28, 24, 20, 0.04);
+  --state-pressed: rgba(28, 24, 20, 0.08);
+  --state-focus: rgba(170, 68, 12, 0.3);
 
   /* Surface Inlays */
-  --inlay-subtle: 250 250 249;
-  --inlay: 244 244 242;
-  --inlay-hover: 232 232 229;
-  --inlay-strong: 212 212 208;
+  --inlay-subtle: 250 248 245;
+  --inlay: 243 240 235;
+  --inlay-hover: 233 229 222;
+  --inlay-strong: 214 208 199;
 
   /* Translucent Surfaces (non-WebGL UI chrome) */
-  --glass: rgba(255, 255, 255, 0.92);
-  --glass-border: rgba(10, 10, 10, 0.1);
-  --glass-strong: rgba(255, 255, 255, 0.97);
-  --glass-strong-border: rgba(10, 10, 10, 0.12);
+  --glass: rgba(255, 254, 252, 0.92);
+  --glass-border: rgba(28, 24, 20, 0.12);
+  --glass-strong: rgba(255, 254, 252, 0.97);
+  --glass-strong-border: rgba(28, 24, 20, 0.14);
+
+  /* Shadows: offset + soft blur, tinted to the paper's warm hue */
+  --shadow-color: 28 30% 22%;
 
   /* Material 3 compatibility aliases mapped cleanly */
   --md-sys-color-surface: var(--bg);
@@ -76,11 +101,11 @@
   --md-sys-color-on-surface: var(--on-surface);
   --md-sys-color-on-surface-variant: var(--on-surface-variant);
   --md-sys-color-primary: var(--primary);
-  --md-sys-color-on-primary: 255 255 255;
-  --md-sys-color-primary-container: 255 232 214;
-  --md-sys-color-on-primary-container: 122 46 0;
-  --md-sys-color-secondary-container: 244 244 242;
-  --md-sys-color-on-secondary-container: 10 10 10;
+  --md-sys-color-on-primary: var(--on-primary);
+  --md-sys-color-primary-container: 255 233 218;
+  --md-sys-color-on-primary-container: 120 46 4;
+  --md-sys-color-secondary-container: 243 240 235;
+  --md-sys-color-on-secondary-container: 28 24 20;
   --md-sys-color-outline: var(--outline);
   --md-sys-color-outline-variant: var(--outline);
 }
@@ -88,33 +113,35 @@
 :root.dark {
   color-scheme: dark;
 
-  /* Ember Night — near-black canvas, white-alpha hairlines, single orange accent */
-  --bg: 7 7 7;                            /* #070707 */
-  --surface: 17 17 17;                    /* #111111 */
-  --surface-container: 24 24 24;          /* #181818 (≈ white 6% over surface) */
-  --surface-container-high: 33 33 33;     /* #212121 */
+  /* Ember Night, lit low and warmed: warm off-black canvas, ink-alpha hairlines */
+  --bg: var(--ember-canvas);
+  --surface: var(--ember-surface);
+  --surface-container: var(--ember-raised);
+  --surface-container-high: var(--ember-raised-high);
 
-  /* Hairlines are white at low alpha, never grey-blue */
-  --outline: 255 255 255;
-  --outline-alpha: 0.12;
+  /* Hairlines are warm ink at low alpha, never grey-blue */
+  --outline: var(--ember-ink);
+  --outline-alpha: var(--ember-hairline-alpha);
   --outline-soft-alpha: 0.06;
-  --outline-muted: 130 130 130;           /* faint text, ≥4.5:1 on #111 */
+  --outline-strong-alpha: var(--ember-hairline-strong-alpha);
+  --outline-muted: var(--ember-ink-faint);
 
   /* Ink */
-  --on-surface: 255 255 255;
-  --on-surface-variant: 168 168 168;      /* readable secondary copy (AA on #111) */
+  --on-surface: var(--ember-ink);
+  --on-surface-variant: var(--ember-ink-soft);
 
-  /* Signature accent — Ember Orange, used sparingly for labels, live state, focus */
-  --primary: 255 102 0;                   /* #FF6600 */
-  --primary-hover: 255 133 51;
-  --primary-container: rgba(255, 102, 0, 0.12);
-  --secondary: 232 232 232;
-  --secondary-container: rgba(255, 255, 255, 0.06);
+  /* Signature accent — Ember, used sparingly for labels, live state, focus, primary action */
+  --primary: var(--ember-accent);
+  --primary-hover: var(--ember-accent-hover);
+  --on-primary: var(--ember-accent-ink);
+  --primary-container: rgb(var(--ember-accent) / 0.12);
+  --secondary: 232 227 220;
+  --secondary-container: rgb(var(--ember-ink) / 0.06);
 
   /* Status */
   --success: 52 199 120;
   --warning: 245 166 35;
-  --error: 244 80 80;
+  --error: 244 96 90;
   --info: 96 165 250;
 
   /* Agent role hues — desaturated so roles stay distinct without a rainbow */
@@ -126,41 +153,56 @@
   --agent-pm: 224 161 92;                 /* amber */
 
   /* Interactive States */
-  --state-hover: rgba(255, 255, 255, 0.04);
-  --state-pressed: rgba(255, 255, 255, 0.08);
-  --state-focus: rgba(255, 102, 0, 0.35);
+  --state-hover: rgb(var(--ember-ink) / 0.04);
+  --state-pressed: rgb(var(--ember-ink) / 0.08);
+  --state-focus: rgb(var(--ember-accent) / 0.35);
 
   /* Surface Inlays */
-  --inlay-subtle: 12 12 12;
-  --inlay: 17 17 17;
-  --inlay-hover: 24 24 24;
-  --inlay-strong: 40 40 40;
+  --inlay-subtle: 16 15 13;
+  --inlay: var(--ember-surface);
+  --inlay-hover: var(--ember-raised);
+  --inlay-strong: 46 42 37;
 
   /* Glass (backdrop-blurred chrome, pill buttons, nav) */
-  --glass: rgba(255, 255, 255, 0.06);
-  --glass-border: rgba(255, 255, 255, 0.12);
-  --glass-strong: rgba(17, 17, 17, 0.82);
-  --glass-strong-border: rgba(255, 255, 255, 0.12);
+  --glass: rgb(var(--ember-ink) / 0.06);
+  --glass-border: rgb(var(--ember-ink) / 0.12);
+  --glass-strong: rgb(var(--ember-surface) / 0.82);
+  --glass-strong-border: rgb(var(--ember-ink) / 0.12);
+
+  --shadow-color: var(--ember-shadow);
 
   /* Material 3 compatibility aliases */
-  --md-sys-color-primary-container: 51 26 8;
-  --md-sys-color-on-primary-container: 255 214 186;
-  --md-sys-color-secondary-container: 24 24 24;
-  --md-sys-color-on-secondary-container: 232 232 232;
+  --md-sys-color-primary-container: 52 28 13;
+  --md-sys-color-on-primary-container: 255 214 190;
+  --md-sys-color-secondary-container: var(--ember-raised);
+  --md-sys-color-on-secondary-container: 232 227 220;
 }
 
 :root.hc,
 :root.high-contrast {
   --bg: 0 0 0;
-  --surface: 10 13 20;
-  --surface-container: 20 26 38;
-  --surface-container-high: 30 41 59;
-  --outline: 148 163 184;
+  --surface: 14 12 10;
+  --surface-container: 26 23 20;
+  --surface-container-high: 38 34 30;
+  --outline: 214 207 197;
   --outline-alpha: 0.85;
+  --outline-soft-alpha: 0.5;
+  --outline-strong-alpha: 1;
+  --outline-muted: 200 192 181;
   --on-surface: 255 255 255;
-  --on-surface-variant: 203 213 225;
+  --on-surface-variant: 228 222 214;
   --primary: 96 165 250;
   --primary-hover: 147 197 253;
+  --on-primary: 0 0 0;
+  --primary-container: rgb(96 165 250 / 0.16);
+  --state-focus: rgb(96 165 250 / 0.5);
+  --inlay-subtle: 6 5 4;
+  --inlay: 14 12 10;
+  --inlay-hover: 26 23 20;
+  --inlay-strong: 52 47 41;
+  --glass-border: rgb(214 207 197 / 0.6);
+  --glass-strong-border: rgb(214 207 197 / 0.6);
+  --shadow-color: 0 0% 0%;
 }
 
 @layer base {
@@ -195,7 +237,7 @@
   }
 
   ::selection {
-    background: rgba(255, 102, 0, 0.28);
+    background: rgb(var(--primary) / 0.28);
     color: rgb(var(--on-surface));
   }
 
@@ -567,7 +609,7 @@
   --atmos-olive: 110 110 77;   /* #6E6E4D */
   --atmos-rust: 97 48 32;      /* #613020 */
   --atmos-teal: 61 87 87;      /* #3D5757 */
-  --atmos-ember: 255 102 0;    /* #FF6600 */
+  --atmos-ember: var(--ember-accent);
 }
 
 .atmos {

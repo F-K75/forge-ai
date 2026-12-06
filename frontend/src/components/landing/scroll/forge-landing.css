@@ -4,17 +4,22 @@
    does nothing on any other route. Never restyles [data-sc-*] mechanics. */
 
 :root:has(.fl) {
-  --sc-canvas: #0c0b0a;
-  --sc-surface: #161412;
-  --sc-ink: #f3efe9;
-  --sc-ink-soft: #a9a196;
-  --sc-accent: #ff7a2e;
-  --sc-accent-ink: #160b04;
+  /* Colour roles read the shared Ember palette primitives in src/index.css
+     (--ember-*), the same values the app's dark theme uses. They are
+     theme-independent, so the landing stays dark whatever the app theme is. */
+  --sc-canvas: rgb(var(--ember-canvas));
+  --sc-surface: rgb(var(--ember-surface));
+  --sc-ink: rgb(var(--ember-ink));
+  --sc-ink-soft: rgb(var(--ember-ink-soft));
+  --sc-accent: rgb(var(--ember-accent));
+  --sc-accent-ink: rgb(var(--ember-accent-ink));
+  --sc-hairline: rgb(var(--ember-ink) / var(--ember-hairline-alpha));
+  --sc-hairline-strong: rgb(var(--ember-ink) / var(--ember-hairline-strong-alpha));
   --sc-font-display: "Inter", system-ui, sans-serif;
   --sc-font-text: "Inter", system-ui, sans-serif;
   --sc-font-mono: "Intel One Mono", ui-monospace, monospace;
-  --sc-shadow-color: 24 30% 3%;
-  --fl-raised: #1d1a17;
+  --sc-shadow-color: var(--ember-shadow);
+  --fl-raised: rgb(var(--ember-raised));
   --fl-bar-h: 3.25rem;
 }
 

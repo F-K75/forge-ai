@@ -7,15 +7,19 @@ logo, brand name or illustrations.
 
 ## Principles
 
-1. **Near-black canvas, one accent.** Everything is monochrome: white text and white-alpha
-   hairlines on `#070707`. Ember orange `#FF6600` is rare. Use it for state labels (`01 Plan`,
-   `Pro`, `Live`), the active nav item marker, focus rings and live indicators. Never use it
-   for large fills or body text.
+1. **Warm off-black canvas, one accent ("lit low and warmed").** Everything is near-monochrome:
+   warm white ink (`#F3EFE9`) and ink-alpha hairlines on `#0C0B0A`, with tinted (never flat
+   grey) secondary ink. Ember `#FF7A2E` is rare. Use it for state labels (`01 Plan`, `Pro`,
+   `Live`), the active nav item marker, focus rings, live indicators and the one primary
+   action of a public page. Never use it for large fills or body text. Text on a solid accent
+   fill is always `text-on-accent` (accent ink `#160B04` in dark, white on the deeper light accent).
 2. **Calm density.** Information-rich screens, but generous 16 to 24px gutters, quiet hairlines
-   and no heavy shadows. Hierarchy comes from type weight and contrast, not colour.
+   and no heavy shadows. Where depth is needed (`shadow-e1/e2/e3`), shadows have an offset and a
+   soft blur and are tinted to the canvas hue (`--shadow-color`), never neutral black or slate. Hierarchy comes from type weight and contrast, not colour.
 3. **Pills and soft cards.** Buttons, chips, segmented controls and badges are full pills
-   (`rounded-pill`). Cards and panels are `rounded-xl` (16px) with a 1px `border-border`
-   (white 12%). Nested elements use smaller radii (10–12px) so corners stay concentric.
+   (`rounded-pill`). One radius scale: 8px controls (`rounded-md`), 12px windows and cards
+   (`rounded-lg`), 16px composers and large panels (`rounded-xl`; `2xl`/`3xl` alias to 16px).
+   Hairlines are ink at 12% (`border-border`) and 22% (`border-border-strong`).
 4. **Glass chrome.** Nav bars, secondary buttons and overlays use `bg-glass` (white 6%) with
    `border-glass-border` (white 12%) and `backdrop-blur`.
 5. **Atmosphere, not decoration.** Hero areas and feature cards get depth from soft radial
@@ -27,15 +31,25 @@ logo, brand name or illustrations.
 
 ## Tokens (see `frontend/src/index.css` and `tailwind.config.ts`)
 
-| Role | Tailwind | Dark value |
-|---|---|---|
-| Canvas | `bg-base` | `#070707` |
-| Card / panel | `bg-panel` | `#111111` |
-| Raised / hover | `bg-panel-alt`, `bg-surface-high` | `#181818`, `#212121` |
-| Hairline | `border-border` / `border-border-soft` | white 12% / 6% |
-| Text | `text-ink` / `text-muted` / `text-faint` | white / `#A8A8A8` / `#737373` |
-| Accent | `text-accent`, `bg-accent/[0.12]` | `#FF6600`, orange 12% |
-| Status | `text-ok` `text-warn` `text-error` `text-info` | green / amber / red / blue |
+The dark values are the `--ember-*` primitives at the top of `index.css`, the palette from
+`design/scrollcraft/builds/forge-ai/TOKENS.md`. The public landing (`forge-landing.css`) reads the
+same primitives, so the landing and the app cannot drift apart.
+
+| Role | Tailwind | Dark value | Light value |
+|---|---|---|---|
+| Canvas | `bg-base` | `#0C0B0A` | `#FAF8F5` |
+| Card / panel | `bg-panel` | `#161412` | `#FFFEFC` |
+| Raised / hover | `bg-panel-alt`, `bg-surface-high` | `#1D1A17`, `#26221E` | `#F3F0EB`, `#E9E5DE` |
+| Hairline | `border-border` / `border-border-strong` / `border-border-soft` | ink 12% / 22% / 6% | ink 12% / 22% / 6% |
+| Text | `text-ink` / `text-muted` / `text-faint` | `#F3EFE9` / `#A9A196` / `#91897E` | `#1C1814` / `#585148` / `#6A6258` |
+| Accent | `text-accent`, `bg-accent/[0.12]` | `#FF7A2E`, ember 12% | `#AA440C` (deepened for AA on paper) |
+| Text on accent fill | `text-on-accent` | `#160B04` | white |
+| Shadow hue | `--shadow-color` (`shadow-e1/e2/e3`) | `hsl(24 30% 3%)` | `hsl(28 30% 22%)` |
+| Status | `text-ok` `text-warn` `text-error` `text-info` | green / amber / red / blue | deepened, AA on paper |
+
+Every text token clears 4.5:1 on canvas, panel, raised and surface-high in dark, light and
+high-contrast modes. High contrast keeps a black canvas, warm neutral surfaces, 85% hairlines and
+a blue accent (`text-on-accent` is black there).
 
 Never hard-code colours (`bg-black`, `text-white`, `#2563EB`, `bg-blue-500`, …). Use the tokens
 so the light theme and high-contrast mode keep working. Raw JS colours for charts and canvas

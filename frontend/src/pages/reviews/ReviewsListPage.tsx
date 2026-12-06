@@ -571,7 +571,7 @@ export default function ReviewsListPage() {
                       setRepoPath(target);
  if (target.includes("diff")) setMode("diff");
                     }}
- className="h-7 px-2 border rounded-pill border-border bg-panel text-xs font-medium text-ink hover:bg-accent text-ink hover:text-ink shadow-m3 transition-colors inline-flex items-center"
+ className="h-7 px-2 border rounded-pill border-border bg-panel text-xs font-medium text-ink hover:bg-accent hover:text-on-accent shadow-m3 transition-colors inline-flex items-center"
                   >
                     {target}
                   </button>
@@ -927,7 +927,7 @@ export default function ReviewsListPage() {
                               e.stopPropagation();
                               setActiveBacklogModal(run);
                             }}
- className="h-7 px-2.5 border rounded-pill border-border bg-panel text-[11px] font-medium text-ink hover:bg-accent text-ink hover:text-ink shadow-m3 transition-all"
+ className="h-7 px-2.5 border rounded-pill border-border bg-panel text-[11px] font-medium text-ink hover:bg-accent hover:text-on-accent shadow-m3 transition-all"
                           >
                             Quick Backlog
                           </button>

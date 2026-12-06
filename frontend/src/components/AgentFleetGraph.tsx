@@ -131,7 +131,7 @@ function LaneLabelNode({ data }: NodeProps) {
       <span className="h-2.5 w-2.5 rounded-none border border-border" style={{ backgroundColor: data.color || "#14B8A6" }} />
       <span className="font-mono text-xs font-semibold tracking-tight text-ink uppercase">{data.label}</span>
       {data.badge && (
-        <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 border border-border bg-brutal-yellow text-ink">
+        <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 border border-border bg-accent text-on-accent">
           {data.badge}
         </span>
       )}
@@ -156,7 +156,7 @@ function AgentNode({ data, selected }: NodeProps) {
         isDimmed ? "opacity-30 grayscale" : "opacity-100",
         isActiveSim ? "ring-2 ring-border scale-[1.02]" : "",
         isSelected
-          ? "border-border bg-brutal-yellow text-ink "
+          ? "border-border bg-accent text-on-accent "
           : "border-border bg-panel hover:border-border ",
       ].join(" ")}
     >
@@ -550,7 +550,7 @@ export function AgentFleetGraph({
               type="button"
               onClick={startRun}
               disabled={active}
-              className="h-7 px-3 flex items-center gap-1.5 border-2 border-border bg-brutal-yellow text-ink font-semibold uppercase text-[11px] active:translate-x-[1px] active:translate-y-[1px] disabled:opacity-50 disabled:cursor-not-allowed"
+              className="h-7 px-3 flex items-center gap-1.5 border-2 border-border bg-accent text-on-accent font-semibold uppercase text-[11px] active:translate-x-[1px] active:translate-y-[1px] disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Play size={11} className="fill-current" />
               {active ? "RUNNING..." : "SIMULATE DAG"}
