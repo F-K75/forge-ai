@@ -182,16 +182,32 @@
 .fl-chip:hover, .fl-chip[aria-pressed="true"] { color: var(--sc-ink); border-color: color-mix(in oklab, var(--sc-accent) 55%, transparent); }
 
 /* ------------------------------------------------- assemble (the peak) -- */
-.fl-assemble { background: var(--sc-canvas); }
-.fl-status { position: absolute; z-index: 3; top: var(--fl-bar-h); left: 0; right: 0; padding: 1rem var(--sc-gutter) 0.8rem; background: var(--sc-canvas); border-bottom: 1px solid var(--sc-hairline); }
+/* The stage is a column: header strip, then the window grid in the space left
+   between it and the band the composer docks into. Flow layout (not fixed
+   insets) so the grid always starts a gap below the strip, however tall the
+   strip's text wraps. */
+.fl-assemble {
+  --fl-dock-band: 6.2rem; /* the docked composer sits in this band, a grid gap below the windows */
+  display: flex; flex-direction: column; min-height: 100svh;
+  padding: var(--fl-bar-h) 0 var(--fl-dock-band);
+  background: var(--sc-canvas);
+}
+.fl-status {
+  position: relative; z-index: 3; flex: none;
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem 3rem;
+  padding: 1rem var(--sc-gutter) 0.8rem; background: var(--sc-canvas); border-bottom: 1px solid var(--sc-hairline);
+}
 .fl-status__h { font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; }
 .fl-status__meta { margin-top: 0.2rem; font-size: 0.8rem; color: var(--sc-ink-soft); }
 .fl-status__meta .fl-mono { color: var(--sc-accent); }
 .fl-dockgrid {
-  position: absolute; inset: calc(var(--fl-bar-h) + 4.6rem) var(--sc-gutter) 6.6rem;
+  position: relative; flex: 1 1 auto; min-height: 0;
+  margin: 1.1rem var(--sc-gutter) 0;
   display: grid; gap: 0.9rem;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr) minmax(0, 1.2fr);
-  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  /* Org gets the width for a two-column roster, so all six agents fit. */
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.3fr) minmax(0, 1.2fr);
+  /* Top row as tall as Org/Tasks need; Change keeps room for its whole diff. */
+  grid-template-rows: minmax(0, max-content) minmax(17.75rem, 1fr);
   grid-template-areas: "plan agents tasks" "plan diff diff";
   perspective: 1600px;
 }
@@ -208,8 +224,17 @@
 .fl-dock--agents { grid-area: agents; --fx: -8vw;  --fy: -55vh; --fr: 5deg; }
 .fl-dock--tasks  { grid-area: tasks;  --fx: 42vw;  --fy: -22vh; --fr: 9deg; }
 .fl-dock--diff   { grid-area: diff;   --fx: 18vw;  --fy: 60vh;  --fr: -5deg; }
+.fl-dock--agents [data-a2ui="AgentRoster"] { gap: 0.5rem; }
+@media (min-width: 861px) { .fl-dock--agents [data-a2ui="AgentRoster"] { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* If a pane's content is taller than its cell, it fades out in the body's
+   bottom padding instead of being cut by a hard edge. */
+.fl-dock .fl-win__body {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 0.75rem), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 0.75rem), transparent);
+}
+/* Side note: in the header strip, beside the heading, clear of every window. */
 .fl-help {
-  position: absolute; z-index: 3; right: var(--sc-gutter); bottom: 1.4rem; max-width: 19rem;
+  flex: 0 1 34rem; min-width: 16rem;
   font-size: 0.78rem; line-height: 1.5; color: var(--sc-ink-soft);
 }
 .fl-dockcomposer {
@@ -344,8 +369,9 @@
   .fl-hero__focal .fl-composer { margin-top: 1.3rem; }
   .fl-chips { justify-content: flex-start; }
 
+  .fl-assemble { --fl-dock-band: 6rem; }
   .fl-dockgrid {
-    inset: calc(var(--fl-bar-h) + 4.4rem) 0.9rem 6.2rem;
+    margin: 0.8rem 0.9rem 0;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: repeat(4, minmax(0, 1fr));
     grid-template-areas: "plan" "agents" "tasks" "diff";
@@ -356,6 +382,10 @@
   .fl-dock--tasks  { --fx: -70vw; --fy: 10vh; }
   .fl-dock--diff   { --fx: 70vw;  --fy: 20vh; }
   .fl-help { display: none; }
+  .fl-dock .fl-win__body {
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 2rem), transparent);
+    mask-image: linear-gradient(#000 calc(100% - 2rem), transparent);
+  }
   .fl-dockcomposer { width: calc(100vw - 1.8rem); transform: translate(-50%, calc(-50% + var(--dock) * (50svh - 3.4rem))); padding: 0.7rem 0.9rem; }
   .fl-dockcomposer__text { font-size: 0.92rem; }
 

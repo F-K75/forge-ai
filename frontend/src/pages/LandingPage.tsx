@@ -255,13 +255,21 @@ export default function LandingPage() {
         <section id="product" data-sc-act="pin" data-sc-span="3.2" data-fl-assemble aria-labelledby="fl-assemble-h">
           <div data-sc-stage className="fl-assemble">
             <div className="fl-status" data-sc-cue="0.14 1 0.08 0">
-              <h2 id="fl-assemble-h" className="fl-status__h">
-                Windows assembled around your prompt
-              </h2>
-              <p className="fl-status__meta" aria-live="polite">
-                <span className="fl-mono">{docked} of 4</span> · Sample session · {A2UI_CATALOG.version} · catalog of{" "}
-                {A2UI_CATALOG.components} components
-              </p>
+              <div>
+                <h2 id="fl-assemble-h" className="fl-status__h">
+                  Windows assembled around your prompt
+                </h2>
+                <p className="fl-status__meta" aria-live="polite">
+                  <span className="fl-mono">{docked} of 4</span> · Sample session · {A2UI_CATALOG.version} · catalog of{" "}
+                  {A2UI_CATALOG.components} components
+                </p>
+              </div>
+              <aside className="fl-help" data-sc-cue="0.62 1 0.1 0">
+                <p>
+                  Forge OS is prompt-first. You say the outcome and the shell opens windows around it. Each window is an {A2UI_CATALOG.version}{" "}
+                  surface drawn from a closed catalog of {A2UI_CATALOG.components} components; the ones here are rendered by that catalog.
+                </p>
+              </aside>
             </div>
             <div className="fl-dockgrid">
               {[plan, agents, tasks, diff].map((pane, i) => (
@@ -270,12 +278,6 @@ export default function LandingPage() {
                 </div>
               ))}
             </div>
-            <aside className="fl-help" data-sc-cue="0.62 1 0.1 0">
-              <p>
-                Forge OS is prompt-first. You say the outcome and the shell opens windows around it. Each window is an {A2UI_CATALOG.version}{" "}
-                surface drawn from a closed catalog of {A2UI_CATALOG.components} components; the ones here are rendered by that catalog.
-              </p>
-            </aside>
             <div className="fl-dockcomposer" data-fl-dock>
               <p className="fl-dockcomposer__text">
                 <span className="fl-mono fl-dockcomposer__you">You</span> {shortIntent}
