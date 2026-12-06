@@ -101,7 +101,7 @@ export function SafeMarkdown({ source, className, variant = "compact", links = f
     <div
       className={clsx(
         prose
-          ? "space-y-4 break-words text-[15px] leading-[1.7] text-muted"
+          ? "space-y-4 break-words text-reading text-muted [&>p]:max-w-[62ch] [&>ul]:max-w-[62ch] [&>ol]:max-w-[62ch]"
           : variant === "message"
             ? "space-y-2 break-words text-body leading-relaxed text-ink"
             : "space-y-3 text-caption leading-relaxed text-muted",
@@ -117,10 +117,10 @@ export function SafeMarkdown({ source, className, variant = "compact", links = f
               const level = Math.min(Math.max(b.level, 2), 4)
               const cls =
                 level === 2
-                  ? "scroll-mt-24 pt-6 text-[22px] font-medium leading-[1.25] tracking-[-0.02em] text-ink first:pt-0"
+                  ? "scroll-mt-24 pt-8 text-[1.45rem] font-semibold leading-[1.2] tracking-[-0.025em] text-ink first:pt-0"
                   : level === 3
-                    ? "scroll-mt-24 pt-3 text-[17px] font-medium tracking-[-0.015em] text-ink"
-                    : "scroll-mt-24 pt-2 text-[15px] font-medium text-ink"
+                    ? "scroll-mt-24 pt-3 text-[1.15rem] font-semibold tracking-[-0.015em] text-ink"
+                    : "scroll-mt-24 pt-2 text-[1rem] font-semibold text-ink"
               const Tag = (`h${level}` as "h2" | "h3" | "h4")
               return (
                 <Tag key={key} id={id} className={cls}>

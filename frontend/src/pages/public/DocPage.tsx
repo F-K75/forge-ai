@@ -44,7 +44,7 @@ export default function DocPage() {
             <ReadingHeader eyebrow="Docs" title="Page not found." tagline="It may have moved." />
             <Link
               to="/docs"
-              className="inline-flex items-center gap-2 rounded-pill border border-glass-border bg-glass px-4 py-2 text-[13px] text-ink hover:bg-ink/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="inline-flex h-[2.15rem] items-center gap-2 rounded-md border border-border-strong px-[0.95rem] text-[0.85rem] font-semibold text-ink hover:bg-ink/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" /> All docs
             </Link>

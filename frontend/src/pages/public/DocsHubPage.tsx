@@ -24,7 +24,7 @@ export default function DocsHubPage() {
               <li key={doc.slug}>
                 <Link
                   to={`/docs/${doc.slug}`}
-                  className="group flex h-full flex-col rounded-xl border border-border bg-panel p-5 transition-colors hover:border-glass-border hover:bg-panel-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="group flex h-full flex-col rounded-lg border border-border bg-panel p-5 transition-colors hover:border-border-strong hover:bg-panel-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   <span className="flex items-center justify-between">
                     <span className="font-mono text-xs tabular-nums text-faint">{String(i + 1).padStart(2, "0")}</span>
@@ -33,10 +33,10 @@ export default function DocsHubPage() {
                       aria-hidden="true"
                     />
                   </span>
-                  <span className="mt-6 text-[17px] font-medium tracking-[-0.015em] text-ink">
+                  <span className="mt-6 text-[1.15rem] font-semibold tracking-[-0.015em] text-ink">
                     {doc.title.replace(/\.$/, "")}
                   </span>
-                  <span className="mt-1.5 text-caption leading-relaxed text-muted">{doc.summary}</span>
+                  <span className="mt-1.5 text-[0.9rem] leading-[1.55] text-muted">{doc.summary}</span>
                 </Link>
               </li>
             ))}

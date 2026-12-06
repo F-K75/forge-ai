@@ -1,41 +1,46 @@
-import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Menu, X } from "lucide-react";
-import { PillLink } from "./PillLink";
 import { useLandingHref } from "./useLandingHref";
 
+/**
+ * Public chrome bar for the reading pages (/docs, /privacy, /terms). Same
+ * treatment as the landing's shell bar (.fl-bar in forge-landing.css): a 52px
+ * strip on the canvas with a hairline under it, the mark on the left, tabs in
+ * the middle, Sign in (quiet) and Start building (solid accent) on the right.
+ * Built on the app tokens, so it follows the light theme too.
+ */
 const LINKS = [
   { label: "Product", href: "#product" },
   { label: "Agents", href: "#platform" },
+  { label: "Skills", href: "#skills", wideOnly: true },
   { label: "Pricing", href: "#pricing" },
   { label: "Docs", href: "/docs" },
 ];
+
+const focusCls = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
 export function Wordmark() {
   return (
     <Link
       to="/home"
-      className="flex shrink-0 items-center gap-2.5 rounded-pill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      className={`inline-flex shrink-0 items-center gap-[0.55rem] rounded-md text-[0.9rem] font-semibold tracking-[-0.01em] text-ink ${focusCls}`}
       aria-label="Forge AI home"
     >
-      <span className="flex h-7 w-7 items-center justify-center rounded-md border border-glass-border bg-glass">
-        <img src="/forge.svg" alt="" className="h-4 w-4" />
-      </span>
-      <span className="text-[15px] font-medium tracking-[-0.02em] text-ink">Forge AI</span>
+      <img src="/forge.svg" alt="" className="h-[18px] w-[18px]" />
+      <span className="hidden sm:inline">Forge AI</span>
     </Link>
   );
 }
 
-const navCls =
-  "rounded-pill px-3 py-1.5 text-[14px] transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+const tabCls = `whitespace-nowrap rounded-[7px] px-[0.55rem] py-[0.4rem] text-[0.8rem] transition-colors duration-150 ease-spring hover:bg-ink/[0.06] hover:text-ink md:px-3 md:text-[0.85rem] ${focusCls}`;
 
-function NavAnchor({ label, href, onClick }: (typeof LINKS)[number] & { onClick?: () => void }) {
+function NavAnchor({ label, href, wideOnly }: (typeof LINKS)[number]) {
   const { pathname } = useLocation();
   const toHref = useLandingHref();
   const resolved = toHref(href);
+  const cls = `${tabCls} ${wideOnly ? "hidden md:inline-block" : ""}`;
   if (!resolved.startsWith("/")) {
     return (
-      <a href={resolved} onClick={onClick} className={`${navCls} text-ink/80`}>
+      <a href={resolved} className={`${cls} text-muted`}>
         {label}
       </a>
     );
@@ -46,77 +51,35 @@ function NavAnchor({ label, href, onClick }: (typeof LINKS)[number] & { onClick?
   return (
     <Link
       to={resolved}
-      onClick={onClick}
       aria-current={active ? "page" : undefined}
-      className={`${navCls} ${active ? "bg-ink/[0.06] text-ink" : "text-ink/80"}`}
+      className={`${cls} ${active ? "bg-ink/[0.06] text-ink" : "text-muted"}`}
     >
       {label}
     </Link>
   );
 }
 
+const btnCls = `inline-flex h-[2.15rem] items-center justify-center whitespace-nowrap rounded-md border px-[0.95rem] text-[0.85rem] font-semibold transition-colors duration-150 active:scale-[0.97] ${focusCls}`;
+
 export function LandingNav() {
-  const [open, setOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
-
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 24);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
   return (
-    <header
-      className={`fixed inset-x-0 top-0 z-50 border-b transition-colors duration-slow ${
-        scrolled || open
-          ? "border-glass-border bg-base/70 backdrop-blur-xl"
-          : "border-transparent bg-glass/0 backdrop-blur-[2px]"
-      }`}
-    >
-      <div className="mx-auto flex h-16 max-w-[1120px] items-center justify-between gap-4 px-5 sm:px-8">
+    <header className="fixed inset-x-0 top-0 z-50 h-[3.25rem] border-b border-border bg-base/[0.94]">
+      <div className="grid h-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3 sm:px-[clamp(0.75rem,2.4vw,1.5rem)] md:gap-4">
         <Wordmark />
-
-        <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
+        <nav aria-label="Primary" className="flex gap-[0.15rem] overflow-x-auto scrollbar-none md:justify-center">
           {LINKS.map((l) => (
             <NavAnchor key={l.label} {...l} />
           ))}
         </nav>
-
-        <div className="flex items-center gap-2">
-          <PillLink to="/signup" variant="secondary" size="sm" className="hidden sm:inline-flex">
-            Start building
-          </PillLink>
-          <PillLink to="/login" variant="primary" size="sm">
+        <div className="flex items-center gap-[0.4rem]">
+          <Link to="/login" className={`${btnCls} hidden border-border-strong text-ink hover:bg-ink/[0.07] md:inline-flex`}>
             Sign in
-          </PillLink>
-          <button
-            type="button"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-pill border border-glass-border bg-glass text-ink md:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            aria-expanded={open}
-            aria-controls="landing-mobile-menu"
-            aria-label={open ? "Close menu" : "Open menu"}
-            onClick={() => setOpen((v) => !v)}
-          >
-            {open ? <X className="h-4 w-4" aria-hidden /> : <Menu className="h-4 w-4" aria-hidden />}
-          </button>
+          </Link>
+          <Link to="/signup" className={`${btnCls} border-transparent bg-accent text-on-accent hover:bg-ember-glow`}>
+            Start building
+          </Link>
         </div>
       </div>
-
-      {open && (
-        <nav
-          id="landing-mobile-menu"
-          aria-label="Mobile"
-          className="flex flex-col gap-1 border-t border-glass-border px-5 pb-5 pt-3 md:hidden"
-        >
-          {LINKS.map((l) => (
-            <NavAnchor key={l.label} {...l} onClick={() => setOpen(false)} />
-          ))}
-          <PillLink to="/signup" variant="secondary" size="md" className="mt-2 sm:hidden">
-            Start building
-          </PillLink>
-        </nav>
-      )}
     </header>
   );
 }

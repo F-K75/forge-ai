@@ -1,15 +1,16 @@
 /**
  * Chrome for the public reading pages (/privacy, /terms, /docs, /docs/:slug):
- * the landing nav and footer around a ~720px reading column. Ember Night:
- * near-black canvas, two-tone titles, hairlines, the accent only for the
- * active table-of-contents marker and the eyebrow label.
+ * the landing's bar and footer treatment around a ~720px reading column.
+ * Ember Night, lit low and warmed: warm canvas, the landing's type scale
+ * (text-page / text-section, 1rem/1.62 body at a 62ch measure), hairlines, the
+ * accent only for the active table-of-contents marker and the eyebrow label.
+ * No scroll effects: these are reading pages.
  */
 import { useEffect, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import clsx from "clsx"
 import { LandingNav } from "../landing/LandingNav"
 import { LandingFooter } from "../landing/LandingFooter"
-import { rgba } from "../landing/atmosphere"
 import { useScrollToHash } from "../landing/useLandingHref"
 import type { SafeMarkdownHeading } from "../ui/markdown"
 
@@ -19,19 +20,12 @@ export function PublicPage({ children }: { children: ReactNode }) {
     <div className="relative min-h-screen overflow-x-clip bg-base text-ink antialiased">
       <a
         href="#main"
-        className="sr-only z-[60] rounded-pill bg-ink px-4 py-2 text-[rgb(var(--bg))] focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+        className="sr-only z-[60] rounded-md bg-ink px-[0.9rem] py-2 text-on-ink focus:not-sr-only focus:fixed focus:left-4 focus:top-[0.6rem]"
       >
         Skip to content
       </a>
-      <div
-        className="pointer-events-none absolute inset-x-0 top-0 h-[520px]"
-        aria-hidden="true"
-        style={{
-          background: `radial-gradient(60% 70% at 50% 0%, ${rgba("teal", 0.28)} 0%, ${rgba("olive", 0.12)} 45%, ${rgba("base", 0)} 80%)`,
-        }}
-      />
       <LandingNav />
-      <main id="main" className="relative px-5 pb-28 pt-28 sm:px-8 sm:pt-36">
+      <main id="main" className="relative px-5 pb-24 pt-[calc(3.25rem+3rem)] sm:px-8 sm:pt-[calc(3.25rem+4.5rem)]">
         {children}
       </main>
       <LandingFooter />
@@ -49,14 +43,12 @@ interface ReadingHeaderProps {
 
 export function ReadingHeader({ eyebrow, title, tagline, meta, children }: ReadingHeaderProps) {
   return (
-    <header className="mb-10 border-b border-border-soft pb-8 sm:mb-12">
-      <span className="inline-flex items-center rounded-pill bg-accent/[0.12] px-2.5 py-1 text-xs font-medium text-accent">
-        {eyebrow}
-      </span>
-      <h1 className="mt-5 text-balance text-[36px] font-medium leading-[1.06] tracking-[-0.03em] text-ink sm:text-[48px]">
+    <header className="mb-10 border-b border-border pb-8 sm:mb-12">
+      <span className="font-mono text-[0.72rem] uppercase tracking-[0.08em] text-accent">{eyebrow}</span>
+      <h1 className="mt-4 text-balance text-page text-ink">
         {title} <span className="text-muted">{tagline}</span>
       </h1>
-      {meta && <div className="mt-5 text-caption text-muted">{meta}</div>}
+      {meta && <div className="mt-5 text-[0.9rem] text-muted">{meta}</div>}
       {children}
     </header>
   )
@@ -127,7 +119,7 @@ export function TableOfContents({ headings, variant }: { headings: SafeMarkdownH
   )
   if (variant === "inline") {
     return (
-      <details className="group mb-10 rounded-xl border border-border bg-panel/60 px-4 py-3">
+      <details className="group mb-10 rounded-lg border border-border bg-panel px-4 py-3">
         <summary className="cursor-pointer list-none text-caption font-medium text-ink marker:hidden">
           On this page <span className="font-mono text-faint tabular-nums">{h2s.length}</span>
         </summary>
@@ -139,7 +131,7 @@ export function TableOfContents({ headings, variant }: { headings: SafeMarkdownH
   }
   return (
     <nav aria-label="On this page" className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto pb-4">
-      <p className="mb-3 text-xs font-medium text-faint">On this page</p>
+      <p className="mb-3 text-[0.75rem] font-medium uppercase tracking-[0.08em] text-muted">On this page</p>
       {list}
     </nav>
   )
@@ -155,7 +147,7 @@ export function DocsSideNav({ items, current }: { items: SideNavItem[]; current:
   return (
     <>
       <nav aria-label="Documentation" className="sticky top-24 hidden lg:block">
-        <p className="mb-3 text-xs font-medium text-faint">Documentation</p>
+        <p className="mb-3 text-[0.75rem] font-medium uppercase tracking-[0.08em] text-muted">Documentation</p>
         <ul className="space-y-0.5">
           {items.map((item) => {
             const on = item.to === current
@@ -187,7 +179,7 @@ export function DocsSideNav({ items, current }: { items: SideNavItem[]; current:
                   aria-current={on ? "page" : undefined}
                   className={clsx(
                     "block whitespace-nowrap rounded-pill border px-3.5 py-1.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                    on ? "border-transparent bg-ink text-[rgb(var(--bg))]" : "border-glass-border bg-glass text-muted hover:text-ink"
+                    on ? "border-transparent bg-ink text-on-ink" : "border-border-strong bg-transparent text-muted hover:text-ink"
                   )}
                 >
                   {item.label}

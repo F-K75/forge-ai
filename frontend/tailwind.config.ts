@@ -121,6 +121,10 @@ export default {
         raster: ['"Intel One Mono"', "ui-monospace", "monospace"],
       },
       fontSize: {
+        // Public page scale, shared with the landing (forge-landing.css .fl-h1 / .fl-h2)
+        page: ["clamp(2.1rem, 1.3rem + 2.5vw, 3.4rem)", { lineHeight: "1.04", letterSpacing: "-0.035em", fontWeight: "620" }],
+        section: ["clamp(1.45rem, 1.15rem + 1vw, 2.1rem)", { lineHeight: "1.1", letterSpacing: "-0.025em", fontWeight: "600" }],
+        reading: ["1rem", { lineHeight: "1.62", letterSpacing: "-0.011em", fontWeight: "400" }],
         hero: ["4.5rem", { lineHeight: "1", letterSpacing: "-0.035em", fontWeight: "500" }],
         display: ["2.625rem", { lineHeight: "1.05", letterSpacing: "-0.025em", fontWeight: "500" }],
         headline: ["2rem", { lineHeight: "1.15", letterSpacing: "-0.02em", fontWeight: "500" }],
