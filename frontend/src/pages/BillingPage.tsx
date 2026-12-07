@@ -473,12 +473,12 @@ export default function BillingPage() {
                     }`}
                   >
                     <span>Annual</span>
-                    <span className="font-mono text-[11px] text-ok">-20%</span>
+                    <span className="font-mono text-[11px] text-ok">2 months free</span>
                   </button>
                 </div>
                 <p className="text-xs text-faint">
                   <span className="sr-only">Billing Cadence: </span>
-                  {billingInterval === "annual" ? "Annual (20% off all tiers)" : "Monthly standard"}
+                  {billingInterval === "annual" ? "Annual (2 months free on every paid plan)" : "Monthly standard"}
                 </p>
               </div>
 
