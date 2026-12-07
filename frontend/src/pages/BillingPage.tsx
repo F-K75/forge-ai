@@ -864,7 +864,7 @@ export default function BillingPage() {
             {/* Modal Body */}
             <div className="p-5 space-y-4">
               <p className="text-xs text-muted">
-                Credits are immediately provisioned to your workspace balance and roll over indefinitely across active cycles without expiration.
+                Credit packs are added to your balance immediately and never expire. Unused monthly plan credits expire at each renewal; pack credits are not affected.
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -175,6 +175,6 @@ export const FAQS: { q: string; a: string }[] = [
   },
   {
     q: "How do credits work?",
-    a: "Agent runs consume credits. Free accounts get 10 credits at signup and their first build free; paid plans include a monthly allowance, and you can buy credit packs at any time. Yearly billing costs ten months' worth of the monthly price. Enterprise plans get custom credit volume.",
+    a: "Agent runs consume credits. Free accounts get 10 credits at signup and their first build free; paid plans include a monthly allowance, and unused plan credits expire when the plan renews. You can buy credit packs at any time, and they never expire. Yearly billing costs ten months' worth of the monthly price and grants all twelve months of credits up front. Enterprise plans get custom credit volume.",
   },
 ];

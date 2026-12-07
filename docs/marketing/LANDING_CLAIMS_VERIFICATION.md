@@ -61,6 +61,7 @@ or replaced.
 | Self-host with Docker Compose and Kubernetes (API, workers, MongoDB, Redis) | True | `docker-compose.yml`, `docker-compose.prod.yml`, `k8s/*.yaml`; MIT `LICENSE` | Kept |
 | Credits: every plan includes a monthly allowance | False for Free | Free is a one-time grant (`core/config.py:167`); paid plans' monthly allowance is granted on activation and renewal (pricing row) | "Free accounts get 10 credits at signup and their first build free; paid plans include a monthly allowance" |
 | Yearly = ten months; Enterprise custom volume; credit packs | True | `api/billing.py:103`, `:119`, `:130-158` | Kept |
+| Unused plan credits expire at renewal; credit packs never expire; yearly grants twelve months up front | True | `core/billing/plan_credits.py` (expiry cap = previous monthly grant, skipped for annual grants and plan changes), matching `TERMS_OF_SERVICE.md` 6.2. Owner decision 2026-12-07 to keep this behaviour (`docs/DECISIONS.md` D1). The Billing page top-up modal said pack credits "roll over indefinitely across active cycles"; reworded so it cannot be read as plan credits rolling over | Added to the credits FAQ: "unused plan credits expire when the plan renews. You can buy credit packs at any time, and they never expire" |
 
 ## Open issues found (not marketing copy)
 
