@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
 /**
  * The signature move: the workspace assembles around the visitor's sentence.
@@ -36,6 +36,74 @@ export function assembleState(p: number) {
 export function runStep(p: number) {
   // Flow act progress: 0 when the section's top meets the viewport bottom.
   return p < 0.36 ? 0 : p < 0.46 ? 1 : p < 0.56 ? 2 : 3;
+}
+
+/** Smallest zoom the assembled workspace may use before overflow fades instead. */
+export const MIN_DOCK_ZOOM = 0.7;
+
+/** Zoom that fits content of natural height `need` into `avail` (both CSS px). */
+export function dockZoom(avail: number, need: number, min = MIN_DOCK_ZOOM) {
+  if (!(avail > 0) || !(need > 0)) return 1;
+  return Math.max(min, Math.min(1, Math.floor((avail / need) * 100) / 100));
+}
+
+/**
+ * Fits the assembled workspace into whatever stage the viewport leaves it.
+ *
+ * The windows' contents are real catalog components with fixed type sizes, so
+ * on a short or narrow viewport (1366x768, 1280x800, a landscape tablet) they
+ * are taller than their grid cells. Rather than cut them, the grid is measured
+ * at its natural height once per resize and zoomed to fit. Zoom (not a
+ * transform) so the grid lays out at the zoomed size and the fly-in
+ * transforms keep working. Engines without `zoom` fall back to the fade mask.
+ */
+export function useDockFit(root: RefObject<HTMLElement | null>, deps: readonly unknown[]) {
+  useLayoutEffect(() => {
+    const grid = root.current?.querySelector<HTMLElement>(".fl-dockgrid");
+    if (!grid || typeof window.matchMedia !== "function") return;
+    const phone = window.matchMedia("(max-width: 600px)");
+    const fit = () => {
+      grid.style.setProperty("--fl-z", "1");
+      grid.classList.add("fl-measure");
+      // A few px of slack so the last line never sits in the fade mask.
+      const need = grid.getBoundingClientRect().height + 6;
+      grid.classList.remove("fl-measure");
+      const avail = grid.getBoundingClientRect().height;
+      const z = dockZoom(avail, need, phone.matches ? 0.86 : MIN_DOCK_ZOOM);
+      grid.style.setProperty("--fl-z", String(z));
+      grid.setAttribute("data-fl-zoom", String(z));
+    };
+    fit();
+    let raf = 0;
+    const onResize = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(fit);
+    };
+    // The engine sizes the pinned stage after mount; refit when the stage (not
+    // the grid, which the measurement itself resizes) changes size.
+    const stage = grid.parentElement;
+    let lastW = -1;
+    let lastH = -1;
+    const ro =
+      typeof ResizeObserver === "function" && stage
+        ? new ResizeObserver(([entry]) => {
+            const { width, height } = entry.contentRect;
+            if (Math.abs(width - lastW) < 1 && Math.abs(height - lastH) < 1) return;
+            lastW = width;
+            lastH = height;
+            onResize();
+          })
+        : null;
+    if (stage) ro?.observe(stage);
+    window.addEventListener("resize", onResize);
+    document.fonts?.ready.then(onResize);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro?.disconnect();
+      window.removeEventListener("resize", onResize);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root, ...deps]);
 }
 
 export function useSignature(

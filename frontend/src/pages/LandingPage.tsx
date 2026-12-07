@@ -23,7 +23,7 @@ import {
   type Pane,
 } from "../components/landing/scroll/sampleSession";
 import { useScrollCraft } from "../components/landing/scroll/useScrollCraft";
-import { useSignature } from "../components/landing/scroll/signature";
+import { useDockFit, useSignature } from "../components/landing/scroll/signature";
 import "../components/landing/scroll/forge-landing.css";
 
 /**
@@ -96,6 +96,7 @@ export default function LandingPage() {
   useSignature(root, { onStep: setStep, onDocked: setDocked });
 
   const shortIntent = intent.trim() || "Describe what to build";
+  useDockFit(root, [shortIntent]);
   const agents = useMemo(() => agentsPane(), []);
   const tasks = useMemo(() => tasksPane(shortIntent), [shortIntent]);
   const diff = useMemo(() => diffPane(), []);

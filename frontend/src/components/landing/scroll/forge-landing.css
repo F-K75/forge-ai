@@ -202,7 +202,6 @@
 .fl-status__meta .fl-mono { color: var(--sc-accent); }
 .fl-dockgrid {
   position: relative; flex: 1 1 auto; min-height: 0;
-  margin: 1.1rem var(--sc-gutter) 0;
   display: grid; gap: 0.9rem;
   /* Org gets the width for a two-column roster, so all six agents fit. */
   grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.3fr) minmax(0, 1.2fr);
@@ -210,7 +209,14 @@
   grid-template-rows: minmax(0, max-content) minmax(17.75rem, 1fr);
   grid-template-areas: "plan agents tasks" "plan diff diff";
   perspective: 1600px;
+  /* --fl-z is set by useDockFit: the zoom that fits the windows' natural
+     height into this stage. The grid's own margins are divided back out so
+     the gutters stay true. */
+  zoom: var(--fl-z, 1);
+  margin: calc(1.1rem / var(--fl-z, 1)) calc(var(--sc-gutter) / var(--fl-z, 1)) 0;
 }
+/* Measurement pass (one frame, never painted): every row at its content height. */
+.fl-dockgrid.fl-measure { flex: none; height: auto; zoom: 1; grid-template-rows: none; grid-auto-rows: max-content; }
 .fl-dock {
   min-height: 0;
   transform:
@@ -223,7 +229,10 @@
 .fl-dock--plan   { grid-area: plan;   --fx: -38vw; --fy: 12vh;  --fr: -7deg; }
 .fl-dock--agents { grid-area: agents; --fx: -8vw;  --fy: -55vh; --fr: 5deg; }
 .fl-dock--tasks  { grid-area: tasks;  --fx: 42vw;  --fy: -22vh; --fr: 9deg; }
-.fl-dock--diff   { grid-area: diff;   --fx: 18vw;  --fy: 60vh;  --fr: -5deg; }
+.fl-dock--diff   { grid-area: diff;   --fx: 52vw;  --fy: -4vh;  --fr: 4deg; }
+/* Every flight path ends above the composer's band (fy <= 0 for any window
+   that shares its columns), so a window still settling never slides under the
+   docked "You" line. */
 .fl-dock--agents [data-a2ui="AgentRoster"] { gap: 0.5rem; }
 @media (min-width: 861px) { .fl-dock--agents [data-a2ui="AgentRoster"] { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* If a pane's content is taller than its cell, it fades out in the body's
@@ -371,7 +380,7 @@
 
   .fl-assemble { --fl-dock-band: 6rem; }
   .fl-dockgrid {
-    margin: 0.8rem 0.9rem 0;
+    margin: calc(0.8rem / var(--fl-z, 1)) calc(0.9rem / var(--fl-z, 1)) 0;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: repeat(4, minmax(0, 1fr));
     grid-template-areas: "plan" "agents" "tasks" "diff";
@@ -380,7 +389,7 @@
   .fl-dock--plan   { --fx: -70vw; --fy: 0vh; }
   .fl-dock--agents { --fx: 70vw;  --fy: -10vh; }
   .fl-dock--tasks  { --fx: -70vw; --fy: 10vh; }
-  .fl-dock--diff   { --fx: 70vw;  --fy: 20vh; }
+  .fl-dock--diff   { --fx: 70vw;  --fy: -6vh; }
   .fl-help { display: none; }
   .fl-dock .fl-win__body {
     -webkit-mask-image: linear-gradient(#000 calc(100% - 2rem), transparent);
@@ -398,6 +407,23 @@
 
   .fl-plan { grid-template-columns: 1fr auto; }
   .fl-plan__blurb, .fl-plan__features { grid-column: 1 / -1; padding-left: 0.6rem; }
+}
+
+/* Portrait tablet: two columns, the org across the top in three columns. */
+@media (min-width: 601px) and (max-width: 860px) {
+  .fl-dockgrid {
+    margin-inline: calc(var(--sc-gutter) / var(--fl-z, 1));
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, max-content) minmax(0, max-content) minmax(0, 1fr);
+    grid-template-areas: "agents agents" "plan tasks" "diff diff";
+    gap: 0.8rem;
+  }
+  .fl-dock--agents [data-a2ui="AgentRoster"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fl-dockcomposer { width: calc(100vw - 2 * var(--sc-gutter)); }
+  .fl-dock .fl-win__body {
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 0.75rem), transparent);
+    mask-image: linear-gradient(#000 calc(100% - 0.75rem), transparent);
+  }
 }
 
 /* ------------------------------------------------------ reduced motion -- */
