@@ -40,6 +40,7 @@ import { initiativesApi } from "../../lib/pmApi";
 import { usePMStore } from "../../store/pmStore";
 import AgentEfficiencyHeatmap from "../../components/pm/AgentEfficiencyHeatmap";
 import { COLORS } from "../../lib/theme";
+import { ModalFocus } from "../../components/ui/ModalFocus";
 
 export type AnalyticsSubTab =
   | "velocity"
@@ -536,9 +537,9 @@ export default function AnalyticsTab() {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-xl font-semibold tracking-tight text-ink">
+                <h2 className="text-xl font-semibold tracking-tight text-ink">
                   Engineering Velocity & Fleet Analytics
-                </h1>
+                </h2>
                 <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-info/10 text-info border border-info/20">
                   <span className="h-1.5 w-1.5 rounded-full bg-info animate-pulse" />
                   Real-time Telemetry
@@ -557,7 +558,7 @@ export default function AnalyticsTab() {
           <div className="flex items-center gap-1 bg-panel border border-border rounded-xl px-2.5 py-1 text-xs shadow-2xs">
             <Calendar size={13} className="text-faint" />
             <select
-              id="analytics-timeframe-filter"
+              id="analytics-timeframe-filter" aria-label="Timeframe"
               value={timeframe}
               onChange={(e) => setTimeframe(e.target.value as TimeframeFilter)}
               className="bg-transparent font-semibold text-ink focus:outline-none cursor-pointer text-xs"
@@ -737,7 +738,7 @@ export default function AnalyticsTab() {
       </nav>
 
       {/* 4. MAIN ANALYTICS VIEWS CONTAINER */}
-      <main className="space-y-6">
+      <div className="space-y-6">
         {/* VIEW 1: VELOCITY & BURNDOWN */}
         {activeTab === "velocity" && (
           <section aria-label="Velocity and Burndown Analysis" className="space-y-6">
@@ -902,7 +903,7 @@ export default function AnalyticsTab() {
                   </p>
                 </div>
 
-                <div className="space-y-3 pt-1 overflow-y-auto max-h-80 pr-1">
+                <div tabIndex={0} role="region" aria-label="Agent breakdown" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent space-y-3 pt-1 overflow-y-auto max-h-80 pr-1">
                   {agentPerformanceData.map((agent) => (
                     <div
                       key={agent.name}
@@ -1149,7 +1150,7 @@ export default function AnalyticsTab() {
             </div>
           </section>
         )}
-      </main>
+      </div>
 
       {/* 5. EXPORT ANALYTICS REPORT MODAL */}
       {showExportModal && (
@@ -1159,6 +1160,7 @@ export default function AnalyticsTab() {
           aria-labelledby="modal-export-title"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 font-sans"
         >
+          <ModalFocus onClose={() => setShowExportModal(false)} />
           <div
             className="fixed inset-0 bg-base/60 backdrop-blur-xs transition-opacity"
             onClick={() => setShowExportModal(false)}
@@ -1174,15 +1176,15 @@ export default function AnalyticsTab() {
                   <Download size={16} />
                 </div>
                 <div>
-                  <h3 id="modal-export-title" className="text-sm font-semibold text-ink">
+                  <h2 id="modal-export-title" className="text-sm font-semibold text-ink">
                     Export Engineering Analytics Dataset
-                  </h3>
+                  </h2>
                   <p className="text-xs text-muted">
                     Full JSON payload containing KPIs, sprint velocity burndown, and telemetry counters.
                   </p>
                 </div>
               </div>
-              <button
+              <button aria-label="Close"
                 type="button"
                 onClick={() => setShowExportModal(false)}
                 className="h-7 w-7 rounded-lg hover:bg-ink/5 flex items-center justify-center text-faint hover:text-ink cursor-pointer"
@@ -1196,7 +1198,7 @@ export default function AnalyticsTab() {
               <label className="text-xs font-semibold text-ink">
                 Payload Preview
               </label>
-              <pre className="h-56 overflow-y-auto p-3.5 rounded-xl bg-ink text-muted font-mono text-[11px] leading-relaxed select-all">
+              <pre tabIndex={0} role="region" aria-label="Export preview" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent h-56 overflow-y-auto p-3.5 rounded-xl bg-panel-alt text-ink font-mono text-[11px] leading-relaxed select-all">
                 {exportPayloadJson}
               </pre>
             </div>

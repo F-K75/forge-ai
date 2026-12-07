@@ -106,7 +106,7 @@ export function RoadmapFilterBar({
             className="w-full pl-9 pr-8 py-1.5 text-xs rounded-xl border border-border bg-panel text-ink placeholder-faint focus:outline-none focus:ring-2 focus:ring-info/20 focus:border-info/30"
           />
           {searchQuery && (
-            <button
+            <button aria-label="Clear search"
               type="button"
               onClick={() => onSearchChange("")}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-faint hover:text-muted cursor-pointer"

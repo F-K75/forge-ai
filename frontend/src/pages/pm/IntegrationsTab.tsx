@@ -42,6 +42,7 @@ import {
 } from "lucide-react";
 import { initiativesApi } from "../../lib/pmApi";
 import { usePMStore } from "../../store/pmStore";
+import { ModalFocus } from "../../components/ui/ModalFocus";
 
 export type ProviderCategory =
   | "all"
@@ -615,9 +616,9 @@ export default function IntegrationsTab() {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-xl font-semibold tracking-tight text-ink">
+                <h2 className="text-xl font-semibold tracking-tight text-ink">
                   Integrations & Ecosystem Orchestration
-                </h1>
+                </h2>
                 <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-ok/10 text-ok border border-ok/20">
                   <span className="h-1.5 w-1.5 rounded-full bg-ok animate-pulse" />
                   Live Sync Engine
@@ -770,7 +771,7 @@ export default function IntegrationsTab() {
             className="w-full h-9 pl-9 pr-3 rounded-xl border border-border bg-panel text-xs text-ink placeholder:text-faint focus:outline-none focus:ring-2 focus:ring-border transition-all shadow-2xs"
           />
           {searchQuery && (
-            <button
+            <button aria-label="Clear search"
               type="button"
               onClick={() => setSearchQuery("")}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-faint hover:text-muted cursor-pointer"
@@ -808,7 +809,7 @@ export default function IntegrationsTab() {
 
           {/* Connection Status Dropdown */}
           <select
-            id="filter-connection-status"
+            id="filter-connection-status" aria-label="Filter by connection status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as any)}
             className="h-9 px-3 rounded-pill border border-border bg-panel text-xs font-semibold text-ink focus:outline-none focus:ring-1 focus:ring-border cursor-pointer shadow-2xs"
@@ -989,7 +990,7 @@ export default function IntegrationsTab() {
                             <span>Configure</span>
                           </button>
 
-                          <button
+                          <button aria-label="Disconnect service"
                             type="button"
                             onClick={() => handleDisconnect(prov.id)}
                             className="h-8 w-8 rounded-lg border border-border bg-panel text-faint hover:text-error hover:border-error/30 flex items-center justify-center cursor-pointer shadow-2xs transition-all"
@@ -1025,6 +1026,7 @@ export default function IntegrationsTab() {
           aria-labelledby="drawer-integration-title"
           className="fixed inset-0 z-50 flex justify-end font-sans"
         >
+          <ModalFocus onClose={() => setActiveDrawerProvider(null)} />
           {/* Backdrop */}
           <div
             className="fixed inset-0 bg-base/60 backdrop-blur-xs transition-opacity"
@@ -1044,19 +1046,19 @@ export default function IntegrationsTab() {
                   {renderProviderIcon(activeDrawerProvider.iconType, 18)}
                 </div>
                 <div>
-                  <h3
+                  <h2
                     id="drawer-integration-title"
                     className="text-sm font-semibold text-ink"
                   >
                     Configure {activeDrawerProvider.name}
-                  </h3>
+                  </h2>
                   <p className="text-xs text-muted">
                     {activeDrawerProvider.category.toUpperCase()} Connector Setup
                   </p>
                 </div>
               </div>
 
-              <button
+              <button aria-label="Close"
                 type="button"
                 onClick={() => setActiveDrawerProvider(null)}
                 className="h-8 w-8 rounded-lg hover:bg-ink/5 flex items-center justify-center text-faint hover:text-ink cursor-pointer"
@@ -1066,7 +1068,7 @@ export default function IntegrationsTab() {
             </div>
 
             {/* Drawer Form Body */}
-            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5 text-xs">
+            <div tabIndex={0} role="region" aria-label="Integration settings" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent flex-1 overflow-y-auto px-6 py-5 space-y-5 text-xs">
               {/* Workspace / Project Name */}
               <div className="space-y-1.5">
                 <label className="block font-semibold text-ink">
@@ -1313,6 +1315,7 @@ export default function IntegrationsTab() {
           aria-labelledby="modal-webhook-title"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 font-sans"
         >
+          <ModalFocus onClose={() => setShowWebhookModal(false)} />
           <div
             className="fixed inset-0 bg-base/60 backdrop-blur-xs"
             onClick={() => setShowWebhookModal(false)}
@@ -1328,19 +1331,19 @@ export default function IntegrationsTab() {
                   <Webhook size={20} />
                 </div>
                 <div>
-                  <h3
+                  <h2
                     id="modal-webhook-title"
                     className="text-base font-semibold text-ink"
                   >
                     Initiative Webhook Endpoint
-                  </h3>
+                  </h2>
                   <p className="text-xs text-muted">
                     Receive inbound notifications or pipe events to external pipelines.
                   </p>
                 </div>
               </div>
 
-              <button
+              <button aria-label="Close"
                 type="button"
                 onClick={() => setShowWebhookModal(false)}
                 className="h-8 w-8 rounded-lg hover:bg-ink/5 flex items-center justify-center text-faint hover:text-ink cursor-pointer"
@@ -1358,6 +1361,7 @@ export default function IntegrationsTab() {
                 <input
                   type="text"
                   readOnly
+                  aria-label="Inbound webhook URL"
                   value={`https://api.forge.dev/v1/initiatives/${initiativeId}/webhooks/inbound`}
                   className="flex-1 h-9 px-3 rounded-xl border border-border bg-panel text-xs font-mono text-ink select-all"
                 />

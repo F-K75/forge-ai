@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import type { PMEpic, PMStory, PMTask } from "../../../lib/types/api";
+import { ModalFocus } from "../../../components/ui/ModalFocus";
 
 interface RoadmapEpicModalProps {
   isOpen: boolean;
@@ -65,6 +66,7 @@ export function RoadmapEpicModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-base/60 backdrop-blur-sm p-4 animate-in fade-in duration-150"
       onClick={onClose}
     >
+      <ModalFocus onClose={onClose} />
       <div
         className="w-full max-w-2xl rounded-2xl border border-border bg-panel shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
@@ -77,9 +79,9 @@ export function RoadmapEpicModal({
             </span>
             <div>
               <div className="flex items-center gap-2">
-                <h3 id="roadmap-epic-modal-title" className="font-semibold text-sm text-ink">
+                <h2 id="roadmap-epic-modal-title" className="font-semibold text-sm text-ink">
                   {epic.title}
-                </h3>
+                </h2>
                 <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-info/10 text-info border border-info/30">
                   {epic.priority || "p2"}
                 </span>
@@ -112,7 +114,7 @@ export function RoadmapEpicModal({
         </div>
 
         {/* Modal Body */}
-        <div className="flex-1 p-5 overflow-y-auto space-y-4 text-xs">
+        <div tabIndex={0} role="region" aria-label="Epic details" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent flex-1 p-5 overflow-y-auto space-y-4 text-xs">
           {epic.description && (
             <div className="space-y-1">
               <span className="text-[10px] font-semibold uppercase tracking-wider text-faint">

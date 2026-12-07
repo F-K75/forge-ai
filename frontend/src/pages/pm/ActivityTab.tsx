@@ -42,6 +42,7 @@ import {
 import { usePMStore, type DecisionFeedItem } from "../../store/pmStore";
 import { agentExecutionsApi, tasksApi } from "../../lib/pmApi";
 import type { PMExecution, PMTask } from "../../lib/types/api";
+import { ModalFocus } from "../../components/ui/ModalFocus";
 
 export type ActivityCategory =
   | "all"
@@ -649,9 +650,9 @@ export default function ActivityTab() {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-xl font-semibold tracking-tight text-ink">
+                <h2 className="text-xl font-semibold tracking-tight text-ink">
                   Activity Timeline & Agent Fleet Telemetry
-                </h1>
+                </h2>
                 <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-ok/10 text-ok border border-ok/20">
                   <span className="h-1.5 w-1.5 rounded-full bg-ok animate-pulse" />
                   Live Audit
@@ -861,7 +862,7 @@ export default function ActivityTab() {
             className="w-full h-9 pl-9 pr-3 rounded-xl border border-border bg-panel text-xs text-ink placeholder:text-faint focus:outline-none focus:ring-2 focus:ring-border transition-all shadow-2xs"
           />
           {searchQuery && (
-            <button
+            <button aria-label="Clear search"
               type="button"
               onClick={() => setSearchQuery("")}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-faint hover:text-muted cursor-pointer"
@@ -898,7 +899,7 @@ export default function ActivityTab() {
 
           {/* Agent Persona Filter */}
           <select
-            id="filter-agent-persona"
+            id="filter-agent-persona" aria-label="Filter by agent"
             value={selectedAgent}
             onChange={(e) => setSelectedAgent(e.target.value)}
             className="h-9 px-3 rounded-pill border border-border bg-panel text-xs font-semibold text-ink focus:outline-none focus:ring-1 focus:ring-border cursor-pointer shadow-2xs"
@@ -913,7 +914,7 @@ export default function ActivityTab() {
 
           {/* Status Filter */}
           <select
-            id="filter-status-select"
+            id="filter-status-select" aria-label="Filter by status"
             value={selectedStatus}
             onChange={(e) => setSelectedStatus(e.target.value)}
             className="h-9 px-3 rounded-pill border border-border bg-panel text-xs font-semibold text-ink focus:outline-none focus:ring-1 focus:ring-border cursor-pointer shadow-2xs"
@@ -1021,9 +1022,17 @@ export default function ActivityTab() {
                         {/* Event Content */}
                         <div className="min-w-0 space-y-1 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-semibold text-ink group-hover:text-warn transition-colors">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setInspectEvent(event);
+                              }}
+                              aria-label={`Inspect: ${event.title}`}
+                              className="text-left text-xs font-semibold text-ink group-hover:text-warn transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                            >
                               {event.title}
-                            </span>
+                            </button>
                             <span
                               className={`px-2 py-0.2 rounded-full text-[10px] font-semibold border ${meta.badgeCls}`}
                             >
@@ -1082,7 +1091,7 @@ export default function ActivityTab() {
                           <span>{formatRelativeTime(event.timestamp)}</span>
                         </span>
 
-                        <div className="flex items-center gap-1 text-xs font-semibold text-muted group-hover:text-ink transition-colors">
+                        <div aria-hidden="true" className="flex items-center gap-1 text-xs font-semibold text-muted group-hover:text-ink transition-colors">
                           <span className="text-[11px]">Inspect</span>
                           <ChevronRight size={13} />
                         </div>
@@ -1104,6 +1113,7 @@ export default function ActivityTab() {
           aria-labelledby="event-drawer-title"
           className="fixed inset-0 z-50 flex justify-end font-sans"
         >
+          <ModalFocus onClose={() => setInspectEvent(null)} />
           {/* Backdrop */}
           <div
             className="fixed inset-0 bg-base/60 backdrop-blur-xs transition-opacity"
@@ -1131,12 +1141,12 @@ export default function ActivityTab() {
                   )}
                 </div>
                 <div>
-                  <h3
+                  <h2
                     id="event-drawer-title"
                     className="text-sm font-semibold text-ink truncate max-w-md"
                   >
                     {inspectEvent.title}
-                  </h3>
+                  </h2>
                   <div className="flex items-center gap-2 text-xs text-muted">
                     <span>{inspectEvent.actor.name}</span>
                     <span>·</span>
@@ -1145,7 +1155,7 @@ export default function ActivityTab() {
                 </div>
               </div>
 
-              <button
+              <button aria-label="Close"
                 type="button"
                 onClick={() => setInspectEvent(null)}
                 className="h-8 w-8 rounded-lg hover:bg-ink/5 flex items-center justify-center text-faint hover:text-ink cursor-pointer"
@@ -1206,7 +1216,7 @@ export default function ActivityTab() {
             </div>
 
             {/* Drawer Body */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-4 text-xs">
+            <div tabIndex={0} role="region" aria-label="Event details" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent flex-1 overflow-y-auto p-6 space-y-4 text-xs">
               {/* Tab: Logs */}
               {activeTab === "logs" && (
                 <div className="space-y-2">
@@ -1228,7 +1238,7 @@ export default function ActivityTab() {
                     </button>
                   </div>
 
-                  <div className="p-4 rounded-xl bg-ink text-muted font-mono text-xs leading-relaxed overflow-x-auto max-h-96 border border-border space-y-1">
+                  <div tabIndex={0} role="region" aria-label="Event log" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent p-4 rounded-xl bg-panel-alt text-ink font-mono text-xs leading-relaxed overflow-x-auto max-h-96 border border-border space-y-1">
                     {inspectEvent.metadata?.logs &&
                     inspectEvent.metadata.logs.length > 0 ? (
                       inspectEvent.metadata.logs.map((line, idx) => (
@@ -1397,6 +1407,7 @@ export default function ActivityTab() {
           aria-labelledby="export-modal-title"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 font-sans"
         >
+          <ModalFocus onClose={() => setShowExportModal(false)} />
           <div
             className="fixed inset-0 bg-base/60 backdrop-blur-xs transition-opacity"
             onClick={() => setShowExportModal(false)}
@@ -1413,18 +1424,18 @@ export default function ActivityTab() {
                   <FileText size={14} className="text-warn" />
                 </div>
                 <div>
-                  <h3
+                  <h2
                     id="export-modal-title"
                     className="text-sm font-semibold text-ink"
                   >
                     Export Activity & Fleet Audit Log
-                  </h3>
+                  </h2>
                   <p className="text-[11px] text-muted">
                     Comprehensive compliance and telemetry report of current filtered view.
                   </p>
                 </div>
               </div>
-              <button
+              <button aria-label="Close"
                 type="button"
                 onClick={() => setShowExportModal(false)}
                 className="h-7 w-7 rounded-lg hover:bg-ink/5 flex items-center justify-center text-faint hover:text-ink cursor-pointer"
@@ -1434,8 +1445,8 @@ export default function ActivityTab() {
             </div>
 
             {/* Markdown Display */}
-            <div className="flex-1 overflow-y-auto p-6">
-              <div className="p-4 rounded-xl bg-ink text-muted font-mono text-xs leading-relaxed overflow-x-auto border border-border select-all max-h-[450px]">
+            <div tabIndex={0} role="region" aria-label="Audit report" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent flex-1 overflow-y-auto p-6">
+              <div tabIndex={0} role="region" aria-label="Audit report source" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent p-4 rounded-xl bg-panel-alt text-ink font-mono text-xs leading-relaxed overflow-x-auto border border-border select-all max-h-[450px]">
                 <pre className="whitespace-pre-wrap">{auditReportMarkdown}</pre>
               </div>
             </div>

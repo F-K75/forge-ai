@@ -419,6 +419,7 @@ export default function InitiativeLayout() {
               value={activeTab}
               onChange={handleTabChange}
               items={tabItems}
+              label="Initiative views"
               className="w-full sm:w-auto"
             />
             <span className="hidden md:inline-flex items-center gap-1.5 text-xs text-muted">
@@ -445,9 +446,11 @@ export default function InitiativeLayout() {
         )}
 
         {/* Active View Content */}
-        <main className="relative min-h-[400px]">
+        <div className="relative min-h-[400px]">
+          {/* Section heading for the active view (the views start at h3). */}
+          <h2 className="sr-only">{INITIATIVE_TABS.find((t) => t.value === activeTab)?.label ?? "Overview"}</h2>
           <Outlet />
-        </main>
+        </div>
       </div>
 
       {/* Interactive Mixed Media Intelligence Slide-Over Drawer */}

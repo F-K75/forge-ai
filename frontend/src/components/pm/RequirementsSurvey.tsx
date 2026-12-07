@@ -71,6 +71,7 @@ import {
   getSurveyChatHistory,
   saveSurveyChatHistory,
 } from '../../lib/surveyDraftStorage';
+import { ModalFocus } from "../ui/ModalFocus";
 
 export interface RequirementsSurveyProps {
   isOpen: boolean;
@@ -581,7 +582,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div
+    <div role="dialog" aria-modal="true" aria-label="Requirements survey"
       id="requirements-survey-modal"
       className={`fixed inset-0 z-50 flex items-center justify-center font-sans transition-all duration-150 ${
         isFullScreen
@@ -589,6 +590,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
           : 'p-2 sm:p-4 md:p-6 bg-base/70 backdrop-blur-xs'
       }`}
     >
+      <ModalFocus onClose={onClose} />
       <div
         className={`relative flex flex-col bg-panel-alt border border-border overflow-hidden transition-all duration-150 ${
           isFullScreen
@@ -620,10 +622,10 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                 <button
                   id="neural-chatbot-tab-btn"
                   type="button"
-                  onClick={() => setViewMode('neural-chat')}
-                  className={`h-7 px-2.5 text-xs font-medium rounded-pill transition-all flex items-center gap-1.5 cursor-pointer ${
+                  onClick={() => setViewMode('neural-chat')} aria-pressed={viewMode === 'neural-chat'}
+                  className={`h-7 px-2.5 text-xs font-medium rounded-pill transition-colors motion-reduce:transition-none flex items-center gap-1.5 cursor-pointer ${
                     viewMode === 'neural-chat'
-                      ? 'bg-ink text-on-ink shadow-xs'
+                      ? 'bg-ink/10 text-ink font-semibold shadow-xs'
                       : 'text-ink hover:text-ink'
                   }`}
                   title="Interactive Neural Network Chatbot Requirements Gathering"
@@ -639,10 +641,10 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setViewMode('wizard')}
-                  className={`h-7 px-2.5 text-xs font-medium rounded-pill transition-all flex items-center gap-1.5 cursor-pointer ${
+                  onClick={() => setViewMode('wizard')} aria-pressed={viewMode === 'wizard'}
+                  className={`h-7 px-2.5 text-xs font-medium rounded-pill transition-colors motion-reduce:transition-none flex items-center gap-1.5 cursor-pointer ${
                     viewMode === 'wizard'
-                      ? 'bg-ink text-on-ink shadow-xs'
+                      ? 'bg-ink/10 text-ink font-semibold shadow-xs'
                       : 'text-ink hover:text-ink'
                   }`}
                 >
@@ -652,10 +654,10 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setViewMode('full')}
-                  className={`h-7 px-2.5 text-xs font-medium rounded-pill transition-all flex items-center gap-1.5 cursor-pointer ${
+                  onClick={() => setViewMode('full')} aria-pressed={viewMode === 'full'}
+                  className={`h-7 px-2.5 text-xs font-medium rounded-pill transition-colors motion-reduce:transition-none flex items-center gap-1.5 cursor-pointer ${
                     viewMode === 'full'
-                      ? 'bg-ink text-on-ink shadow-xs'
+                      ? 'bg-ink/10 text-ink font-semibold shadow-xs'
                       : 'text-ink hover:text-ink'
                   }`}
                 >
@@ -669,7 +671,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                   onClick={() => setViewMode('summary')}
                   className={`h-7 px-2.5 text-xs font-medium rounded-pill transition-all flex items-center gap-1.5 cursor-pointer ${
                     viewMode === 'summary'
-                      ? 'bg-ink text-on-ink shadow-xs'
+                      ? 'bg-ink/10 text-ink font-semibold shadow-xs'
                       : 'text-ink hover:text-ink'
                   }`}
                 >
@@ -776,7 +778,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
               <div className="truncate">
                 <span>Saved draft available: </span>
                 <span className="font-semibold underline">&ldquo;{detectedDraft.prompt}&rdquo;</span>
-                <span className="text-[11px] ml-1 opacity-80">
+                <span className="text-[11px] ml-1">
                   (saved {formatDraftTimestamp(detectedDraft.updatedAt)} · {detectedDraft.answeredCount}/{detectedDraft.totalCount} questions answered)
                 </span>
               </div>
@@ -809,7 +811,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
               <GitBranch className="w-4 h-4 text-agent-business-improver shrink-0" />
               <span>{branchToastMessage}</span>
             </div>
-            <button
+            <button aria-label="Dismiss"
               type="button"
               onClick={() => setBranchToastMessage(null)}
               className="hover:opacity-80 font-semibold text-xs p-1 cursor-pointer"
@@ -832,7 +834,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
               <span className="text-base shrink-0">{surveyPerspective === 'business' ? '💼' : '⚙️'}</span>
               <span>{perspectiveToast}</span>
             </div>
-            <button
+            <button aria-label="Dismiss"
               type="button"
               onClick={() => setPerspectiveToast(null)}
               className="hover:opacity-75 font-medium text-sm px-1.5 cursor-pointer"
@@ -1000,7 +1002,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                           ↳ Follow-up triggered by your choice in {currentQuestion.parent_question_label}
                         </span>
                       </div>
-                      <p className="text-[11px] mt-0.5 opacity-80">
+                      <p className="text-[11px] mt-0.5">
                         {currentQuestion.branch_reason}
                       </p>
                     </div>
@@ -1141,7 +1143,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                           ? 'Select the options that best match your vision:'
                           : 'Select architectural parameters:'}
                       </span>
-                      <span className="text-[rgb(var(--md-sys-color-on-surface-variant))] opacity-75 text-[10px] normal-case">
+                      <span className="text-[rgb(var(--md-sys-color-on-surface-variant))] text-[10px] normal-case">
                         {currentQuestion.allow_multiple ? 'Multiple selections allowed' : 'Single choice'}
                       </span>
                     </div>
@@ -1809,7 +1811,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                     )}
                   </button>
 
-                  <button
+                  <button aria-label="Generate Architecture Blueprint"
                     type="button"
                     onClick={handleTriggerGenerate}
                     disabled={isGenerating}
@@ -1828,7 +1830,8 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
 
       {/* ================= CONDITIONAL BRANCHING LOGIC MAP MODAL ================= */}
       {showBranchDiagram && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-3 bg-base/60 backdrop-blur-xs font-mono">
+        <div role="dialog" aria-modal="true" aria-label="Branch diagram" className="fixed inset-0 z-60 flex items-center justify-center p-3 bg-base/60 backdrop-blur-xs font-mono">
+          <ModalFocus onClose={() => setShowBranchDiagram(false)} />
           <div className="w-full max-w-2xl m3-card bg-[rgb(var(--md-sys-color-surface-container-high))] border border-[rgb(var(--md-sys-color-outline-variant))] p-5 shadow-2xl space-y-4 max-h-[85vh] flex flex-col">
             <div className="flex items-center justify-between border-b border-[rgb(var(--md-sys-color-outline-variant))] pb-3">
               <div className="flex items-center gap-2">
@@ -1839,7 +1842,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                   Survey Conditional Branching Logic Matrix
                 </h3>
               </div>
-              <button
+              <button aria-label="Close"
                 type="button"
                 onClick={() => setShowBranchDiagram(false)}
                 className="p-1.5 rounded-full hover:bg-[rgb(var(--md-sys-color-surface-container-highest))] text-[rgb(var(--md-sys-color-on-surface-variant))] cursor-pointer transition-colors"
@@ -1931,7 +1934,8 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
 
       {/* ================= SAVED DRAFTS MANAGER MODAL ================= */}
       {showDraftsModal && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-3 bg-base/60 backdrop-blur-xs font-mono">
+        <div role="dialog" aria-modal="true" aria-label="Saved drafts" className="fixed inset-0 z-60 flex items-center justify-center p-3 bg-base/60 backdrop-blur-xs font-mono">
+          <ModalFocus onClose={() => setShowDraftsModal(false)} />
           <div className="w-full max-w-2xl m3-card bg-[rgb(var(--md-sys-color-surface-container-high))] border border-[rgb(var(--md-sys-color-outline-variant))] p-5 shadow-2xl space-y-4 max-h-[85vh] flex flex-col">
             <div className="flex items-center justify-between border-b border-[rgb(var(--md-sys-color-outline-variant))] pb-3">
               <div className="flex items-center gap-2">
@@ -2051,10 +2055,11 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
 
       {/* ================= PLAIN-ENGLISH TECH JARGON GLOSSARY MODAL ================= */}
       {showJargonModal && (
-        <div
+        <div role="dialog" aria-modal="true" aria-label="Jargon glossary"
           id="jargon-glossary-modal"
           className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-6 bg-base/60 backdrop-blur-xs font-mono"
         >
+          <ModalFocus onClose={() => setShowJargonModal(false)} />
           <div className="w-full max-w-3xl m3-card bg-[rgb(var(--md-sys-color-surface-container-high))] border border-[rgb(var(--md-sys-color-outline-variant))] p-5 shadow-2xl space-y-4 max-h-[88vh] flex flex-col">
             <div className="flex items-center justify-between border-b border-[rgb(var(--md-sys-color-outline-variant))] pb-3">
               <div className="flex items-center gap-2.5">
@@ -2091,7 +2096,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                 className="w-full pl-9 pr-8 py-2.5 text-xs font-semibold rounded-xl border border-[rgb(var(--md-sys-color-outline))] bg-[rgb(var(--md-sys-color-surface))] text-[rgb(var(--md-sys-color-on-surface))] placeholder:text-[rgb(var(--md-sys-color-on-surface-variant))]/50 focus:ring-2 focus:ring-[rgb(var(--md-sys-color-primary))] focus:outline-none"
               />
               {jargonSearchTerm && (
-                <button
+                <button aria-label="Clear search"
                   type="button"
                   onClick={() => setJargonSearchTerm('')}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-[rgb(var(--md-sys-color-on-surface-variant))] hover:text-[rgb(var(--md-sys-color-on-surface))] text-xs font-semibold"
@@ -2134,7 +2139,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                         <span>{item.whyItMatters}</span>
                       </div>
                       {item.example && (
-                        <div className="text-[rgb(var(--md-sys-color-on-surface-variant))] opacity-75 font-mono text-[10px]">
+                        <div className="text-[rgb(var(--md-sys-color-on-surface-variant))] font-mono text-[10px]">
                           <strong>Example:</strong> {item.example}
                         </div>
                       )}

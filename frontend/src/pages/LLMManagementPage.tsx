@@ -1,4 +1,6 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
+import { useModalDialog } from "../hooks/useModalDialog";
+import { rovingKeyDown } from "../lib/rovingFocus";
 import {
   Cpu,
   Server,
@@ -295,6 +297,10 @@ export default function LLMManagementPage() {
 
   // Assign Model Modal
   const [assignModalOpen, setAssignModalOpen] = useState(false);
+  const playgroundRef = useRef<HTMLDivElement>(null);
+  const assignRef = useRef<HTMLDivElement>(null);
+  useModalDialog(playgroundRef, playgroundOpen, () => setPlaygroundOpen(false));
+  useModalDialog(assignRef, assignModalOpen, () => setAssignModalOpen(false));
   const [assigningModel, setAssigningModel] = useState<ModelEntry | null>(null);
   const [selectedTargetAgent, setSelectedTargetAgent] = useState<string>("developer");
 
@@ -535,6 +541,7 @@ export default function LLMManagementPage() {
 
   return (
     <div id="models-os-view" className="h-full flex flex-col min-h-0 select-none font-sans bg-base text-ink space-y-3 p-4 sm:p-6">
+      <h2 className="sr-only">LLM and models</h2>
       {/* Top Intelligence Control Toolbar */}
       <div className="p-3 bg-panel border border-border rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs shrink-0">
         {/* Left: System Status Chips */}
@@ -608,18 +615,22 @@ export default function LLMManagementPage() {
           2. OS TAB SELECTOR
              Instant switching between Catalog, Routing, Gateways, and Telemetry
       ========================================================================= */}
-      <nav
+      <div
         id="models-tab-selector"
-        role="tablist"
-        aria-label="Models and Intelligence Views"
         className="flex items-center justify-between gap-1.5 overflow-x-auto no-scrollbar py-0.5 shrink-0 select-none"
       >
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div
+          role="tablist"
+          aria-label="Models and Intelligence Views"
+          onKeyDown={(e) => rovingKeyDown(e, '[role="tab"]', { activate: true, orientation: "horizontal" })}
+          className="flex items-center gap-1.5 shrink-0"
+        >
           <button
             type="button"
             id="tab-btn-catalog"
             role="tab"
             aria-selected={activeTab === "catalog"}
+            tabIndex={activeTab === "catalog" ? 0 : -1}
             onClick={() => setActiveTab("catalog")}
             className={`shrink-0 h-8 px-3 border rounded-pill text-xs font-medium flex items-center gap-1.5 transition-colors ${
               activeTab === "catalog"
@@ -639,6 +650,7 @@ export default function LLMManagementPage() {
             id="tab-btn-routing"
             role="tab"
             aria-selected={activeTab === "routing"}
+            tabIndex={activeTab === "routing" ? 0 : -1}
             onClick={() => setActiveTab("routing")}
             className={`shrink-0 h-8 px-3 border rounded-pill text-xs font-medium flex items-center gap-1.5 transition-colors ${
               activeTab === "routing"
@@ -658,6 +670,7 @@ export default function LLMManagementPage() {
             id="tab-btn-providers"
             role="tab"
             aria-selected={activeTab === "providers"}
+            tabIndex={activeTab === "providers" ? 0 : -1}
             onClick={() => setActiveTab("providers")}
             className={`shrink-0 h-8 px-3 border rounded-pill text-xs font-medium flex items-center gap-1.5 transition-colors ${
               activeTab === "providers"
@@ -677,6 +690,7 @@ export default function LLMManagementPage() {
             id="tab-btn-telemetry"
             role="tab"
             aria-selected={activeTab === "telemetry"}
+            tabIndex={activeTab === "telemetry" ? 0 : -1}
             onClick={() => setActiveTab("telemetry")}
             className={`shrink-0 h-8 px-3 border rounded-pill text-xs font-medium flex items-center gap-1.5 transition-colors ${
               activeTab === "telemetry"
@@ -699,6 +713,8 @@ export default function LLMManagementPage() {
               type="button"
               id="btn-view-grid"
               onClick={() => setCatalogViewMode("grid")}
+              aria-label="Grid view"
+              aria-pressed={catalogViewMode === "grid"}
               className={`p-1.5 border rounded-pill transition-colors ${
                 catalogViewMode === "grid"
                   ? "bg-ink/[0.08] text-ink border-border"
@@ -712,6 +728,8 @@ export default function LLMManagementPage() {
               type="button"
               id="btn-view-table"
               onClick={() => setCatalogViewMode("table")}
+              aria-label="Table view"
+              aria-pressed={catalogViewMode === "table"}
               className={`p-1.5 border rounded-pill transition-colors ${
                 catalogViewMode === "table"
                   ? "bg-ink/[0.08] text-ink border-border"
@@ -723,7 +741,7 @@ export default function LLMManagementPage() {
             </button>
           </div>
         )}
-      </nav>
+      </div>
 
       {/* =========================================================================
           3. ACTIVE OS STAGE WORKSPACE
@@ -764,7 +782,7 @@ export default function LLMManagementPage() {
         </div>
 
         {/* Dynamic Stage Canvas */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div role="tabpanel" tabIndex={0} aria-labelledby={`tab-btn-${activeTab}`} className="flex-1 overflow-y-auto p-4 sm:p-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-xl">
           {/* =========================================================================
               VIEW 1: MODEL CATALOG
           ========================================================================= */}
@@ -784,7 +802,7 @@ export default function LLMManagementPage() {
                     className="w-full bg-panel text-xs text-ink placeholder:text-faint pl-8 pr-7 py-1.5 border rounded-pill border-border focus:outline-none focus:ring-2 focus:ring-accent/30"
                   />
                   {searchQuery && (
-                    <button
+                    <button aria-label="Clear search"
                       type="button"
                       onClick={() => setSearchQuery("")}
                       className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-ink"
@@ -797,7 +815,7 @@ export default function LLMManagementPage() {
                 {/* Filter Selects */}
                 <div className="flex flex-wrap items-center gap-2">
                   <select
-                    id="catalog-filter-provider"
+                    id="catalog-filter-provider" aria-label="Filter by provider"
                     value={selectedProviderFilter}
                     onChange={(e) => setSelectedProviderFilter(e.target.value)}
                     className="bg-panel text-xs font-medium text-ink px-3 py-1.5 border rounded-pill border-border cursor-pointer"
@@ -811,7 +829,7 @@ export default function LLMManagementPage() {
                   </select>
 
                   <select
-                    id="catalog-filter-tier"
+                    id="catalog-filter-tier" aria-label="Filter by tier"
                     value={selectedTierFilter}
                     onChange={(e) => setSelectedTierFilter(e.target.value)}
                     className="bg-panel text-xs font-medium text-ink px-3 py-1.5 border rounded-pill border-border cursor-pointer"
@@ -966,7 +984,7 @@ export default function LLMManagementPage() {
                 </div>
               ) : (
                 /* TABLE COMPARISON VIEW */
-                <div className="overflow-x-auto border border-border rounded-xl">
+                <div tabIndex={0} role="region" aria-label="Models table" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent overflow-x-auto border border-border rounded-xl">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-ink/[0.03] text-muted border-b border-border font-normal text-xs">
                       <tr>
@@ -1363,7 +1381,7 @@ export default function LLMManagementPage() {
               </div>
 
               {/* Detailed Usage Table */}
-              <div className="overflow-x-auto border border-border rounded-xl">
+              <div tabIndex={0} role="region" aria-label="Usage by request" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent overflow-x-auto border border-border rounded-xl">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-ink/[0.03] text-muted border-b border-border font-normal text-xs">
                     <tr>
@@ -1416,9 +1434,12 @@ export default function LLMManagementPage() {
         >
           <div
             id="playground-modal-window"
+            ref={playgroundRef}
             role="dialog"
+            aria-modal="true"
+            tabIndex={-1}
             aria-labelledby="playground-title"
-            className="w-full max-w-2xl border border-border rounded-xl bg-panel overflow-hidden flex flex-col max-h-[90vh]"
+            className="focus:outline-none w-full max-w-2xl border border-border rounded-xl bg-panel overflow-hidden flex flex-col max-h-[90vh]"
           >
             {/* Titlebar */}
             <div className="h-10 px-3 bg-accent/[0.12] text-accent border-b-2 border-transparent flex items-center justify-between select-none">
@@ -1428,7 +1449,7 @@ export default function LLMManagementPage() {
               </div>
               <button
                 type="button"
-                id="btn-close-playground"
+                id="btn-close-playground" aria-label="Close playground"
                 onClick={() => setPlaygroundOpen(false)}
                 className="w-6 h-6 border border-border bg-panel hover:bg-panel-alt hover:text-ink flex items-center justify-center font-semibold text-xs"
               >
@@ -1530,7 +1551,7 @@ export default function LLMManagementPage() {
                       <span>{testResponse.tokensCompletion} out</span>
                     </div>
                   </div>
-                  <pre className="text-xs font-mono text-ink whitespace-pre-wrap max-h-44 overflow-y-auto leading-relaxed">
+                  <pre tabIndex={0} role="region" aria-label="Model response" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent text-xs font-mono text-ink whitespace-pre-wrap max-h-44 overflow-y-auto leading-relaxed">
                     {testResponse.text}
                   </pre>
                 </div>
@@ -1586,9 +1607,12 @@ export default function LLMManagementPage() {
         >
           <div
             id="assign-modal-window"
+            ref={assignRef}
             role="dialog"
+            aria-modal="true"
+            tabIndex={-1}
             aria-labelledby="assign-modal-title"
-            className="w-full max-w-md border border-border rounded-xl bg-panel overflow-hidden flex flex-col"
+            className="focus:outline-none w-full max-w-md border border-border rounded-xl bg-panel overflow-hidden flex flex-col"
           >
             {/* Titlebar */}
             <div className="h-10 px-3 bg-accent/[0.12] text-accent border-b-2 border-transparent flex items-center justify-between select-none">
@@ -1598,7 +1622,7 @@ export default function LLMManagementPage() {
               </div>
               <button
                 type="button"
-                id="btn-close-assign-modal"
+                id="btn-close-assign-modal" aria-label="Close"
                 onClick={() => setAssignModalOpen(false)}
                 className="w-6 h-6 border border-border bg-panel hover:bg-panel-alt hover:text-ink flex items-center justify-center font-semibold text-xs"
               >

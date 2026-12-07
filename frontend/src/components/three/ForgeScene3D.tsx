@@ -449,7 +449,7 @@ export function ForgeScene3D({
       } ${className}`}
     >
       {/* Dedicated empty mount div — Three.js owns its child canvas exclusively */}
-      <div ref={canvasMountRef} className="absolute inset-0" aria-label="Interactive 3D Forge Multi-Agent Core" />
+      <div ref={canvasMountRef} className="absolute inset-0" role="img" aria-label="Interactive 3D Forge Multi-Agent Core" />
 
       {/* Graceful fallback if WebGL context is unavailable */}
       {contextLost && (

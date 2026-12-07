@@ -1310,7 +1310,7 @@ export default function AgentEfficiencyHeatmap() {
 
             {/* Expanded Run Log Viewer */}
             {selectedRunLog && (
-              <div className="border border-border bg-ink text-muted p-3 rounded font-mono text-xs space-y-2">
+              <div className="border border-border bg-panel-alt text-ink p-3 rounded font-mono text-xs space-y-2">
                 <div className="flex items-center justify-between text-[11px] text-muted border-b border-border pb-1.5">
                   <span className="text-ink font-semibold">EXECUTION LOGS: {selectedRunLog.id}</span>
                   <span>Agent: {selectedRunLog.agent || selectedRunLog.agent_type}</span>

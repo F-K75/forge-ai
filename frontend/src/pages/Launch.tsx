@@ -193,7 +193,7 @@ export default function Launch({ embedded: embeddedProp }: { embedded?: boolean 
       )}
 
       {/* 2. Main Studio Stage */}
-      <main className={`flex-1 w-full max-w-[1440px] mx-auto ${embedded ? "px-4 sm:px-5 py-4 space-y-6" : "px-4 sm:px-6 lg:px-8 py-8 lg:py-10 space-y-8"}`}>
+      <div className={`flex-1 w-full max-w-[1440px] mx-auto ${embedded ? "px-4 sm:px-5 py-4 space-y-6" : "px-4 sm:px-6 lg:px-8 py-8 lg:py-10 space-y-8"}`}>
         {/* Top Section: Headline + Prompt Compiler */}
         <section className={embedded ? "space-y-3" : "space-y-6"}>
           {embedded ? (
@@ -460,7 +460,7 @@ export default function Launch({ embedded: embeddedProp }: { embedded?: boolean 
             </div>
           </div>
         </section>
-      </main>
+      </div>
 
       {/* 3. Quiet Architectural Footer */}
       <footer className="border-t border-border bg-panel">

@@ -69,7 +69,7 @@ export default function Onboarding() {
   }
 
   return (
-    <div className="relative isolate overflow-hidden min-h-screen bg-base flex flex-col items-center justify-center px-4 py-12">
+    <main className="relative isolate overflow-hidden min-h-screen bg-base flex flex-col items-center justify-center px-4 py-12">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 ember-atmosphere opacity-90" />
       <motion.div
         className="relative w-full max-w-lg"
@@ -80,7 +80,7 @@ export default function Onboarding() {
         <div className="mb-6 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <BrandLogo size="sm" />
-            <span className="font-brand font-semibold text-ink text-sm tracking-tight">Forge Onboarding</span>
+            <h1 className="font-brand font-semibold text-ink text-sm tracking-tight">Forge Onboarding</h1>
           </div>
           <button
             type="button"
@@ -201,7 +201,7 @@ export default function Onboarding() {
           </motion.button>
         </div>
       </motion.div>
-    </div>
+    </main>
   );
 }
 
@@ -212,7 +212,7 @@ function StepWelcome() {
         <BrandLogo size="lg" />
       </div>
       <div>
-      <h1 className="text-xl font-semibold text-ink mb-2">Welcome to Forge</h1>
+      <h2 className="text-xl font-semibold text-ink mb-2">Welcome to Forge</h2>
       <p className="text-sm text-muted leading-relaxed max-w-xs mx-auto">
         Six specialized agents collaborate to plan, build, and ship your app.
         Setup takes about two minutes.

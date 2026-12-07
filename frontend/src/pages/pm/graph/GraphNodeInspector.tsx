@@ -139,9 +139,9 @@ export const GraphNodeInspector: React.FC<GraphNodeInspectorProps> = ({
             )}
           </div>
 
-          <h3 className="font-display text-sm font-semibold text-ink leading-snug">
+          <h2 className="font-display text-sm font-semibold text-ink leading-snug">
             {node.title || node.label}
-          </h3>
+          </h2>
 
           <p className="mt-1 font-mono text-[10px] text-faint truncate select-all">
             ID: {node.id}

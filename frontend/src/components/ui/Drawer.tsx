@@ -1,4 +1,5 @@
-import { useEffect, type ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
+import { useModalDialog } from '../../hooks/useModalDialog'
 import clsx from 'clsx'
 import { twMerge } from 'tailwind-merge'
 import { motion, useReducedMotion } from 'motion/react'
@@ -36,15 +37,8 @@ export function Drawer({
   className,
 }: DrawerProps) {
   const reduceMotion = useReducedMotion()
-
-  useEffect(() => {
-    if (!open) return
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onOpenChange(false)
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [open, onOpenChange])
+  const ref = useRef<HTMLDivElement>(null)
+  useModalDialog(ref, open, () => onOpenChange(false))
 
   if (!open) return null
 
@@ -66,12 +60,14 @@ export function Drawer({
         onClick={() => onOpenChange(false)}
       />
       <motion.div
+        ref={ref}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-label={title || 'Drawer'}
         className={twMerge(
           clsx(
-            'relative flex flex-col bg-panel text-ink shadow-apple-float',
+            'relative flex flex-col focus:outline-none bg-panel text-ink shadow-apple-float',
             sideClasses[side],
             sizeClasses[side][size],
             className

@@ -33,6 +33,7 @@ import {
 } from '../../lib/geminiPM';
 import { VoiceInputButton } from './VoiceInputButton';
 import { MixedMediaCard } from './MixedMediaCard';
+import { ModalFocus } from "../ui/ModalFocus";
 
 export interface InitiativeCopilotChatProps {
   initiative: PMInitiative;
@@ -344,6 +345,7 @@ export const InitiativeCopilotChat: React.FC<InitiativeCopilotChatProps> = ({
         aria-label={`${initiative.name} Agile Intelligence Copilot`}
         className={`${modeContainerClasses} flex flex-col bg-panel text-ink font-sans`}
       >
+        <ModalFocus onClose={onClose} />
         {/* =====================================================================
             1. TOP HEADER BAR: BRAND, PERSONA PICKER & WINDOW CONTROLS
         ===================================================================== */}
@@ -443,7 +445,7 @@ export const InitiativeCopilotChat: React.FC<InitiativeCopilotChatProps> = ({
           {/* Right: Window Layout Controls & Actions */}
           <div className="flex items-center gap-1 shrink-0">
             {/* Export Transcript */}
-            <button
+            <button aria-label="Export transcript as Markdown"
               type="button"
               onClick={exportConversation}
               className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-ink/5 transition-colors cursor-pointer"
@@ -453,7 +455,7 @@ export const InitiativeCopilotChat: React.FC<InitiativeCopilotChatProps> = ({
             </button>
 
             {/* Clear Chat */}
-            <button
+            <button aria-label="Clear chat history"
               type="button"
               onClick={clearChat}
               className="p-1.5 rounded-lg text-muted hover:text-ink hover:bg-ink/5 transition-colors cursor-pointer"
@@ -464,7 +466,7 @@ export const InitiativeCopilotChat: React.FC<InitiativeCopilotChatProps> = ({
 
             {/* Layout Mode Toggles */}
             <div className="hidden sm:flex items-center border border-border rounded-lg p-0.5 bg-ink/[0.02]">
-              <button
+              <button aria-label="Dock to side panel"
                 type="button"
                 onClick={() => setMode('docked')}
                 className={`p-1 rounded text-xs transition-colors cursor-pointer ${
@@ -476,7 +478,7 @@ export const InitiativeCopilotChat: React.FC<InitiativeCopilotChatProps> = ({
               >
                 <PanelRight size={13} />
               </button>
-              <button
+              <button aria-label="Float window"
                 type="button"
                 onClick={() => setMode('floating')}
                 className={`p-1 rounded text-xs transition-colors cursor-pointer ${
@@ -488,7 +490,7 @@ export const InitiativeCopilotChat: React.FC<InitiativeCopilotChatProps> = ({
               >
                 <Minimize2 size={13} />
               </button>
-              <button
+              <button aria-label="Full canvas workspace"
                 type="button"
                 onClick={() => setMode('expanded')}
                 className={`p-1 rounded text-xs transition-colors cursor-pointer ${
@@ -752,7 +754,7 @@ export const InitiativeCopilotChat: React.FC<InitiativeCopilotChatProps> = ({
                 className="px-2 py-0.5 rounded-md bg-panel border border-border text-[10px] flex items-center gap-1.5 shadow-2xs"
               >
                 <span>{att.name}</span>
-                <button
+                <button aria-label="Remove attachment"
                   type="button"
                   onClick={() => removeAttachment(i)}
                   className="text-faint hover:text-error font-semibold"

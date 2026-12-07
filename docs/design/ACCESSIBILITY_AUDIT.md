@@ -100,6 +100,84 @@ TagInput/FileDropzone use labelled native controls; action errors are
 `role="alert"` and pending action buttons `aria-busy`; reduced motion is
 honoured globally.
 
+## Second pass (December 2026): legacy pages and their dialogs
+
+Scope: the pages the first pass did not scan, inside OS windows, plus every
+dialog, drawer and confirmation they open. Same method and harness
+(`frontend/tests/a11y.spec.ts`, axe-core injected from `require.resolve`,
+dark / light / high-contrast at 1440x900 and 390x844, demo mode,
+reduced motion, fail on serious/critical).
+
+| Area | Screens (axe) |
+| --- | --- |
+| Command Center | `/command` |
+| Flow / Agents | `/agents`; `/p/:id/agents` with the orchestration kernel and inspector; views Visual Graph, Execution Timeline, Agent Roster, Deliverables; inspector tabs Repair Loops, Skills, Protocols, Worktrees, Memory, Traces, Delegations (desktop) |
+| Marketplace | `/marketplace` |
+| Admin Ops | `/admin` tabs overview, LLM (catalog, routing, providers, cost, table view), prompts, optimization, health |
+| Planning | `/p/:id/initiatives`; initiative overview, board, sprints, agent runs, roadmap, graph, releases, activity, integrations, analytics |
+| Other pages | Reviews list + detail, History, Files, Launch, Onboarding |
+| Dialogs / drawers | Flow agent inspector drawer, artifact preview; marketplace starter details, publish; LLM prompt playground, assign model; initiative requirements survey (from the initiative and from the list), copilot, media drawer; board task detail, create task, dependencies; new sprint, add sprint task; roadmap epic; agent payload; graph diagnostics; release changelog, release manage; activity event drawer, export; analytics export; integration configure drawer, webhooks; reviews quick backlog; history inspect run, trigger run; files new file, delete confirmation |
+
+390 new scans (528 in total with the first pass) and 7 new keyboard tests.
+
+### Results (second-pass screens only)
+
+axe instances (rule x screen x theme x viewport, nodes in brackets). "Before"
+is each screen's first scan: page scans ran on the unchanged code; most
+dialog scans were first run after the shared dialog fixes had started, so
+their "before" undercounts.
+
+| Impact | Before | After |
+| --- | --- | --- |
+| Critical | 111 (123 nodes) | 0 |
+| Serious | 155 (404 nodes) | 0 |
+| Moderate | 309 (333 nodes) | 0 |
+| Minor | 30 (30 nodes) | 0 |
+
+The full run (`os-shell.spec.ts` + `a11y.spec.ts`) reports no violation of
+any impact on any of the 528 scans.
+
+### Findings
+
+| # | Screen | Issue | WCAG | Severity | Status |
+| --- | --- | --- | --- | --- | --- |
+| 21 | Admin LLM, activity, integrations, analytics, marketplace, reviews filters | `<select>` without a name. All. | 4.1.2, 1.3.1 | Critical | Fixed: `aria-label`s |
+| 22 | Admin LLM view switcher | `tablist` contained non-tab buttons (grid/table toggles). | 4.1.2 | Critical | Fixed: tablist wraps only the tabs; toggles are named `aria-pressed` buttons |
+| 23 | Roadmap export, ~40 dialog close / clear-search / toolbar icon buttons (planning, survey, copilot, releases, integrations, activity, analytics, reviews, marketplace bookmarks) | Icon-only buttons without a name. | 4.1.2 | Critical | Fixed: named from the existing `title` or as Close / Clear search / Dismiss |
+| 24 | Integrations webhooks | Read-only URL field without a label. | 1.3.1 | Critical | Fixed |
+| 25 | Marketplace, initiatives list, reviews list, kanban cards | Whole card was `role="button"` containing buttons (nested interactive; screen readers flatten the card). | 4.1.2 | Serious | Fixed: card stays a pointer target; the title (or its Open/Inspect button) is the keyboard entry point; kanban uses only the drag *listeners*, not dnd-kit's `role=button` attributes |
+| 26 | Admin optimization, timeline chips, starter header, survey, dependency/roadmap/review chips, copilot and payload meta text, code blocks | Text contrast 1.1-4.4:1: hue-coloured text, `opacity-*` dimmed text, `text-muted` on `bg-ink` code blocks (light-on-light in dark theme), status colours on their own tints. | 1.4.3 | Serious | Fixed: tokens (light accent `#923808`, success `#03664a`, warning `#874104`, info `#035889`, error `#961616`, agent-integration deepened; dark error `#f88a84`, dark faint `#a39b90`), code blocks `bg-panel-alt text-ink`, no opacity on text |
+| 27 | Command Center | "approvals" link identified by colour only (2.2:1 against body text). | 1.4.1 | Serious | Fixed: underlined |
+| 28 | Launch | `aria-label` on a role-less `div` (3D canvas host). | 4.1.2 | Serious | Fixed: `role="img"` |
+| 29 | Kernel inspector panels, deliverables, LLM tables/telemetry, payload, changelog, release notes, activity log, analytics export, history log, epic details, review backlog | Scrollable regions unreachable by keyboard. | 2.1.1 | Serious | Fixed: focusable named regions with a focus ring |
+| 30 | Agents, files, launch, initiative layout, sprints, roadmap, analytics, admin | Page `<main>` nested in the OS window (duplicate / non-top-level main; `tabpanel` on `<main>`). | 1.3.1 | Moderate | Fixed: plain containers; admin panel is a `div role=tabpanel` |
+| 31 | Initiative tabs, LLM, history, marketplace, kanban, graph, reviews, overview, dialogs | Skipped heading levels (each tab had its own h1 or started at h3/h4). | 1.3.1 | Moderate | Fixed: sr-only h2 per initiative view, tab headers h2, dialog titles h2, sections h3 |
+| 32 | Onboarding | No `main` landmark; content outside landmarks. | 1.3.1 | Moderate | Fixed: `<main>`, h1 is the page title |
+| 33 | Admin overview..health | `role=tabpanel` not allowed on `<main>`. | 4.1.2 | Minor | Fixed (#30) |
+
+Keyboard (found by the scripted walkthroughs; all fixed):
+
+| # | Where | Issue | WCAG | Fix |
+| --- | --- | --- | --- | --- |
+| K1 | Every page dialog and drawer (34 of them) and `ui/Dialog`, `ui/Drawer` | Focus stayed behind the dialog, Tab walked the page, Escape did nothing in most, focus was not restored on close; several had no `aria-modal` / name; some had no dialog role at all (survey and its sub-dialogs, blueprint modal, starter dialogs, review backlog). | 2.1.2, 2.4.3, 4.1.2 | `useModalDialog` (focus in, Tab trap, Escape for the topmost dialog only, restore) and `ModalFocus` (drop-in for existing dialog markup); every dialog labelled and `aria-modal` |
+| K2 | Kanban board | Drag and drop was the only way to move a card. | 2.1.1, 2.5.7 | Alt+Left/Right on a card title moves it one column (announced politely, focus follows the card); the task dialog's Status field is the single-pointer alternative. Roadmap has no drag and drop (epics open from buttons). |
+| K3 | Agents view tabs, kernel inspector tabs, admin sections, LLM views, initiative views (`ui/Tabs`) | Every tab a tab stop, no arrow keys. | 2.1.1 (ARIA tabs) | Roving tabindex, arrows/Home/End select; focus stays on the selected tab when selecting navigates |
+| K4 | Activity feed | Events opened only on a click on the article. | 2.1.1 | Event title is a button |
+| K5 | Files list | Download/Delete row actions were `display:none` until hover. | 2.1.1 | Always in the tab order, shown on hover or focus |
+| K6 | Agent roster | Eight identical "INSPECT" buttons. | 2.4.6 | "Inspect <agent>" |
+
+Component tests: `src/pages/pages.a11y.test.tsx` (ModalFocus trap/Escape/
+restore and stacking, `ui/Tabs` roving, Admin Ops tabs, CreateSprintModal,
+AgentPayloadModal, Kanban Alt+Arrow move without nested interactive; all with
+vitest-axe) and `src/components/ui/uiPrimitives.test.tsx` (stacked
+Dialog/Drawer Escape).
+
+What remains for these pages: see "Not covered" (real screen readers, axe
+"incomplete" contrast over blur/gradients, live-data states, unopened states).
+The decorative card-level click handlers remain pointer conveniences
+(eslint `jsx-a11y/click-events-have-key-events` warnings) with a keyboard
+equivalent inside each card.
+
 ## Not covered
 
 - **Real screen readers.** VoiceOver, NVDA, JAWS and TalkBack cannot be run in
@@ -116,12 +194,14 @@ honoured globally.
   edges have keyboard equivalents (above) but no on-screen alternative for
   switch users other than maximise/tile (2.5.7 Dragging Movements is met by the
   maximise/tile buttons and the keyboard shortcuts, not by a dedicated control).
-- **Live backend states:** scans use demo mode. Pages whose content depends on
-  real data (long tables, error states, initiatives, admin) and the other
-  legacy pages (Command Center, Flow, Marketplace, LLM management, admin
-  console, PM pages) were not scanned.
-- **States behind interactions on legacy pages** (their own modals and menus)
-  were not opened; only their initial render inside a window was scanned.
+- **Live backend states:** scans use demo mode. Long real tables, error and
+  empty states, and live-only views (`ProjectHistory`, admin MFA gate, real
+  review runs) were not scanned.
+- **Not every interactive state of the second-pass pages** was opened: the
+  scans cover each page's initial render, its view/tab variants and one
+  instance of every dialog, drawer and confirmation listed below. Toasts,
+  hover cards, the 3D topology view (WebGL) and the requirements survey's
+  later wizard steps were not scanned.
 - The landing page and `src/vendor/**` are out of scope (owned elsewhere).
 
 ## Running it
@@ -129,7 +209,7 @@ honoured globally.
 ```bash
 cd frontend
 npx vite --port 3802 --strictPort &
-FORGE_BASE_URL=http://localhost:3802 npm run test:e2e -- tests/a11y.spec.ts --reporter=list
+FORGE_BASE_URL=http://localhost:3802 npm run test:e2e -- tests/a11y.spec.ts --workers=4 --reporter=list
 # all violations as JSON lines:
 A11Y_REPORT=/tmp/a11y.jsonl FORGE_BASE_URL=http://localhost:3802 npm run test:e2e -- tests/a11y.spec.ts --reporter=list
 ```

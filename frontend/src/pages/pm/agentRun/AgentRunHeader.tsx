@@ -77,14 +77,14 @@ export function AgentRunHeader({
               </span>
             </div>
 
-            <h1 className="text-xl sm:text-2xl font-semibold text-ink tracking-tight flex items-center gap-2">
+            <h2 className="text-xl sm:text-2xl font-semibold text-ink tracking-tight flex items-center gap-2">
               <Bot className="text-agent-integration shrink-0" size={24} />
               <span>Agent Pipeline Runs</span>
               <span className="text-faint font-normal">/</span>
               <span className="text-muted font-medium text-lg sm:text-xl truncate">
                 {initiative.name || "Active Workflow"}
               </span>
-            </h1>
+            </h2>
 
             <p className="text-xs text-muted max-w-2xl line-clamp-1">
               {initiative.vision ||

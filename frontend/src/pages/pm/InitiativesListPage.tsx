@@ -285,15 +285,7 @@ function InitiativeCard({
   return (
     <motion.div variants={itemVariants} className="flex flex-col h-full">
       <div
-        role="button"
-        tabIndex={0}
         onClick={onOpen}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onOpen();
-          }
-        }}
         className="group relative flex flex-col justify-between h-full cursor-pointer bg-panel border border-border hover:border-border rounded-2xl p-6 text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-border"
       >
         <div>
@@ -343,6 +335,7 @@ function InitiativeCard({
           </span>
           <button
             type="button"
+            aria-label={`Open ${initiative.name} board`}
             className="h-8 px-4 border border-glass-border bg-glass hover:bg-ink/10 text-ink font-medium text-xs rounded-pill flex items-center gap-1.5 transition-transform duration-150 active:scale-95 cursor-pointer"
           >
             <span>Open Board</span>
@@ -366,15 +359,7 @@ function InitiativeListRow({
   return (
     <motion.li variants={itemVariants} className="list-none mb-2.5">
       <div
-        role="button"
-        tabIndex={0}
         onClick={onOpen}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onOpen();
-          }
-        }}
         className="group relative flex flex-col md:flex-row md:items-center justify-between gap-4 cursor-pointer bg-panel hover:border-border border border-border rounded-2xl p-4 text-left transition-all duration-200 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-border"
       >
         <div className="flex items-center gap-4 min-w-0 flex-1">
@@ -394,9 +379,9 @@ function InitiativeListRow({
                 <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} />
                 {badge.label}
               </span>
-              <h4 className="text-sm font-semibold text-ink group-hover:text-accent transition-colors truncate">
+              <h3 className="text-sm font-semibold text-ink group-hover:text-accent transition-colors truncate">
                 {initiative.name}
-              </h4>
+              </h3>
             </div>
 
             <p className="mt-1 text-xs text-muted truncate max-w-xl leading-relaxed">
@@ -423,6 +408,7 @@ function InitiativeListRow({
 
           <button
             type="button"
+            aria-label={`Inspect ${initiative.name}`}
             className="h-8 px-4 bg-ink text-on-ink hover:bg-ink text-xs font-semibold rounded-full flex items-center gap-1 transition-transform duration-150 active:scale-95 cursor-pointer shadow-xs"
           >
             <span>Inspect</span>

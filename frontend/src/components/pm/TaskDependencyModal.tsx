@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { PMTask } from "../../lib/types/api";
 import { normalizePriority, PRIORITY_CONFIG } from "../../pages/pm/KanbanTab";
+import { ModalFocus } from "../ui/ModalFocus";
 
 export interface TaskDependencyModalProps {
   isOpen: boolean;
@@ -126,6 +127,7 @@ export const TaskDependencyModal: React.FC<TaskDependencyModalProps> = ({
         className="w-full max-w-2xl glass-card rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden border border-border"
         onClick={(e) => e.stopPropagation()}
       >
+        <ModalFocus onClose={onClose} />
         {/* Modal Header */}
         <div className="px-6 py-4 glass-header flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -283,7 +285,7 @@ export const TaskDependencyModal: React.FC<TaskDependencyModalProps> = ({
                           )}
 
                           {dep.assigned_agent && (
-                            <span className="text-xs text-faint">
+                            <span className="text-xs text-muted">
                               @{dep.assigned_agent.replace("_agent", "")}
                             </span>
                           )}
@@ -296,7 +298,7 @@ export const TaskDependencyModal: React.FC<TaskDependencyModalProps> = ({
 
                       <div className="flex items-center gap-1.5 shrink-0">
                         {onSelectTask && (
-                          <button
+                          <button aria-label="View task on board"
                             type="button"
                             onClick={() => onSelectTask(dep.id)}
                             title="View task on board"

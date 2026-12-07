@@ -60,9 +60,9 @@ export const InitiativeNode: React.FC<NodeProps<GraphNodePayload>> = ({ data, se
         </span>
       </div>
 
-      <h4 className="font-display text-xs font-semibold text-ink line-clamp-2 leading-tight">
+      <h3 className="font-display text-xs font-semibold text-ink line-clamp-2 leading-tight">
         {data.title || data.label}
-      </h4>
+      </h3>
 
       {data.density !== "compact" && data.description && (
         <p className="mt-1.5 text-[11px] text-faint line-clamp-2 leading-relaxed">

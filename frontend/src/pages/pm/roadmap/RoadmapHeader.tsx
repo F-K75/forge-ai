@@ -74,10 +74,10 @@ export function RoadmapHeader({
               </span>
             </div>
 
-            <h1 className="text-xl sm:text-2xl font-semibold text-ink tracking-tight flex items-center gap-2">
+            <h2 className="text-xl sm:text-2xl font-semibold text-ink tracking-tight flex items-center gap-2">
               <Map size={24} className="text-accent shrink-0" />
               <span>{initiative.name}</span>
-            </h1>
+            </h2>
 
             {initiative.vision && (
               <p className="text-xs sm:text-sm text-muted max-w-3xl line-clamp-2 leading-relaxed">
@@ -100,7 +100,7 @@ export function RoadmapHeader({
             </button>
 
             <button
-              id="btn-export-roadmap"
+              id="btn-export-roadmap" aria-label="Export plan"
               type="button"
               onClick={onExportRoadmap}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl border border-border hover:bg-ink/5 text-ink transition-colors cursor-pointer"

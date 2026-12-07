@@ -378,7 +378,7 @@ export default function ReviewDetailPage() {
  ? "GATE VERDICT: GO_WITH_FIXES — CONDITIONAL PASS"
  : "AUDIT IN PROGRESS — EXECUTING AGENT AST PIPELINES"}
               </div>
- <div className="mt-0.5 text-xs opacity-90 leading-relaxed">
+ <div className="mt-0.5 text-xs leading-relaxed">
                 {fallbackData?.consolidated?.summary ||
                   (isGo
  ? "Code snapshot passed all static checks, vulnerability scanning, and complexity limits."
@@ -505,7 +505,7 @@ export default function ReviewDetailPage() {
                   </div>
 
                   <div>
- <h4 className=" text-xs font-semibold text-ink truncate">{humanName}</h4>
+ <h3 className=" text-xs font-semibold text-ink truncate">{humanName}</h3>
  <div className="text-[11px] text-muted">
  Issues flagged: <span className="font-mono tabular-nums text-ink">{issues}</span>
                     </div>

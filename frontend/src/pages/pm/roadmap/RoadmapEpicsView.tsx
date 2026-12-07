@@ -134,7 +134,7 @@ export function RoadmapEpicsView({
                     </div>
 
                     <div className="flex items-center gap-1.5 border-l border-border-soft pl-3">
-                      <button
+                      <button aria-label="View Epic Details"
                         type="button"
                         onClick={() => onSelectEpic(epic)}
                         className="p-1.5 text-faint hover:text-accent rounded-lg hover:bg-ink/5 transition-colors cursor-pointer"

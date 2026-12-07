@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Plus, X } from "lucide-react";
 import type { PMTask } from "../../../lib/types/api";
+import { ModalFocus } from "../../../components/ui/ModalFocus";
 
 interface CreateSprintTaskModalProps {
   isOpen: boolean;
@@ -56,8 +57,10 @@ export const CreateSprintTaskModal: React.FC<CreateSprintTaskModalProps> = ({
       role="dialog"
       aria-modal="true"
       id="create-sprint-task-dialog"
+      aria-labelledby="create-sprint-task-dialog-title"
       className="fixed inset-0 z-50 bg-base/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
     >
+      <ModalFocus onClose={onClose} />
       <div
         id="create-sprint-task-modal-content"
         className="w-full max-w-lg rounded-2xl bg-panel border border-border p-6 shadow-2xl space-y-5 animate-in zoom-in-95 duration-150"
@@ -69,15 +72,15 @@ export const CreateSprintTaskModal: React.FC<CreateSprintTaskModalProps> = ({
               <Plus size={16} />
             </div>
             <div>
-              <h3 className="text-sm font-medium text-ink">
+              <h2 id="create-sprint-task-dialog-title" className="text-sm font-medium text-ink">
                 ADD TASK TO SPRINT {sprintNumber}
-              </h3>
+              </h2>
               <p className="text-[11px] text-muted">
                 Commit new work deliverable to current active cycle
               </p>
             </div>
           </div>
-          <button
+          <button aria-label="Close"
             id="close-create-task-modal-btn"
             type="button"
             onClick={onClose}

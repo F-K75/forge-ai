@@ -11,6 +11,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import type { GraphDiagnostics } from "./graphTypes";
+import { ModalFocus } from "../../../components/ui/ModalFocus";
 
 interface GraphDiagnosticsModalProps {
   isOpen: boolean;
@@ -34,6 +35,7 @@ export const GraphDiagnosticsModal: React.FC<GraphDiagnosticsModalProps> = ({
       aria-labelledby="diagnostics-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-base/70 backdrop-blur-sm animate-in fade-in duration-200"
     >
+      <ModalFocus onClose={onClose} />
       <div className="relative w-full max-w-2xl rounded-2xl border border-inlay bg-panel-alt shadow-2xl text-xs overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-inlay p-4 bg-inlay/40">

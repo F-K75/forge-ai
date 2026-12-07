@@ -28,6 +28,7 @@ import { useBuildStore } from "../store/buildStore";
 import { LIVE_MODE } from "../lib/env";
 import { buildsApi, projectsApi } from "../lib/api";
 import { useActiveProject } from "../hooks/useActiveProject";
+import { ModalFocus } from "../components/ui/ModalFocus";
 
 export interface VirtualFile {
   path: string;
@@ -67,14 +68,14 @@ export default function App() {
           Agent Fleet Active
         </span>
       </header>
-      <main className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
         {pipeline.map((agent) => (
           <div key={agent} className="p-5 rounded-xl bg-panel border border-border shadow-apple">
             <h3 className="font-display font-semibold text-sm text-ink">{agent}</h3>
             <p className="text-xs font-sans text-muted mt-1">Autonomous worker initialized with frontier model weights.</p>
           </div>
         ))}
-      </main>
+      </div>
     </div>
   );
 }`,
@@ -848,7 +849,7 @@ export default function FilesPage() {
                             </button>
 
                             <div className="flex items-center gap-1 shrink-0 ml-1">
-                              <span className="text-[10px] text-faint tabular-nums group-hover:hidden">
+                              <span className="text-[10px] text-muted tabular-nums group-hover:hidden">
                                 {file.size}
                               </span>
 
@@ -858,7 +859,7 @@ export default function FilesPage() {
                                   e.stopPropagation();
                                   handleDownloadFile(file);
                                 }}
-                                className="hidden group-hover:inline-flex p-1 rounded hover:bg-base text-muted hover:text-ink cursor-pointer"
+                                className="inline-flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 p-1 rounded hover:bg-base text-muted hover:text-ink cursor-pointer"
                                 title="Download file"
                                 aria-label={`Download ${file.name}`}
                               >
@@ -872,7 +873,7 @@ export default function FilesPage() {
                                   setFileToDelete(file);
                                   setDeleteConfirmOpen(true);
                                 }}
-                                className="hidden group-hover:inline-flex p-1 rounded hover:bg-error/10 hover:text-error text-muted cursor-pointer"
+                                className="inline-flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 p-1 rounded hover:bg-error/10 hover:text-error text-muted cursor-pointer"
                                 title="Delete file"
                                 aria-label={`Delete ${file.name}`}
                               >
@@ -911,7 +912,7 @@ export default function FilesPage() {
         </aside>
 
         {/* Right: Monaco Editor Stage */}
-        <main className="flex flex-col min-h-0 bg-panel">
+        <div className="flex flex-col min-h-0 bg-panel">
           {/* Breadcrumb & Editor Actions Toolbar */}
           <div className="flex flex-wrap items-center justify-between px-4 py-2.5 border-b border-border bg-panel-alt gap-2">
             <div className="flex items-center gap-2.5 text-xs font-mono min-w-0">
@@ -1008,7 +1009,7 @@ export default function FilesPage() {
               </span>
             </div>
           </footer>
-        </main>
+        </div>
       </div>
 
       {/* 5. Create File Modal */}
@@ -1025,6 +1026,7 @@ export default function FilesPage() {
               exit={{ scale: 0.96, opacity: 0 }}
               transition={{ duration: 0.15 }}
             >
+              <ModalFocus onClose={() => setNewFileModalOpen(false)} />
               <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-panel-alt">
                 <div className="flex items-center gap-2 font-display font-semibold text-sm text-ink">
                   <FilePlus size={16} className="text-accent" />
@@ -1116,6 +1118,7 @@ export default function FilesPage() {
               exit={{ scale: 0.96, opacity: 0 }}
               transition={{ duration: 0.15 }}
             >
+              <ModalFocus onClose={() => setDeleteConfirmOpen(false)} />
               <div className="px-5 py-4 border-b border-border bg-panel-alt flex items-center justify-between">
                 <span className="font-display font-semibold text-sm text-ink">
                   Confirm File Deletion

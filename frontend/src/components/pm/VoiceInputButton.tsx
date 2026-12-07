@@ -239,7 +239,7 @@ export const VoiceInputButton: React.FC<VoiceInputButtonProps> = ({
               </span>
             </div>
 
-            <button
+            <button aria-label="Cancel voice input"
               type="button"
               onClick={handleCancel}
               className="text-[10px] font-semibold text-faint hover:text-ink uppercase"

@@ -265,7 +265,7 @@ export default function OptimizationDashboard() {
           <select
             value={days}
             onChange={(e) => setDays(parseInt(e.target.value, 10))}
-            className="rounded bg-ink px-2 py-1 text-muted"
+            className="rounded border border-border bg-panel px-2 py-1 text-ink"
           >
             <option value={7}>7 days</option>
             <option value={30}>30 days</option>

@@ -38,9 +38,9 @@ export const GraphHeader: React.FC<GraphHeaderProps> = ({
           <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent/15 text-accent shadow-xs">
             <Network size={15} aria-hidden="true" />
           </span>
-          <h1 className="font-display text-base font-semibold text-ink tracking-tight">
+          <h2 className="font-display text-base font-semibold text-ink tracking-tight">
             Dependency & Lineage Graph
-          </h1>
+          </h2>
           <span className="rounded-full bg-accent/10 px-2.5 py-0.5 text-[11px] font-mono font-medium text-accent border border-accent/20">
             {diagnostics.totalNodes} nodes · {diagnostics.totalEdges} edges
           </span>
