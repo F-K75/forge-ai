@@ -85,6 +85,21 @@ describe('LandingPage', () => {
     expect(screen.queryByRole('region', { name: 'Approval: Release to production' })).toBeNull()
     expect(screen.getByText('Approved. Written to the audit log.')).toBeInTheDocument()
     expect(screen.getByText('Sample run. Approve or Reject changes this page only.')).toBeInTheDocument()
+    // The decision is announced, and focus does not fall back to <body> when the buttons go.
+    expect(screen.getByRole('status')).toHaveTextContent(/^Approved\. Written to the sample audit log/)
+    expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Sample delivery gate and audit log' }))
+  })
+
+  it('keeps the billing radio group to one tab stop and moves it with the arrow keys', () => {
+    renderPage()
+    const monthly = screen.getByRole('radio', { name: /Monthly/ })
+    const yearly = screen.getByRole('radio', { name: /Yearly/ })
+    expect(monthly).toHaveAttribute('tabindex', '0')
+    expect(yearly).toHaveAttribute('tabindex', '-1')
+    fireEvent.keyDown(monthly, { key: 'ArrowRight' })
+    expect(yearly).toHaveAttribute('aria-checked', 'true')
+    expect(yearly).toHaveAttribute('tabindex', '0')
+    expect(document.activeElement).toBe(yearly)
   })
 
   it('shows every skill domain with counts that add up to 104', () => {

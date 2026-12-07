@@ -38,6 +38,9 @@
 .fl-link { color: var(--sc-ink); text-decoration: underline; text-decoration-color: color-mix(in oklab, var(--sc-accent) 70%, transparent); }
 .fl-link:hover { text-decoration-color: var(--sc-accent); }
 .fl :focus-visible { outline: 2px solid var(--sc-accent); outline-offset: 3px; border-radius: 6px; }
+/* Programmatic focus targets (skip link, Assemble) are not controls: no ring. */
+.fl :is(main, .fl-status__h):focus { outline: none; }
+.fl-gate { border-radius: 12px; }
 
 .fl-skip {
   position: fixed; left: 1rem; top: 0.6rem; z-index: 60;
@@ -171,7 +174,7 @@
   font-size: 1.05rem; line-height: 1.5; color: var(--sc-ink);
 }
 .fl-composer__input::placeholder { color: var(--sc-ink-soft); }
-.fl-composer .fl-composer__input:focus-visible { outline: none; }
+.fl-composer .fl-composer__input:focus-visible { outline: 2px solid var(--sc-accent); outline-offset: 4px; border-radius: 6px; }
 .fl-composer__row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 0.6rem; }
 .fl-composer__hint { font-size: 0.78rem; color: var(--sc-ink-soft); }
 .fl-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.45rem; }
@@ -291,8 +294,10 @@
 .fl-domain__name { font-size: 1.05rem; font-weight: 600; letter-spacing: -0.01em; }
 .fl-domain__skills { margin-top: auto; display: grid; gap: 0.35rem; font-size: 0.76rem; color: var(--sc-ink-soft); }
 .fl-rail__end { width: clamp(15rem, 22vw, 20rem); align-self: center; padding-left: 1rem; }
+/* Cards still to come sit a little low and settle as the rail reaches them.
+   Position, not opacity: a dimmed card's small type fell under 4.5:1. */
 @media (prefers-reduced-motion: no-preference) {
-  .fl-domain { opacity: clamp(0.55, calc(1 + (var(--sc-p, 0) * 3.6) - (var(--i, 0) * 0.32)), 1); }
+  .fl-domain { transform: translateY(calc(clamp(0, (var(--i, 0) * 0.32) - (var(--sc-p, 0) * 3.6), 1) * 1.75rem)); }
 }
 
 /* ------------------------------------------------------------- gateway -- */
@@ -306,12 +311,26 @@
 .fl-route { display: grid; grid-template-columns: minmax(0, 1fr) minmax(6rem, 1.2fr) minmax(0, 1fr); align-items: center; gap: 1.5rem; max-width: 64rem; }
 .fl-route__h { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--sc-ink-soft); margin-bottom: 0.8rem; }
 .fl-route__col ul { display: grid; gap: 0.3rem; font-size: 1.05rem; }
-.fl-route__col li { color: color-mix(in oklab, var(--sc-ink) 46%, var(--sc-canvas)); transition: color 200ms var(--sc-ease-out); }
+/* Unlit entries stay at the readable soft ink; the request lights them to full
+   ink and draws an accent tick beside each one it has reached. */
+.fl-route__col li {
+  position: relative; padding-left: 0.9rem;
+  color: var(--sc-ink-soft); transition: color 200ms var(--sc-ease-out);
+}
+.fl-route__col li::before {
+  content: ""; position: absolute; left: 0; top: 50%; width: 0.3rem; height: 0.3rem; margin-top: -0.15rem; border-radius: 50%;
+  background: var(--sc-accent); opacity: 0; transform: scale(0.4);
+  transition: opacity 200ms var(--sc-ease-out), transform 200ms var(--sc-ease-out);
+}
 .fl-route__col .fl-note { margin-top: 0.9rem; }
 [data-hop="1"] [data-col="1"] li,
 [data-hop="2"] [data-col="1"] li,
 [data-hop="3"] li,
 [data-hop="all"] li { color: var(--sc-ink); }
+[data-hop="1"] [data-col="1"] li::before,
+[data-hop="2"] [data-col="1"] li::before,
+[data-hop="3"] li::before,
+[data-hop="all"] li::before { opacity: 1; transform: none; }
 .fl-route__line { width: 100%; height: 9rem; overflow: visible; }
 .fl-route__line path {
   fill: none; stroke: var(--sc-accent); stroke-width: 3; vector-effect: non-scaling-stroke;

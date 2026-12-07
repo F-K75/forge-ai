@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   A2UI_CATALOG,
@@ -149,9 +149,27 @@ export default function LandingPage() {
     setDecidedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
   };
 
+  // Deciding removes the Approve / Reject buttons, so focus would fall back to
+  // <body>. Hand it to the gate window, whose log now holds the decision.
+  const gateRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (gate !== "waiting") gateRef.current?.focus({ preventScroll: true });
+  }, [gate]);
+
   const goAssemble = () => {
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     document.getElementById("product")?.scrollIntoView({ behavior: reduce ? "auto" : "smooth" });
+    // Keyboard and screen reader users follow the scroll to the assembled workspace.
+    document.getElementById("fl-assemble-h")?.focus({ preventScroll: true });
+  };
+
+  const onBillingKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    // Radio group pattern: arrows move the choice, one tab stop for the group.
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
+    e.preventDefault();
+    const next = e.key === "Home" ? false : e.key === "End" ? true : !yearly;
+    setYearly(next);
+    e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')[next ? 1 : 0]?.focus();
   };
 
   const start = (e: FormEvent) => {
@@ -190,7 +208,7 @@ export default function LandingPage() {
         </div>
       </header>
 
-      <main id="main">
+      <main id="main" tabIndex={-1}>
         {/* 1 · INTENT: natural-flow hero, independent planes at depth */}
         <section className="fl-hero" data-sc-act="flow" data-fl-hero aria-labelledby="fl-h1">
           <div className="fl-hero__planes">
@@ -272,7 +290,7 @@ export default function LandingPage() {
                 </button>
               </div>
             </form>
-            <ul className="fl-chips" aria-label="Suggestions">
+            <ul className="fl-chips" aria-label="Sample prompts">
               {INTENTS.map((s) => (
                 <li key={s}>
                   <button type="button" className="fl-chip" aria-pressed={intent === s} onClick={() => setIntent(s)}>
@@ -289,10 +307,11 @@ export default function LandingPage() {
           <div data-sc-stage className="fl-assemble">
             <div className="fl-status" data-sc-cue="0.14 1 0.08 0">
               <div>
-                <h2 id="fl-assemble-h" className="fl-status__h">
+                <h2 id="fl-assemble-h" className="fl-status__h" tabIndex={-1}>
                   Windows assembled around your prompt
                 </h2>
-                <p className="fl-status__meta" aria-live="polite">
+                {/* Not a live region: the count follows the scroll and would chatter. */}
+                <p className="fl-status__meta">
                   <span className="fl-mono">{docked} of 4</span> · Sample session · {A2UI_CATALOG.version} · catalog of{" "}
                   {A2UI_CATALOG.components} components
                 </p>
@@ -338,9 +357,15 @@ export default function LandingPage() {
             </Window>
           </div>
           <div className="fl-govern__gate" data-sc-reveal="up" data-sc-reveal-at="0.4 0.56">
-            <Window title={gate === "waiting" ? "Gate: waiting" : `Gate: ${gate}`}>
-              <A2UISurface surfaceId="landing-gate" components={gateUi} onAction={onGate} />
-            </Window>
+            <div ref={gateRef} tabIndex={-1} role="group" aria-label="Sample delivery gate and audit log" className="fl-gate">
+              <Window title={gate === "waiting" ? "Gate: waiting" : `Gate: ${gate}`}>
+                <A2UISurface surfaceId="landing-gate" components={gateUi} onAction={onGate} />
+              </Window>
+            </div>
+            {/* Announces the audit log's new entry; empty until a decision, so nothing is read on load. */}
+            <p role="status" className="sr-only" data-testid="gate-status">
+              {gate === "waiting" ? "" : `${gate === "approved" ? "Approved" : "Rejected"}. Written to the sample audit log at ${decidedAt}.`}
+            </p>
           </div>
         </section>
 
@@ -425,11 +450,11 @@ export default function LandingPage() {
               Credits, not seats.
             </h2>
             <p className="fl-body">Agent runs consume credits. No credit card to start. Yearly billing costs ten months.</p>
-            <div className="fl-toggle" role="radiogroup" aria-label="Billing period">
-              <button type="button" role="radio" aria-checked={!yearly} onClick={() => setYearly(false)}>
+            <div className="fl-toggle" role="radiogroup" aria-label="Billing period" onKeyDown={onBillingKey}>
+              <button type="button" role="radio" aria-checked={!yearly} tabIndex={yearly ? -1 : 0} onClick={() => setYearly(false)}>
                 Monthly
               </button>
-              <button type="button" role="radio" aria-checked={yearly} onClick={() => setYearly(true)}>
+              <button type="button" role="radio" aria-checked={yearly} tabIndex={yearly ? 0 : -1} onClick={() => setYearly(true)}>
                 Yearly
               </button>
             </div>
