@@ -323,7 +323,66 @@ SCREENS.push(
   ...(['board', 'sprints', 'agent-runs', 'roadmap', 'graph', 'releases', 'activity', 'integrations', 'analytics'] as const).map(
     (tab): Screen => ({ name: `page initiative ${tab}`, open: (page) => legacy(page, `${INIT}/${tab}`) }),
   ),
+  ...(
+    [
+      ['initiative survey', INIT, (w: Loc) => w.getByRole('button', { name: /Survey & Architecture/ })],
+      ['initiative copilot', INIT, (w: Loc) => w.getByRole('button', { name: 'Ask Copilot', exact: true })],
+      ['initiative media drawer', INIT, (w: Loc) => w.getByRole('button', { name: /Media Intelligence/ })],
+      ['board task detail', `${INIT}/board`, (w: Loc) => w.locator('[id^="kanban-task-title-"]').first()],
+      ['board create task', `${INIT}/board`, (w: Loc) => w.getByRole('button', { name: /^Add task to / }).first()],
+      ['board dependencies', `${INIT}/board`, (w: Loc) => w.locator('[id^="kanban-link-deps-btn-"]').first()],
+      ['sprints new sprint', `${INIT}/sprints`, (w: Loc) => w.getByRole('button', { name: /New sprint|Plan First Sprint/ }).first()],
+      ['sprints add task', `${INIT}/sprints`, (w: Loc) => w.getByRole('button', { name: /^Add (First )?Task/ }).first()],
+      ['roadmap epic', `${INIT}/roadmap`, (w: Loc) => w.locator('#roadmap-view-container button').first()],
+      ['agent runs payload', `${INIT}/agent-runs`, (w: Loc) => w.getByRole('button', { name: /^Inspect .* payload$/ }).first()],
+      ['graph diagnostics', `${INIT}/graph`, (w: Loc) => w.getByRole('button', { name: /Diagnostics/ }).first()],
+      ['releases changelog', `${INIT}/releases`, (w: Loc) => w.locator('#btn-export-changelog')],
+      ['releases manage', `${INIT}/releases`, (w: Loc) => w.locator('[id^="btn-inspect-release-"]').first()],
+      ['activity export', `${INIT}/activity`, (w: Loc) => w.locator('#btn-export-activity')],
+      ['activity event', `${INIT}/activity`, (w: Loc) => w.getByRole('button', { name: /^Inspect: / }).first()],
+      ['analytics export', `${INIT}/analytics`, (w: Loc) => w.locator('#btn-export-analytics')],
+      ['integrations webhooks', `${INIT}/integrations`, (w: Loc) => w.locator('#btn-open-webhooks-modal')],
+      ['integrations configure', `${INIT}/integrations`, (w: Loc) => w.getByRole('button', { name: /^(Configure|Connect)$/ }).first()],
+    ] as const
+  ).map(
+    ([name, path, opener]): Screen => ({
+      name: `dialog ${name}`,
+      open: async (page) => {
+        await legacy(page, path)
+        await opener(legacyWin(page)).click()
+        await expect(modal(page)).toBeVisible()
+      },
+    }),
+  ),
+  {
+    name: 'dialog initiatives survey',
+    open: async (page) => {
+      await legacy(page, `${P}/initiatives`)
+      await legacyWin(page).getByRole('textbox', { name: /Describe a product/ }).fill('Telehealth portal')
+      await legacyWin(page).getByRole('button', { name: /Guided Architecture Survey/ }).click()
+      await expect(modal(page)).toBeVisible()
+    },
+  },
   { name: 'page reviews list', open: (page) => legacy(page, '/reviews') },
+  { name: 'page review detail', open: (page) => legacy(page, '/reviews/run-forge-core-9a') },
+  ...(
+    [
+      ['reviews quick backlog', '/reviews', (w: Loc) => w.getByRole('button', { name: 'Quick Backlog' }).first()],
+      ['history inspect run', `${P}/history`, (w: Loc) => w.getByRole('button', { name: /^Inspect/ }).first()],
+      ['history trigger run', `${P}/history`, (w: Loc) => w.getByRole('button', { name: /Trigger Run/ })],
+      ['files new file', `${P}/files`, (w: Loc) => w.getByRole('button', { name: 'New File' })],
+      ['files delete file', `${P}/files`, (w: Loc) => w.getByRole('button', { name: /^Delete / }).first()],
+    ] as const
+  ).map(
+    ([name, path, opener]): Screen => ({
+      name: `dialog ${name}`,
+      open: async (page) => {
+        await legacy(page, path)
+        await opener(legacyWin(page)).click()
+        await expect(modal(page)).toBeVisible()
+      },
+    }),
+  ),
   { name: 'page history', open: (page) => legacy(page, `${P}/history`) },
   { name: 'page files', open: (page) => legacy(page, `${P}/files`) },
   { name: 'page launch', open: (page) => legacy(page, '/launch') },
@@ -555,6 +614,59 @@ test.describe('accessibility: keyboard (pages)', () => {
     await win.getByRole('tab', { name: /^Model catalog/ }).click()
     await dialogRoundTrip(page, win.getByRole('button', { name: /^Assign agent/ }).first(), modal(page), 5)
     await rovingTabs(page, win.getByRole('tablist', { name: 'Admin Ops sections' }))
+  })
+
+  test('kanban: task opens from the keyboard; Alt+Arrow moves it between columns (drag alternative)', async ({ page }) => {
+    await legacy(page, `${INIT}/board`)
+    const win = legacyWin(page)
+    const title = win.locator('#kanban-column-backlog [id^="kanban-task-title-"]').first()
+    const id = await title.getAttribute('id')
+    await dialogRoundTrip(page, title, modal(page))
+    await title.focus()
+    await page.keyboard.press('Alt+ArrowRight')
+    const moved = win.locator(`#kanban-column-ready #${id}`)
+    await expect(moved).toBeAttached()
+    await expect(moved).toBeFocused()
+    await expect(win.getByRole('status').filter({ hasText: /moved to Ready/ })).toBeAttached()
+    await page.keyboard.press('Alt+ArrowLeft')
+    await expect(win.locator(`#kanban-column-backlog #${id}`)).toBeFocused()
+  })
+
+  test('initiative: view tabs rove; copilot, media drawer and survey trap and restore focus', async ({ page }) => {
+    await legacy(page, INIT)
+    const win = legacyWin(page)
+    await dialogRoundTrip(page, win.getByRole('button', { name: 'Ask Copilot', exact: true }), modal(page))
+    await dialogRoundTrip(page, win.getByRole('button', { name: /Media Intelligence/ }).first(), modal(page))
+    await dialogRoundTrip(page, win.getByRole('button', { name: /Survey & Architecture/ }), modal(page))
+    await rovingTabs(page, win.getByRole('tablist', { name: 'Initiative views' }))
+  })
+
+  test('planning dialogs: sprints, releases, activity, analytics, integrations trap and restore focus', async ({ page }) => {
+    const cases: [string, (w: Loc) => Loc][] = [
+      [`${INIT}/sprints`, (w) => w.getByRole('button', { name: /New sprint|Plan First Sprint/ }).first()],
+      [`${INIT}/releases`, (w) => w.locator('#btn-export-changelog')],
+      [`${INIT}/releases`, (w) => w.locator('[id^="btn-inspect-release-"]').first()],
+      [`${INIT}/activity`, (w) => w.getByRole('button', { name: /^Inspect: / }).first()],
+      [`${INIT}/analytics`, (w) => w.locator('#btn-export-analytics')],
+      [`${INIT}/integrations`, (w) => w.locator('#btn-open-webhooks-modal')],
+      [`${INIT}/graph`, (w) => w.getByRole('button', { name: /Diagnostics/ }).first()],
+    ]
+    for (const [path, opener] of cases) {
+      await legacy(page, path)
+      await dialogRoundTrip(page, opener(legacyWin(page)), modal(page), 5)
+    }
+  })
+
+  test('reviews, history and files dialogs trap and restore focus', async ({ page }) => {
+    const cases: [string, (w: Loc) => Loc][] = [
+      ['/reviews', (w) => w.getByRole('button', { name: 'Quick Backlog' }).first()],
+      [`${P}/history`, (w) => w.getByRole('button', { name: /Trigger Run/ })],
+      [`${P}/files`, (w) => w.getByRole('button', { name: 'New File' })],
+    ]
+    for (const [path, opener] of cases) {
+      await legacy(page, path)
+      await dialogRoundTrip(page, opener(legacyWin(page)), modal(page), 5)
+    }
   })
 
   test('marketplace: cards open details from the keyboard; details and publish dialogs trap and restore focus', async ({ page }) => {

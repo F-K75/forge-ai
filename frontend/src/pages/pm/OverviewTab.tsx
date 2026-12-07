@@ -630,9 +630,9 @@ export default function OverviewTab() {
                         field.span ? "md:col-span-2" : ""
                       }`}
                     >
-                      <h4 className="text-[11px] font-semibold uppercase text-faint mb-1.5 tracking-wider">
+                      <h3 className="text-[11px] font-semibold uppercase text-faint mb-1.5 tracking-wider">
                         {field.label}
-                      </h4>
+                      </h3>
                       <p className="text-xs text-ink leading-relaxed font-medium whitespace-pre-wrap">
                         {field.value || "Not specified."}
                       </p>
@@ -644,10 +644,10 @@ export default function OverviewTab() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-border-soft pt-5">
                   {/* PRD Approvals */}
                   <div className="rounded-xl border border-border bg-ink/10 p-4">
-                    <h4 className="text-xs font-semibold uppercase text-muted mb-3 tracking-wide flex items-center gap-1.5">
+                    <h3 className="text-xs font-semibold uppercase text-muted mb-3 tracking-wide flex items-center gap-1.5">
                       <ThumbsUp size={12} strokeWidth={2.4} />
                       <span>PRD Spec Sign-Off</span>
-                    </h4>
+                    </h3>
                     <div className="space-y-2 mb-3 max-h-36 overflow-y-auto">
                       {approvals.length === 0 ? (
                         <p className="text-xs text-faint font-medium">
@@ -707,10 +707,10 @@ export default function OverviewTab() {
 
                   {/* PRD Comments */}
                   <div className="rounded-xl border border-border bg-ink/10 p-4">
-                    <h4 className="text-xs font-semibold uppercase text-muted mb-3 tracking-wide flex items-center gap-1.5">
+                    <h3 className="text-xs font-semibold uppercase text-muted mb-3 tracking-wide flex items-center gap-1.5">
                       <MessageSquare size={12} strokeWidth={2.4} />
                       <span>PRD Spec Notes</span>
-                    </h4>
+                    </h3>
                     <div className="space-y-2 mb-3 max-h-36 overflow-y-auto">
                       {comments.length === 0 ? (
                         <p className="text-xs text-faint font-medium">

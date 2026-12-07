@@ -19,7 +19,7 @@
   --ember-raised-high: 38 34 30;     /* #26221e hover on raised */
   --ember-ink: 243 239 233;          /* #f3efe9 warm white */
   --ember-ink-soft: 169 161 150;     /* #a9a196 tinted secondary ink */
-  --ember-ink-faint: 145 137 126;    /* #91897e faint text, ≥4.5:1 on raised */
+  --ember-ink-faint: 163 155 144;    /* #a39b90 faint text, ≥4.5:1 on raised and on ink/10 tints */
   --ember-accent: 255 122 46;        /* #ff7a2e */
   --ember-accent-hover: 255 150 92;  /* #ff965c */
   --ember-accent-ink: 22 11 4;       /* #160b04 text on solid accent */
@@ -58,17 +58,17 @@
   --secondary-container: rgba(28, 24, 20, 0.05);
 
   /* Semantic Status Colors (AA as text on paper surfaces) */
-  --success: 4 114 82;
-  --warning: 160 78 6;
+  --success: 3 102 74;                    /* #03664a: AA on paper and on its own 10-15% tints */
+  --warning: 135 65 4;                    /* #874104 */
   --error: 190 30 30;
-  --info: 3 105 161;
+  --info: 3 88 137;                       /* #035889 */
 
   /* Agent role hues (restrained; deeper on light paper for contrast) */
   --agent-architect: 59 97 150;
   --agent-business: 98 84 156;
   --agent-designer: 146 68 112;
   --agent-developer: 30 112 75;
-  --agent-integration: 24 109 117;
+  --agent-integration: 20 98 106;
   --agent-pm: 146 85 18;
 
   /* Interactive States */
@@ -141,7 +141,7 @@
   /* Status */
   --success: 52 199 120;
   --warning: 245 166 35;
-  --error: 244 96 90;
+  --error: 248 138 132;                   /* #f88a84: AA on dark surfaces and error tints */
   --info: 96 165 250;
 
   /* Agent role hues — desaturated so roles stay distinct without a rainbow */

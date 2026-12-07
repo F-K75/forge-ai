@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useRef, useCallback } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { ModalFocus } from "../../components/ui/ModalFocus";
 import toast from "react-hot-toast";
 import {
   ShieldCheck,
@@ -676,7 +677,7 @@ export default function ReviewsListPage() {
  className="h-7 w-full border border-border bg-panel pl-8 pr-7 text-xs text-ink placeholder:text-faint focus:outline-none focus:ring-1 focus:ring-border shadow-m3"
                 />
                 {search && (
-                  <button
+                  <button aria-label="Clear search"
  type="button"
  onClick={() => setSearch("")}
  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-ink"
@@ -727,7 +728,7 @@ export default function ReviewsListPage() {
                 </select>
 
  <div className="flex items-center gap-1">
-                  <button
+                  <button aria-label="Grid View"
  type="button"
  onClick={() => setViewMode("grid")}
                     className={`h-7 w-7 border rounded-lg border-border flex items-center justify-center shadow-m3 ${
@@ -739,7 +740,7 @@ export default function ReviewsListPage() {
                   >
                     <LayoutGrid size={14} />
                   </button>
-                  <button
+                  <button aria-label="Table / List View"
  type="button"
  onClick={() => setViewMode("list")}
                     className={`h-7 w-7 border rounded-lg border-border flex items-center justify-center shadow-m3 ${
@@ -830,9 +831,6 @@ export default function ReviewsListPage() {
                   <div
                     key={run.run_id}
                     onClick={() => navigate(`/reviews/${run.run_id}`)}
- onKeyDown={(e) => e.key === "Enter" && navigate(`/reviews/${run.run_id}`)}
- role="button"
-                    tabIndex={0}
  className="flex flex-col justify-between border rounded-xl border-border bg-panel p-5 shadow-m3 hover:-translate-x-0.5 hover:-translate-y-0.5 transition-all cursor-pointer group text-left"
                   >
                     <div>
@@ -862,7 +860,14 @@ export default function ReviewsListPage() {
                           </span>
  <div className="min-w-0">
  <h3 className=" text-sm font-semibold text-ink truncate group-hover:text-brutal-orange transition-colors">
-                              {run.repo_path}
+                              {/* Keyboard / screen-reader entry point (the card is a pointer target only). */}
+                              <Link
+                                to={`/reviews/${run.run_id}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                              >
+                                {run.repo_path}
+                              </Link>
                             </h3>
  <div className="font-mono text-[11px] text-muted truncate">ID: {run.run_id}</div>
                           </div>
@@ -935,6 +940,7 @@ export default function ReviewsListPage() {
                         <button
  type="button"
                           onClick={(e) => handleDeleteRun(e, run.run_id)}
+                          aria-label={`Delete review of ${run.repo_path}`}
  className="h-7 w-7 border rounded-lg border-border bg-panel flex items-center justify-center text-muted hover:text-error hover:border-error shadow-m3 transition-colors"
  title="Delete record"
                         >
@@ -1028,6 +1034,7 @@ export default function ReviewsListPage() {
                             <button
  type="button"
                               onClick={(e) => handleDeleteRun(e, run.run_id)}
+                          aria-label={`Delete review of ${run.repo_path}`}
  className="h-7 w-7 border rounded-lg border-border bg-panel flex items-center justify-center text-muted hover:text-error hover:border-error shadow-m3 transition-colors"
  title="Delete run"
                             >
@@ -1052,19 +1059,23 @@ export default function ReviewsListPage() {
         {activeBacklogModal && (
  <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-base/60 backdrop-blur-xs">
             <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="quick-backlog-title"
               initial={{ opacity: 0, scale: 0.95, y: 8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 8 }}
               transition={{ duration: 0.18 }}
  className="w-full max-w-2xl border rounded-xl border-border bg-panel p-6 shadow-m3 max-h-[85vh] flex flex-col"
             >
+              <ModalFocus onClose={() => setActiveBacklogModal(null)} />
  <div className="flex items-start justify-between border-b border-border pb-3">
                 <div>
  <div className="flex items-center gap-2">
  <span className="border rounded-lg border-border bg-ink text-on-ink px-2 py-0.5 text-xs font-medium shadow-m3 text-on-ink">
                       Backlog
                     </span>
- <h3 className=" text-base font-semibold text-ink">{activeBacklogModal.repo_path}</h3>
+ <h2 id="quick-backlog-title" className=" text-base font-semibold text-ink">{activeBacklogModal.repo_path}</h2>
                   </div>
  <div className="mt-1 text-xs text-muted">
  Run: <span className="font-mono">{activeBacklogModal.run_id}</span> · Gate Verdict:{" "}
@@ -1075,13 +1086,14 @@ export default function ReviewsListPage() {
                 <button
  type="button"
                   onClick={() => setActiveBacklogModal(null)}
+                  aria-label="Close backlog"
  className="h-7 w-7 border rounded-lg border-border bg-panel flex items-center justify-center text-ink shadow-m3 hover:bg-ink/5 transition-colors"
                 >
                   <X size={14} />
                 </button>
               </div>
 
- <div className="mt-4 flex-1 overflow-y-auto space-y-3 pr-1">
+ <div tabIndex={0} role="region" aria-label="Backlog issues" className="mt-4 flex-1 overflow-y-auto space-y-3 pr-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                 {activeBacklogModal.backlog.length === 0 ? (
  <div className="p-8 text-center text-xs text-muted">
                     No backlog issues recorded for this audit.

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Zap, X } from "lucide-react";
 import type { PMSprint } from "../../../lib/types/api";
+import { ModalFocus } from "../../../components/ui/ModalFocus";
 
 interface CreateSprintModalProps {
   isOpen: boolean;
@@ -56,8 +57,10 @@ export const CreateSprintModal: React.FC<CreateSprintModalProps> = ({
       role="dialog"
       aria-modal="true"
       id="create-sprint-dialog"
+      aria-labelledby="create-sprint-dialog-title"
       className="fixed inset-0 z-50 bg-base/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
     >
+      <ModalFocus onClose={onClose} />
       <div
         id="create-sprint-modal-content"
         className="w-full max-w-lg rounded-2xl bg-panel border border-border p-6 shadow-2xl space-y-5 animate-in zoom-in-95 duration-150"
@@ -68,11 +71,11 @@ export const CreateSprintModal: React.FC<CreateSprintModalProps> = ({
             <div className="w-8 h-8 rounded-xl bg-ink/[0.06] text-muted flex items-center justify-center">
               <Zap size={16} className="fill-current" />
             </div>
-            <h3 className="text-sm font-medium text-ink">
+            <h2 id="create-sprint-dialog-title" className="text-sm font-medium text-ink">
               Plan new sprint cycle
-            </h3>
+            </h2>
           </div>
-          <button
+          <button aria-label="Close"
             id="close-create-sprint-modal-btn"
             type="button"
             onClick={onClose}

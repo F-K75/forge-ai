@@ -42,6 +42,7 @@ import { usePMStore } from "../../store/pmStore";
 import { releasesApi } from "../../lib/pmApi";
 import { findInitiativeById } from "../../lib/pmData";
 import { motion, motionVariants } from "../../lib/animations";
+import { ModalFocus } from "../../components/ui/ModalFocus";
 
 export interface PMReleaseItem {
   id: string;
@@ -665,9 +666,9 @@ export default function ReleasesTab() {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-xl font-medium tracking-tight text-ink">
+                <h2 className="text-xl font-medium tracking-tight text-ink">
                   Release Management & Orchestration
-                </h1>
+                </h2>
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-ink/[0.06] text-muted border border-border-soft">
                   SemVer Cadence
                 </span>
@@ -1007,7 +1008,7 @@ export default function ReleasesTab() {
               className="w-full h-9 pl-9 pr-3 rounded-xl border border-border bg-panel text-xs text-ink placeholder:text-faint focus:outline-none focus:ring-2 focus:ring-border transition-all shadow-2xs"
             />
             {searchQuery && (
-              <button
+              <button aria-label="Clear search"
                 type="button"
                 onClick={() => setSearchQuery("")}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-faint hover:text-muted cursor-pointer"
@@ -1375,6 +1376,7 @@ export default function ReleasesTab() {
           aria-labelledby="create-release-title"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 font-sans"
         >
+          <ModalFocus onClose={() => setShowCreateModal(false)} />
           <div
             className="fixed inset-0 bg-base/60 backdrop-blur-xs transition-opacity"
             onClick={() => setShowCreateModal(false)}
@@ -1390,14 +1392,14 @@ export default function ReleasesTab() {
                 <div className="flex h-7 w-7 items-center justify-center rounded-md bg-ink/[0.06] text-ink ">
                   <Rocket size={14} className="text-warn" />
                 </div>
-                <h3
+                <h2
                   id="create-release-title"
                   className="text-sm font-semibold text-ink"
                 >
                   Create New Release Plan
-                </h3>
+                </h2>
               </div>
-              <button
+              <button aria-label="Close"
                 type="button"
                 onClick={() => setShowCreateModal(false)}
                 className="h-7 w-7 rounded-lg hover:bg-ink/5 flex items-center justify-center text-faint hover:text-ink cursor-pointer"
@@ -1595,6 +1597,7 @@ export default function ReleasesTab() {
           aria-label="Release Details"
           className="fixed inset-0 z-50 flex justify-end font-sans"
         >
+          <ModalFocus onClose={() => setSelectedRelease(null)} />
           {/* Backdrop overlay */}
           <div
             className="fixed inset-0 bg-base/60 backdrop-blur-xs transition-opacity"
@@ -1634,7 +1637,7 @@ export default function ReleasesTab() {
               </div>
 
               <div className="flex items-center gap-2">
-                <button
+                <button aria-label="Delete release"
                   id={`btn-delete-release-${selectedRelease.id}`}
                   type="button"
                   onClick={() => handleDeleteRelease(selectedRelease.id)}
@@ -1643,7 +1646,7 @@ export default function ReleasesTab() {
                 >
                   <Trash2 size={13} />
                 </button>
-                <button
+                <button aria-label="Close"
                   type="button"
                   onClick={() => setSelectedRelease(null)}
                   className="h-8 w-8 rounded-lg hover:bg-ink/5 flex items-center justify-center text-faint hover:text-ink cursor-pointer"
@@ -1654,7 +1657,7 @@ export default function ReleasesTab() {
             </div>
 
             {/* Drawer Body (Scrollable) */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-6 text-xs">
+            <div tabIndex={0} role="region" aria-label="Release details" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent flex-1 overflow-y-auto p-6 space-y-6 text-xs">
               {/* Status Promotion Bar */}
               <div className="p-4 rounded-xl border border-border bg-ink/10 space-y-3">
                 <div className="flex items-center justify-between">
@@ -1835,7 +1838,7 @@ export default function ReleasesTab() {
                             {feature}
                           </span>
                         </div>
-                        <button
+                        <button aria-label="Remove item"
                           type="button"
                           onClick={() => {
                             const filtered = selectedRelease.features.filter(
@@ -1982,7 +1985,7 @@ export default function ReleasesTab() {
                   </button>
                 </div>
 
-                <div className="p-3 rounded-xl bg-ink text-muted font-mono text-[11px] leading-relaxed overflow-x-auto max-h-40 border border-border">
+                <div tabIndex={0} role="region" aria-label="Release notes" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent p-3 rounded-xl bg-panel-alt text-ink font-mono text-[11px] leading-relaxed overflow-x-auto max-h-40 border border-border">
                   <pre className="whitespace-pre-wrap">
                     {`## [${selectedRelease.version}] - ${
                       selectedRelease.estimated_release_date
@@ -2031,6 +2034,7 @@ ${
           aria-labelledby="changelog-modal-title"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 font-sans"
         >
+          <ModalFocus onClose={() => setShowChangelogModal(false)} />
           <div
             className="fixed inset-0 bg-base/60 backdrop-blur-xs transition-opacity"
             onClick={() => setShowChangelogModal(false)}
@@ -2047,19 +2051,19 @@ ${
                   <FileText size={14} className="text-warn" />
                 </div>
                 <div>
-                  <h3
+                  <h2
                     id="changelog-modal-title"
                     className="text-sm font-semibold text-ink"
                   >
                     Initiative Changelog & Release Notes
-                  </h3>
+                  </h2>
                   <p className="text-[11px] text-muted">
                     Consolidated markdown formatted according to KeepAChangelog
                     specifications.
                   </p>
                 </div>
               </div>
-              <button
+              <button aria-label="Close"
                 type="button"
                 onClick={() => setShowChangelogModal(false)}
                 className="h-7 w-7 rounded-lg hover:bg-ink/5 flex items-center justify-center text-faint hover:text-ink cursor-pointer"
@@ -2069,8 +2073,8 @@ ${
             </div>
 
             {/* Markdown Display */}
-            <div className="flex-1 overflow-y-auto p-6">
-              <div className="p-4 rounded-xl bg-ink text-muted font-mono text-xs leading-relaxed overflow-x-auto border border-border select-all">
+            <div tabIndex={0} role="region" aria-label="Changelog" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent flex-1 overflow-y-auto p-6">
+              <div className="p-4 rounded-xl bg-panel-alt text-ink font-mono text-xs leading-relaxed overflow-x-auto border border-border select-all">
                 <pre className="whitespace-pre-wrap">{consolidatedChangelog}</pre>
               </div>
             </div>

@@ -802,7 +802,7 @@ export default function LLMManagementPage() {
                     className="w-full bg-panel text-xs text-ink placeholder:text-faint pl-8 pr-7 py-1.5 border rounded-pill border-border focus:outline-none focus:ring-2 focus:ring-accent/30"
                   />
                   {searchQuery && (
-                    <button
+                    <button aria-label="Clear search"
                       type="button"
                       onClick={() => setSearchQuery("")}
                       className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-ink"

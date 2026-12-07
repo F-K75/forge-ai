@@ -118,7 +118,7 @@ export const SprintBacklogView: React.FC<SprintBacklogViewProps> = ({
             className="w-full h-9 pl-9 pr-8 rounded-xl bg-panel border border-border text-xs text-ink placeholder:text-faint focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-border"
           />
           {searchQuery && (
-            <button
+            <button aria-label="Clear search"
               type="button"
               onClick={() => setSearchQuery("")}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-faint hover:text-muted cursor-pointer"

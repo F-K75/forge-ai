@@ -699,7 +699,7 @@ export default function FlowPage({ embedded: embeddedProp }: { embedded?: boolea
                     </>
                   )}
                 </button>
-                <button
+                <button aria-label="Step Forward"
                   id="sim-step-forward"
                   type="button"
                   onClick={handleStepForward}
@@ -708,7 +708,7 @@ export default function FlowPage({ embedded: embeddedProp }: { embedded?: boolea
                 >
                   <SkipForward size={13} />
                 </button>
-                <button
+                <button aria-label="Reset Run"
                   id="sim-reset"
                   type="button"
                   onClick={handleResetSim}
@@ -1240,7 +1240,7 @@ export default function FlowPage({ embedded: embeddedProp }: { embedded?: boolea
               </div>
 
               {/* Code / Content Viewer */}
-              <div className="border rounded-lg border-border bg-ink text-muted font-mono text-xs p-3 overflow-hidden">
+              <div className="border rounded-lg border-border bg-panel-alt text-ink font-mono text-xs p-3 overflow-hidden">
                 <div className="flex items-center justify-between pb-2 border-b border-border text-muted text-[11px]">
                   <div className="flex items-center gap-2">
                     <FileCode size={13} className="text-brutal-yellow" />

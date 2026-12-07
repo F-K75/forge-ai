@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { X, Copy, Check, Code2, Download } from "lucide-react";
 import toast from "react-hot-toast";
+import { ModalFocus } from "../../../components/ui/ModalFocus";
 
 interface AgentPayloadModalProps {
   isOpen: boolean;
@@ -59,6 +60,7 @@ export function AgentPayloadModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-base/60 backdrop-blur-sm p-4 animate-in fade-in duration-150"
       onClick={onClose}
     >
+      <ModalFocus onClose={onClose} />
       <div
         className="w-full max-w-3xl rounded-2xl border border-border bg-panel shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
@@ -70,7 +72,7 @@ export function AgentPayloadModal({
               <Code2 size={16} />
             </span>
             <div>
-              <h3 id="agent-payload-modal-title" className="font-semibold text-sm text-ink">{title}</h3>
+              <h2 id="agent-payload-modal-title" className="font-semibold text-sm text-ink">{title}</h2>
               <p className="text-xs text-muted font-mono">Agent: {agentName}</p>
             </div>
           </div>
@@ -106,7 +108,7 @@ export function AgentPayloadModal({
         </div>
 
         {/* Modal Code Viewer */}
-        <div className="flex-1 p-4 overflow-y-auto bg-panel-alt text-ink font-mono text-xs leading-relaxed">
+        <div tabIndex={0} role="region" aria-label="Payload" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent flex-1 p-4 overflow-y-auto bg-panel-alt text-ink font-mono text-xs leading-relaxed">
           <pre className="whitespace-pre-wrap select-text">{jsonString}</pre>
         </div>
 

@@ -732,7 +732,7 @@ export default function MarketplacePage() {
               className="w-full bg-panel text-xs font-semibold font-mono text-ink placeholder-muted/60 pl-9 pr-7 py-2 rounded-lg border border-border focus:outline-none focus:border-accent/50 "
             />
             {search && (
-              <button
+              <button aria-label="Clear search"
                 type="button"
                 onClick={() => setSearch("")}
                 className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-muted hover:text-ink"
@@ -778,7 +778,7 @@ export default function MarketplacePage() {
 
             {/* View Mode Toggle */}
             <div className="flex items-center rounded-lg border border-border bg-panel p-0.5">
-              <button
+              <button aria-label="Grid view"
                 type="button"
                 onClick={() => setViewMode("grid")}
                 className={`p-1.5 transition ${
@@ -790,7 +790,7 @@ export default function MarketplacePage() {
               >
                 <Grid size={14} />
               </button>
-              <button
+              <button aria-label="List view"
                 type="button"
                 onClick={() => setViewMode("list")}
                 className={`p-1.5 transition ${
@@ -856,6 +856,8 @@ export default function MarketplacePage() {
                       <button
                         type="button"
                         onClick={(e) => toggleBookmark(template.id, e)}
+                      aria-label={`Bookmark ${template.name}`}
+                      aria-pressed={isBookmarked}
                         className={`p-1.5 rounded-lg border border-border transition ${
                           isBookmarked
                             ? "bg-accent/[0.12] text-accent"
@@ -1023,6 +1025,8 @@ export default function MarketplacePage() {
                       <button
                         type="button"
                         onClick={(e) => toggleBookmark(template.id, e)}
+                      aria-label={`Bookmark ${template.name}`}
+                      aria-pressed={isBookmarked}
                         className={`p-1.5 rounded-lg border border-border transition ${
                           isBookmarked
                             ? "bg-accent/[0.12] text-accent"

@@ -153,7 +153,7 @@ export function AgentRunFilterBar({
             className="w-full pl-9 pr-8 py-1.5 text-xs rounded-xl border border-border bg-panel text-ink placeholder-faint focus:outline-none focus:ring-2 focus:ring-agent-integration/20 focus:border-agent-integration/30"
           />
           {searchQuery && (
-            <button
+            <button aria-label="Clear search"
               type="button"
               onClick={() => onSearchChange("")}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-faint hover:text-muted cursor-pointer"
@@ -189,7 +189,7 @@ export function AgentRunFilterBar({
                 <span
                   className={`text-[10px] px-1 rounded-full ${
                     isSelected
-                      ? "bg-ink text-muted "
+                      ? "bg-ink text-on-ink "
                       : "bg-surface-high text-muted"
                   }`}
                 >

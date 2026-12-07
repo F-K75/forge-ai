@@ -29,6 +29,7 @@ import {
 import toast from "react-hot-toast";
 import BrandLogo from "../components/BrandLogo";
 import { AGENTS } from "../lib/agents";
+import { ModalFocus } from "../components/ui/ModalFocus";
 
 export interface HistoryItem {
   id: string;
@@ -656,9 +657,9 @@ export default function HistoryPage() {
         {filteredItems.length === 0 ? (
           <div className="rounded-xl border border-border bg-panel p-12 text-center shadow-apple space-y-3">
             <Clock size={28} className="mx-auto text-muted" />
-            <h3 className="font-display text-base font-semibold text-ink">
+            <h2 className="font-display text-base font-semibold text-ink">
               No execution runs match your filter
-            </h3>
+            </h2>
             <p className="text-xs text-muted max-w-sm mx-auto">
               Reset your search query or switch the status and agent filters to view recorded history.
             </p>
@@ -727,9 +728,9 @@ export default function HistoryPage() {
                       <span className="text-faint hidden sm:inline">{item.model}</span>
                     </div>
 
-                    <h3 className="font-display text-base font-semibold text-ink">
+                    <h2 className="font-display text-base font-semibold text-ink">
                       {item.title}
-                    </h3>
+                    </h2>
 
                     <p className="text-xs font-mono text-muted line-clamp-2 bg-panel-alt px-3 py-2 rounded-lg border border-border">
                       {item.prompt}
@@ -875,6 +876,7 @@ export default function HistoryPage() {
               exit={{ scale: 0.96, opacity: 0 }}
               transition={{ duration: 0.15 }}
             >
+              <ModalFocus onClose={() => setInspectModalOpen(false)} />
               <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-panel-alt">
                 <div className="flex items-center gap-2.5 text-sm">
                   <Terminal size={16} className="text-accent" />
@@ -936,10 +938,10 @@ export default function HistoryPage() {
 
                 {/* Step Trace Progression */}
                 <div className="space-y-2.5">
-                  <h4 className="text-xs font-semibold text-ink flex items-center gap-2">
+                  <h3 className="text-xs font-semibold text-ink flex items-center gap-2">
                     <Layers size={14} className="text-accent" />
                     Agent Step Trace
-                  </h4>
+                  </h3>
                   <div className="rounded-xl border border-border divide-y divide-border overflow-hidden">
                     {selectedRun.traceSteps.map((step, idx) => (
                       <div
@@ -963,10 +965,10 @@ export default function HistoryPage() {
 
                 {/* Modified Files */}
                 <div className="space-y-2.5">
-                  <h4 className="text-xs font-semibold text-ink flex items-center gap-2">
+                  <h3 className="text-xs font-semibold text-ink flex items-center gap-2">
                     <FileCode size={14} className="text-accent" />
                     Modified Files ({selectedRun.filesList.length})
-                  </h4>
+                  </h3>
                   <div className="divide-y divide-border border border-border rounded-xl overflow-hidden font-mono text-xs tabular-nums">
                     {selectedRun.filesList.map((file, idx) => (
                       <div
@@ -985,11 +987,11 @@ export default function HistoryPage() {
 
                 {/* Stdout Logs */}
                 <div className="space-y-2">
-                  <h4 className="text-xs font-semibold text-ink flex items-center gap-2">
+                  <h3 className="text-xs font-semibold text-ink flex items-center gap-2">
                     <Terminal size={14} className="text-accent" />
                     Agent Output Logs
-                  </h4>
-                  <pre className="p-3.5 rounded-xl border border-border bg-ink text-muted font-mono text-xs leading-relaxed max-h-44 overflow-y-auto whitespace-pre-wrap">
+                  </h3>
+                  <pre tabIndex={0} role="region" aria-label="Run log" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent p-3.5 rounded-xl border border-border bg-panel-alt text-ink font-mono text-xs leading-relaxed max-h-44 overflow-y-auto whitespace-pre-wrap">
                     {selectedRun.logs.join("\n")}
                   </pre>
                 </div>
@@ -1056,6 +1058,7 @@ export default function HistoryPage() {
               exit={{ scale: 0.96, opacity: 0 }}
               transition={{ duration: 0.15 }}
             >
+              <ModalFocus onClose={() => setNewRunModalOpen(false)} />
               <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-panel-alt">
                 <div className="flex items-center gap-2 font-display font-semibold text-sm text-ink">
                   <Play size={14} className="text-accent" fill="currentColor" />

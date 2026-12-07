@@ -936,7 +936,7 @@ export const NeuralSurveyChatbot: React.FC<NeuralSurveyChatbotProps> = ({
               </button>
 
               {/* Save Snapshot Button */}
-              <button
+              <button aria-label="Save current chat as a named snapshot"
                 type="button"
                 onClick={() => setShowSaveSnapshotModal(true)}
                 className="h-7 w-7 rounded-lg border border-border bg-panel text-muted hover:text-ink flex items-center justify-center transition-colors cursor-pointer"
@@ -946,7 +946,7 @@ export const NeuralSurveyChatbot: React.FC<NeuralSurveyChatbotProps> = ({
               </button>
 
               {/* Clear / Reset Chat Button */}
-              <button
+              <button aria-label="Reset conversation and start fresh calibration"
                 type="button"
                 onClick={() => setShowClearConfirmModal(true)}
                 className="h-7 w-7 rounded-lg border border-border bg-panel text-muted hover:text-error flex items-center justify-center transition-colors cursor-pointer"
@@ -1168,7 +1168,7 @@ export const NeuralSurveyChatbot: React.FC<NeuralSurveyChatbotProps> = ({
                     <span className="hidden sm:inline">Export</span>
                   </button>
 
-                  <button
+                  <button aria-label="Close History Drawer"
                     type="button"
                     onClick={() => setShowHistoryDrawer(false)}
                     className="h-7 w-7 rounded-lg border border-border bg-panel text-muted hover:text-ink flex items-center justify-center cursor-pointer transition-colors"
@@ -1232,7 +1232,7 @@ export const NeuralSurveyChatbot: React.FC<NeuralSurveyChatbotProps> = ({
                         className="w-full pl-9 pr-7 py-1.5 text-xs rounded-xl bg-panel/80 border border-border text-ink focus:outline-none focus:ring-2 focus:ring-agent-integration/30"
                       />
                       {historySearchQuery && (
-                        <button
+                        <button aria-label="Clear search"
                           type="button"
                           onClick={() => setHistorySearchQuery('')}
                           className="absolute right-2.5 top-1/2 -translate-y-1/2 text-faint hover:text-ink text-xs font-semibold"
@@ -1435,7 +1435,7 @@ export const NeuralSurveyChatbot: React.FC<NeuralSurveyChatbotProps> = ({
                             <span>Load Session</span>
                           </button>
 
-                          <button
+                          <button aria-label="Delete this saved session"
                             type="button"
                             onClick={() => handleDeleteSession(s.id)}
                             className="p-1.5 rounded-xl glass-button-secondary text-faint hover:text-error transition-colors cursor-pointer"
@@ -1568,8 +1568,8 @@ export const NeuralSurveyChatbot: React.FC<NeuralSurveyChatbotProps> = ({
           )}
 
           {/* Quick Artifact Deck Ribbon (Explicit analysis triggers) */}
-          <div className="px-3.5 py-1.5 border-t border-border bg-ink/10 flex items-center justify-between text-[11px] shrink-0">
-            <span className="text-[10px] text-faint font-medium">
+          <div className="px-3.5 py-1.5 border-t border-border bg-panel-alt flex items-center justify-between text-[11px] shrink-0">
+            <span className="text-[10px] text-muted font-medium">
               Artifact Triggers:
             </span>
             <div className="flex items-center gap-1.5">

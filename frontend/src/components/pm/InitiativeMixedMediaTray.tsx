@@ -33,6 +33,7 @@ import type {
   StoryCardMedia,
   DiagramMedia,
 } from '../../lib/geminiPM';
+import { ModalFocus } from "../ui/ModalFocus";
 
 // Helper for Web Speech Synthesis
 function speakText(
@@ -954,7 +955,7 @@ export const InitiativeMixedMediaTray: React.FC<InitiativeMixedMediaTrayProps> =
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Perspective Switcher */}
-            <div className="flex items-center p-0.5 bg-ink/10 rounded-lg border border-border">
+            <div className="flex items-center p-0.5 bg-panel-alt rounded-lg border border-border">
               <button
                 type="button"
                 onClick={() => handlePerspectiveToggle('business')}
@@ -1043,9 +1044,11 @@ export const InitiativeMixedMediaTray: React.FC<InitiativeMixedMediaTrayProps> =
       {isDrawerOpen && (
         <div
           role="dialog"
+          aria-modal="true"
           aria-label="Media Intelligence Deck"
           className="fixed inset-0 z-50 flex justify-end font-sans"
         >
+          <ModalFocus onClose={() => setDrawerOpen(false)} />
           {/* Backdrop overlay */}
           <div
             className="fixed inset-0 bg-base/60 backdrop-blur-xs transition-opacity"
@@ -1075,7 +1078,7 @@ export const InitiativeMixedMediaTray: React.FC<InitiativeMixedMediaTrayProps> =
 
               <div className="flex items-center gap-2">
                 {/* Perspective Switcher */}
-                <div className="flex items-center p-0.5 bg-ink/10 rounded-lg border border-border">
+                <div className="flex items-center p-0.5 bg-panel-alt rounded-lg border border-border">
                   <button
                     type="button"
                     onClick={() => handlePerspectiveToggle('business')}
@@ -1118,7 +1121,7 @@ export const InitiativeMixedMediaTray: React.FC<InitiativeMixedMediaTrayProps> =
                 </button>
 
                 {/* Close Drawer Button */}
-                <button
+                <button aria-label="Close Drawer"
                   type="button"
                   onClick={() => setDrawerOpen(false)}
                   className="h-8 w-8 rounded-lg border border-border text-muted flex items-center justify-center hover:bg-ink/5 cursor-pointer"
@@ -1187,7 +1190,8 @@ export const InitiativeMixedMediaTray: React.FC<InitiativeMixedMediaTrayProps> =
 
       {/* FULLSCREEN BLUEPRINT SPECIFICATION MODAL */}
       {showDiagramModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-base/60 backdrop-blur-xs font-sans">
+        <div role="dialog" aria-modal="true" aria-label="Full architecture blueprint" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-base/60 backdrop-blur-xs font-sans">
+          <ModalFocus onClose={() => setShowDiagramModal(false)} />
           <div className="w-full max-w-2xl rounded-2xl border border-border bg-panel p-6 shadow-2xl text-ink space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <div className="flex items-center gap-2.5">

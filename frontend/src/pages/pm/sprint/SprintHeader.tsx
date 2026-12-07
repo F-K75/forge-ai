@@ -191,9 +191,9 @@ export const SprintHeader: React.FC<SprintHeaderProps> = ({
               )}
             </div>
 
-            <h1 className="text-xl md:text-2xl font-medium tracking-tight text-ink">
+            <h2 className="text-xl md:text-2xl font-medium tracking-tight text-ink">
               {selectedSprint.name || `Sprint ${selectedSprint.sprint_number}: Delivery Milestone`}
-            </h1>
+            </h2>
 
             {selectedSprint.goal && (
               <div className="flex items-start gap-2 pt-1 text-muted text-xs md:text-sm leading-relaxed">

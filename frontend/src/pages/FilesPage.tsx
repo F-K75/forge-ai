@@ -28,6 +28,7 @@ import { useBuildStore } from "../store/buildStore";
 import { LIVE_MODE } from "../lib/env";
 import { buildsApi, projectsApi } from "../lib/api";
 import { useActiveProject } from "../hooks/useActiveProject";
+import { ModalFocus } from "../components/ui/ModalFocus";
 
 export interface VirtualFile {
   path: string;
@@ -848,7 +849,7 @@ export default function FilesPage() {
                             </button>
 
                             <div className="flex items-center gap-1 shrink-0 ml-1">
-                              <span className="text-[10px] text-faint tabular-nums group-hover:hidden">
+                              <span className="text-[10px] text-muted tabular-nums group-hover:hidden">
                                 {file.size}
                               </span>
 
@@ -1025,6 +1026,7 @@ export default function FilesPage() {
               exit={{ scale: 0.96, opacity: 0 }}
               transition={{ duration: 0.15 }}
             >
+              <ModalFocus onClose={() => setNewFileModalOpen(false)} />
               <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-panel-alt">
                 <div className="flex items-center gap-2 font-display font-semibold text-sm text-ink">
                   <FilePlus size={16} className="text-accent" />
@@ -1116,6 +1118,7 @@ export default function FilesPage() {
               exit={{ scale: 0.96, opacity: 0 }}
               transition={{ duration: 0.15 }}
             >
+              <ModalFocus onClose={() => setDeleteConfirmOpen(false)} />
               <div className="px-5 py-4 border-b border-border bg-panel-alt flex items-center justify-between">
                 <span className="font-display font-semibold text-sm text-ink">
                   Confirm File Deletion

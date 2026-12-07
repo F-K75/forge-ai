@@ -74,10 +74,10 @@ export function RoadmapHeader({
               </span>
             </div>
 
-            <h1 className="text-xl sm:text-2xl font-semibold text-ink tracking-tight flex items-center gap-2">
+            <h2 className="text-xl sm:text-2xl font-semibold text-ink tracking-tight flex items-center gap-2">
               <Map size={24} className="text-accent shrink-0" />
               <span>{initiative.name}</span>
-            </h1>
+            </h2>
 
             {initiative.vision && (
               <p className="text-xs sm:text-sm text-muted max-w-3xl line-clamp-2 leading-relaxed">

@@ -48,6 +48,7 @@ import SprintsTab from "./SprintsTab";
 import GraphTab from "./GraphTab";
 import ReleasesTab from "./ReleasesTab";
 import { COLORS } from "../../lib/theme";
+import { ModalFocus } from "../../components/ui/ModalFocus";
 
 // Google Agile PM / Engineering Kanban color palette
 export const COLUMNS: {
@@ -280,6 +281,7 @@ function TaskCard({
   onOpenDependencyModal,
   onHoverTask,
   onSelectTaskDetail,
+  onMoveTask,
   hoveredTaskId,
 }: {
   task: Record<string, any>;
@@ -291,9 +293,14 @@ function TaskCard({
   onOpenDependencyModal?: (task: PMTask) => void;
   onHoverTask?: (taskId: string | null) => void;
   onSelectTaskDetail?: (task: PMTask) => void;
+  /** Keyboard alternative to dragging: move to the previous (-1) or next (+1) column. */
+  onMoveTask?: (taskId: string, delta: -1 | 1) => void;
   hoveredTaskId?: string | null;
 }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+  // Pointer dragging only (listeners); the card itself is not a button because it
+  // contains buttons. Keyboard users open the task from its title and move it with
+  // Alt+Left/Right there, or with the Status field in the task dialog.
+  const { listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: task.id,
   });
   const [running, setRunning] = useState(false);
@@ -379,7 +386,6 @@ function TaskCard({
       id={`kanban-task-card-${task.id}`}
       style={style}
       {...listeners}
-      {...attributes}
       onClick={() => onSelectTaskDetail?.(task as PMTask)}
       onMouseEnter={() => onHoverTask?.(task.id)}
       onMouseLeave={() => onHoverTask?.(null)}
@@ -491,12 +497,30 @@ function TaskCard({
       </div>
 
       {/* Task Title */}
-      <p
-        aria-label={task.title}
-        className="text-[13px] font-medium text-ink mb-1.5 leading-snug tracking-tight line-clamp-2 min-h-[2.3rem] group-hover:text-accent transition-colors"
-      >
-        {highlightMatch(task.title || "", searchQuery)}
-      </p>
+      <h3 className="text-[13px] font-medium text-ink mb-1.5 leading-snug tracking-tight line-clamp-2 min-h-[2.3rem] group-hover:text-accent transition-colors">
+        <button
+          type="button"
+          id={`kanban-task-title-${task.id}`}
+          aria-label={task.title}
+          aria-describedby="kanban-keyboard-help"
+          aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelectTaskDetail?.(task as PMTask);
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+              e.preventDefault();
+              e.stopPropagation();
+              onMoveTask?.(task.id, e.key === "ArrowLeft" ? -1 : 1);
+            }
+          }}
+          className="text-left rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          {highlightMatch(task.title || "", searchQuery)}
+        </button>
+      </h3>
 
       {/* Task Description */}
       {task.description ? (
@@ -647,6 +671,7 @@ function Column({
   onHoverTask,
   onSelectTaskDetail,
   onQuickAddTask,
+  onMoveTask,
   hoveredTaskId,
   viewMode = "grid12",
   colSpanClass,
@@ -666,6 +691,7 @@ function Column({
   onHoverTask?: (taskId: string | null) => void;
   onSelectTaskDetail?: (task: PMTask) => void;
   onQuickAddTask?: (columnId: string) => void;
+  onMoveTask?: (taskId: string, delta: -1 | 1) => void;
   hoveredTaskId?: string | null;
   viewMode?: "grid12" | "lanes";
   colSpanClass?: string;
@@ -699,9 +725,9 @@ function Column({
               style={{ backgroundColor: dotColor }}
               aria-hidden="true"
             />
-            <h3 className="text-caption font-medium text-ink truncate">
+            <h2 className="text-caption font-medium text-ink truncate">
               {label}
-            </h3>
+            </h2>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -712,6 +738,7 @@ function Column({
               type="button"
               onClick={() => onQuickAddTask?.(id)}
               title={`Add task to ${label}`}
+              aria-label={`Add task to ${label}`}
               className="w-6 h-6 rounded-md hover:bg-ink/5 text-muted hover:text-ink flex items-center justify-center transition-colors cursor-pointer"
             >
               <Plus size={14} strokeWidth={2.5} />
@@ -745,6 +772,7 @@ function Column({
             onOpenDependencyModal={onOpenDependencyModal}
             onHoverTask={onHoverTask}
             onSelectTaskDetail={onSelectTaskDetail}
+            onMoveTask={onMoveTask}
             hoveredTaskId={hoveredTaskId}
           />
         ))}
@@ -829,6 +857,7 @@ function TaskDetailModal({
       onClick={onClose}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-base/60 backdrop-blur-xs animate-in fade-in duration-150"
     >
+      <ModalFocus onClose={onClose} />
       <div
         onClick={(e) => e.stopPropagation()}
         className="relative w-full max-w-xl bg-panel rounded-3xl border-2 border-border shadow-[var(--elevation-3)] p-6 max-h-[90vh] overflow-y-auto"
@@ -1081,6 +1110,7 @@ function CreateTaskModal({
       onClick={onClose}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-base/60 backdrop-blur-xs animate-in fade-in duration-150"
     >
+      <ModalFocus onClose={onClose} />
       <div
         onClick={(e) => e.stopPropagation()}
         className="relative w-full max-w-lg bg-panel rounded-3xl border-2 border-border shadow-[var(--elevation-3)] p-6"
@@ -1088,9 +1118,9 @@ function CreateTaskModal({
         <div className="flex items-center justify-between pb-3 border-b-2 border-border-soft">
           <div className="flex items-center gap-2">
             <span className="w-3 h-3 rounded-full bg-ok border-2 border-border" />
-            <h3 id="create-task-modal-title" className="text-sm font-medium text-ink">
+            <h2 id="create-task-modal-title" className="text-sm font-medium text-ink">
               Create New Task
-            </h3>
+            </h2>
           </div>
           <button
             type="button"
@@ -1531,19 +1561,39 @@ export default function KanbanTab() {
     });
   }, [tasks, sprintFilter, agentFilter, priorityFilter, blockedOnlyFilter, search, tasksById]);
 
-  const handleDragEnd = async (event: DragEndEvent) => {
-    const { active, over } = event;
-    if (!over) return;
-    const task = tasks.find((t) => t.id === active.id);
-    if (!task || task.status === over.id) return;
+  const [moveAnnouncement, setMoveAnnouncement] = useState("");
 
-    usePMStore.getState().setTaskLocal(task.id, { status: String(over.id) });
+  const moveTask = async (taskId: string, status: string) => {
+    const task = tasks.find((t) => t.id === taskId);
+    if (!task || task.status === status) return;
+    const column = COLUMNS.find((c) => c.id === status);
+    usePMStore.getState().setTaskLocal(task.id, { status });
+    setMoveAnnouncement(`${task.title} moved to ${column?.label ?? status}`);
     try {
-      await tasksApi.updateStatus(task.id, String(over.id));
+      await tasksApi.updateStatus(task.id, status);
     } catch {
       toast.error("Couldn't move that task.");
       usePMStore.getState().setTaskLocal(task.id, { status: task.status });
+      setMoveAnnouncement(`Couldn't move ${task.title}`);
     }
+  };
+
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over) return;
+    await moveTask(String(active.id), String(over.id));
+  };
+
+  // Keyboard alternative to drag and drop (WCAG 2.1.1, 2.5.7): Alt+Left/Right on a
+  // task title moves it one column; focus stays on the moved task.
+  const moveTaskBy = (taskId: string, delta: -1 | 1) => {
+    const task = tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    const index = COLUMNS.findIndex((c) => c.id === task.status);
+    const target = COLUMNS[index + delta];
+    if (index < 0 || !target) return;
+    void moveTask(taskId, target.id);
+    requestAnimationFrame(() => document.getElementById(`kanban-task-title-${taskId}`)?.focus());
   };
 
   return (
@@ -1579,9 +1629,9 @@ export default function KanbanTab() {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-sm md:text-base font-medium text-ink tracking-tight leading-tight">
+                <h2 className="text-sm md:text-base font-medium text-ink tracking-tight leading-tight">
                   Sprint Planning Board
-                </h1>
+                </h2>
                 <Badge variant="accent" dot>
                   Active sprint
                 </Badge>
@@ -1901,6 +1951,12 @@ export default function KanbanTab() {
       )}
 
       {/* Board Scrollable Columns with Overlay */}
+      <p id="kanban-keyboard-help" className="sr-only">
+        Press Enter to open the task. Alt plus Left or Right arrow moves it to the previous or next column.
+      </p>
+      <p className="sr-only" role="status" aria-live="polite">
+        {moveAnnouncement}
+      </p>
       <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
         <div
           ref={boardContainerRef}
@@ -1959,6 +2015,7 @@ export default function KanbanTab() {
                       setCreateModalColumn(colId);
                       setIsCreateModalOpen(true);
                     }}
+                    onMoveTask={moveTaskBy}
                     hoveredTaskId={hoveredTaskId}
                     viewMode="grid12"
                     colSpanClass={colSpan}
@@ -1997,6 +2054,7 @@ export default function KanbanTab() {
                     setCreateModalColumn(colId);
                     setIsCreateModalOpen(true);
                   }}
+                  onMoveTask={moveTaskBy}
                   hoveredTaskId={hoveredTaskId}
                   viewMode="lanes"
                 />
