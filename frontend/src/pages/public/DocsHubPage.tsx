@@ -9,7 +9,7 @@ export default function DocsHubPage() {
   return (
     <PublicPage>
       <div className="mx-auto grid max-w-[1120px] grid-cols-1 gap-10 lg:grid-cols-[180px_minmax(0,1fr)] xl:grid-cols-[180px_minmax(0,1fr)_180px]">
-        <aside className="min-w-0">
+        <aside className="min-w-0" aria-label="Docs">
           <DocsSideNav items={docsNavItems()} current="/docs" />
         </aside>
         <div className="min-w-0">

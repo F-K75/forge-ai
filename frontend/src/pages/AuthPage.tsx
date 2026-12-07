@@ -176,7 +176,7 @@ export default function AuthPage() {
       <header className="relative h-16 border-b border-border-soft bg-base/40 backdrop-blur-md">
         <div className="mx-auto flex h-full max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link to="/home" className="flex shrink-0 items-center gap-2.5 whitespace-nowrap">
-            <BrandLogo size="sm" />
+            <BrandLogo size="sm" decorative />
             <span className="font-display text-base font-semibold tracking-tight text-ink">
               Forge AI
             </span>

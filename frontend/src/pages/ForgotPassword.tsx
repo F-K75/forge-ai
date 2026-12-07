@@ -41,7 +41,7 @@ export default function ForgotPassword() {
 
   if (submitted) {
     return (
-      <div className="relative isolate overflow-hidden min-h-screen bg-base text-ink flex items-center justify-center p-6">
+      <main className="relative isolate overflow-hidden min-h-screen bg-base text-ink flex items-center justify-center p-6">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 ember-atmosphere opacity-90" />
         <motion.div
           {...(reduce ? {} : presets.pageTransition)}
@@ -59,12 +59,12 @@ export default function ForgotPassword() {
             Back to sign in
           </Link>
         </motion.div>
-      </div>
+      </main>
     )
   }
 
   return (
-    <div className="relative isolate overflow-hidden min-h-screen bg-base text-ink flex items-center justify-center p-6">
+    <main className="relative isolate overflow-hidden min-h-screen bg-base text-ink flex items-center justify-center p-6">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 ember-atmosphere opacity-90" />
       <motion.div
         {...(reduce ? {} : presets.pageTransition)}
@@ -72,7 +72,7 @@ export default function ForgotPassword() {
       >
         <div className="mb-8">
           <Link to="/home" className="inline-flex items-center gap-2.5 mb-6 hover:opacity-85 transition">
-            <BrandLogo size="sm" />
+            <BrandLogo size="sm" decorative />
             <span className="font-brand text-base font-semibold tracking-tight text-ink">Forge</span>
           </Link>
           <div className="text-xs uppercase tracking-[0.18em] text-muted mb-4 flex items-center gap-2">
@@ -127,6 +127,6 @@ export default function ForgotPassword() {
           </p>
         </form>
       </motion.div>
-    </div>
+    </main>
   )
 }

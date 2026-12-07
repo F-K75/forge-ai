@@ -8,6 +8,7 @@
  * again. The sheet is device-local: a restored workspace starts collapsed to a
  * peek bar; opening, focusing or tapping a panel expands it.
  */
+import { rovingKeyDown } from "../../lib/rovingFocus"
 import { useMemo } from "react"
 import { ChevronDown, ChevronUp, X } from "lucide-react"
 import { useIsMobile } from "./hooks"
@@ -77,7 +78,11 @@ export function PanelDock() {
           mobile ? "" : "bg-panel-alt/70"
         }`}
       >
-        <div role="tablist" aria-label="Open panels" className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
+        <div
+          role="tablist"
+          aria-label="Open panels"
+          onKeyDown={(e) => rovingKeyDown(e, '[role="tab"]', { orientation: "horizontal" })}
+          className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
           {panels.map((p) => {
             const selected = p.id === front.id
             return (
@@ -86,6 +91,7 @@ export function PanelDock() {
                 role="tab"
                 type="button"
                 aria-selected={selected}
+                tabIndex={selected ? 0 : -1}
                 aria-controls={`panel-${p.id}`}
                 onClick={() => (selected && peek ? setSheet("expanded") : focus(p.id))}
                 className={`h-7 max-w-[180px] shrink-0 truncate rounded-md px-2.5 text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
@@ -111,6 +117,7 @@ export function PanelDock() {
           // Collapsed panels stay mounted (hidden) so their state survives.
           className={p.id === front.id && !peek ? "min-h-0 flex-1 overflow-auto" : "hidden"}
         >
+          <h2 className="sr-only">{p.title}</h2>
           <PanelBody win={p} />
         </div>
       ))}

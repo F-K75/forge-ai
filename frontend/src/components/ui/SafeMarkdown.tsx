@@ -143,8 +143,10 @@ export function SafeMarkdown({ source, className, variant = "compact", links = f
             return (
               <pre
                 key={key}
+                // Focusable so keyboard users can scroll wide code (WCAG 2.1.1).
+                tabIndex={0}
                 className={clsx(
-                  "overflow-x-auto border border-border-soft bg-base font-mono text-xs leading-relaxed text-ink",
+                  "overflow-x-auto border border-border-soft bg-base font-mono text-xs leading-relaxed text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                   prose ? "rounded-lg p-4" : "rounded-md p-3"
                 )}
               >
@@ -155,7 +157,13 @@ export function SafeMarkdown({ source, className, variant = "compact", links = f
             return <hr key={key} className="border-border-soft" />
           case "table":
             return (
-              <div key={key} className="overflow-x-auto rounded-lg border border-border">
+              <div
+                key={key}
+                role="region"
+                aria-label={`Table: ${b.header.join(", ").slice(0, 80)}`}
+                tabIndex={0}
+                className="overflow-x-auto rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
                 <table className={clsx("w-full border-collapse text-left", prose ? "text-[14px]" : "text-xs")}>
                   <thead className="bg-ink/[0.03]">
                     <tr>

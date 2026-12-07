@@ -1,7 +1,15 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { axe } from 'vitest-axe';
 import SettingsPage from './SettingsPage';
+
+declare module 'vitest' {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- must match vitest's own declaration
+  interface Assertion<T> {
+    toHaveNoViolations(): void
+  }
+}
 
 // Mock authStore
 vi.mock('../store/authStore', () => ({
@@ -48,10 +56,10 @@ describe('SettingsPage Redesign', () => {
     );
 
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /Profile/i }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('button', { name: /AI Models/i }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('button', { name: /API Keys/i }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('button', { name: /Security/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('tab', { name: /Profile/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('tab', { name: /AI Models/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('tab', { name: /API Keys/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('tab', { name: /Security/i }).length).toBeGreaterThan(0);
   });
 
   it('switches tabs upon clicking navigation buttons', async () => {
@@ -62,7 +70,7 @@ describe('SettingsPage Redesign', () => {
     );
 
     // Switch to API Keys tab
-    const apiKeysNavBtns = screen.getAllByRole('button', { name: /Developer API Keys/i });
+    const apiKeysNavBtns = screen.getAllByRole('tab', { name: /Developer API Keys/i });
     fireEvent.click(apiKeysNavBtns[0]);
 
     await waitFor(() => {
@@ -81,8 +89,29 @@ describe('SettingsPage Redesign', () => {
     fireEvent.change(searchInputs[0], { target: { value: 'webhook' } });
 
     // Integrations should remain, Appearance should be filtered out
-    expect(screen.getAllByRole('button', { name: /Integrations/i }).length).toBeGreaterThan(0);
-    expect(screen.queryByRole('button', { name: /Appearance/i })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('tab', { name: /Integrations/i }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('tab', { name: /Appearance/i })).not.toBeInTheDocument();
+  });
+
+  it('settings tabs are a WAI-ARIA tablist: one tab stop, arrow keys select, no axe violations', async () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={['/settings#profile']}>
+        <SettingsPage />
+      </MemoryRouter>
+    );
+    const tablist = screen.getByRole('tablist', { name: 'Settings sections' });
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.filter((t) => t.tabIndex === 0)).toHaveLength(1);
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+    tabs[0].focus();
+    fireEvent.keyDown(tablist, { key: 'ArrowRight' });
+    await waitFor(() => expect(screen.getAllByRole('tab')[1]).toHaveAttribute('aria-selected', 'true'));
+    expect(document.activeElement).toBe(screen.getAllByRole('tab')[1]);
+    fireEvent.keyDown(tablist, { key: 'End' });
+    const all = screen.getAllByRole('tab');
+    await waitFor(() => expect(all[all.length - 1]).toHaveAttribute('aria-selected', 'true'));
+    expect(screen.getByRole('tabpanel')).toBeInTheDocument();
+    expect(await axe(container, { rules: { 'color-contrast': { enabled: false } } })).toHaveNoViolations();
   });
 
   it('navigates to security tab and displays session and MFA sections', async () => {

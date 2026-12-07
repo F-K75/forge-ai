@@ -5,7 +5,7 @@
  */
 import clsx from "clsx"
 import type { CoreComponentProps } from "./types"
-import { CARD, SECTION_LABEL } from "./styles"
+import { CARD, FOCUS, SECTION_LABEL } from "./styles"
 import { formatNumber } from "./format"
 import { objects, txt } from "./helpers"
 
@@ -40,7 +40,7 @@ export function Heatmap({ node, ctx }: CoreComponentProps) {
   const fmt = (v: number) => (node.format === "percent" ? `${formatNumber(v)}%` : formatNumber(v))
   const title = node.title === undefined ? "" : ctx.str(node.title)
   return (
-    <div className="min-w-0 overflow-x-auto" data-a2ui="Heatmap">
+    <div className={clsx("min-w-0 overflow-x-auto", FOCUS)} tabIndex={0} role="region" aria-label={title || "Heatmap"} data-a2ui="Heatmap">
       <table className="border-separate border-spacing-0.5 text-xs">
         {title && <caption className={clsx(SECTION_LABEL, "pb-2 text-left")}>{title}</caption>}
         <thead>
@@ -67,7 +67,8 @@ export function Heatmap({ node, ctx }: CoreComponentProps) {
                       <span
                         aria-hidden="true"
                         className={clsx("absolute inset-0", fill)}
-                        style={{ opacity: 0.12 + ((v - min) / span) * 0.78 }}
+                        // Capped so ink text keeps >= 4.5:1 on the hottest cell in every theme (WCAG 1.4.3).
+                        style={{ opacity: 0.1 + ((v - min) / span) * 0.45 }}
                       />
                     )}
                     <span className="relative px-1">{v === null ? "—" : fmt(v)}</span>
@@ -125,7 +126,8 @@ function treemapLayout(values: number[]): Rect[] {
   return out
 }
 
-const TILE = ["bg-accent/70", "bg-info/60", "bg-ok/60", "bg-warn/60", "bg-error/50", "bg-accent/40", "bg-info/35", "bg-ok/35"]
+// Tints, not saturated fills: ink text stays >= 4.5:1 on every tile in dark, light and high contrast (WCAG 1.4.3).
+const TILE = ["bg-accent/30", "bg-info/30", "bg-ok/30", "bg-warn/30", "bg-error/25", "bg-accent/15", "bg-info/15", "bg-ok/15"]
 
 export function Treemap({ node, ctx }: CoreComponentProps) {
   const data = objects(ctx, node.data, 200)
@@ -149,7 +151,7 @@ export function Treemap({ node, ctx }: CoreComponentProps) {
               style={{ left: `${r.x}%`, top: `${r.y}%`, width: `${r.w}%`, height: `${r.h}%` }}
             >
               <span className="block truncate font-medium">{d.label}</span>
-              <span className="block truncate tabular-nums text-ink/80">
+              <span className="block truncate tabular-nums text-ink">
                 {formatNumber(d.value)} <span className="sr-only">({pct}%)</span>
               </span>
             </li>

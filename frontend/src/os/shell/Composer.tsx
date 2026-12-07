@@ -4,6 +4,7 @@
  * useVoiceToText) and the model tier selector, all inside one field.
  * Enter sends, Shift+Enter adds a line, Escape stops a running answer.
  */
+import { useMenuKeyboard } from "../../hooks/useMenuKeyboard"
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowUp, Check, ChevronDown, FileText, Image as ImageIcon, Loader2, Mic, Paperclip, Square, X } from "lucide-react"
@@ -64,6 +65,9 @@ function ModelMenu({
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const { onMenuKeyDown, onTriggerKeyDown } = useMenuKeyboard({ open, setOpen, menuRef, triggerRef })
   const plan = useAuthStore((s) => s.user?.plan)
   const byok = useAuthStore((s) => s.user?.byok_connected === true)
   const canPin = plan === "pro" || plan === "enterprise" || byok
@@ -95,7 +99,9 @@ function ModelMenu({
     <div ref={ref} className="relative">
       <button
         type="button"
+        ref={triggerRef}
         onClick={() => setOpen((v) => !v)}
+        onKeyDown={onTriggerKeyDown}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`Model: ${label}`}
@@ -106,8 +112,10 @@ function ModelMenu({
       </button>
       {open && (
         <div
+          ref={menuRef}
           role="menu"
           aria-label="Model"
+          onKeyDown={onMenuKeyDown}
           className="absolute bottom-10 right-0 z-50 w-64 rounded-lg border border-border bg-panel p-1 shadow-brutal-lg animate-scale-in motion-reduce:animate-none"
         >
           <p className="px-2.5 pb-1 pt-1.5 text-2xs font-medium text-faint">Model tier</p>
@@ -118,12 +126,14 @@ function ModelMenu({
                 key={t.id}
                 type="button"
                 role="menuitemradio"
+                tabIndex={-1}
                 aria-checked={selected}
                 className={item}
                 onClick={() => {
                   onPinned(null)
                   onTier(t.id)
                   setOpen(false)
+                  triggerRef.current?.focus()
                 }}
               >
                 <span className="mt-0.5 w-3.5 shrink-0 text-ink">{selected && <Check size={13} aria-hidden="true" />}</span>
@@ -145,11 +155,13 @@ function ModelMenu({
                     key={`${m.provider}/${m.model}`}
                     type="button"
                     role="menuitemradio"
+                tabIndex={-1}
                     aria-checked={selected}
                     className={item}
                     onClick={() => {
                       onPinned(m)
                       setOpen(false)
+                      triggerRef.current?.focus()
                     }}
                   >
                     <span className="mt-0.5 w-3.5 shrink-0 text-ink">{selected && <Check size={13} aria-hidden="true" />}</span>

@@ -3,11 +3,13 @@
  * `confirm` hook WS-B's GenUIProvider calls instead of window.confirm).
  * `requestConfirm` resolves true only on an explicit click on the confirm
  * button; Escape, the backdrop and Cancel all resolve false. Focus starts on
- * Cancel (the safe choice) and returns to where it was.
+ * Cancel (the safe choice), Tab is trapped inside, and focus returns to where
+ * it was.
  */
 import { useEffect, useRef } from "react"
 import { create } from "zustand"
 import { AlertTriangle } from "lucide-react"
+import { useFocusTrap } from "../../hooks/useFocusTrap"
 import type { ConfirmHook, ConfirmRequest } from "../genui"
 
 interface Pending {
@@ -53,15 +55,21 @@ function humanise(name: string): string {
   return last.replace(/[_-]+/g, " ").replace(/^\w/, (c) => c.toUpperCase())
 }
 
+/** Return focus once the dialog (and its focus trap) has gone. */
+function refocus(el: HTMLElement | null) {
+  setTimeout(() => el?.focus?.(), 0)
+}
+
 export function ConfirmDialogHost() {
   const pending = useConfirmStore((s) => s.pending)
   const cancelRef = useRef<HTMLButtonElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
   const restore = useRef<HTMLElement | null>(null)
 
   const settle = (ok: boolean) => {
     pending?.resolve(ok)
     useConfirmStore.setState({ pending: null })
-    restore.current?.focus?.()
+    refocus(restore.current)
   }
 
   useEffect(() => {
@@ -74,12 +82,15 @@ export function ConfirmDialogHost() {
         e.stopPropagation()
         pending.resolve(false)
         useConfirmStore.setState({ pending: null })
-        restore.current?.focus?.()
+        refocus(restore.current)
       }
     }
     window.addEventListener("keydown", onKey, true)
     return () => window.removeEventListener("keydown", onKey, true)
   }, [pending])
+  // Modal: Tab stays inside (WCAG 2.4.3); restoring focus is handled by settle().
+  // Registered after the effect above so `restore` records the element outside.
+  useFocusTrap(dialogRef, pending !== null, { restore: false, initial: cancelRef })
 
   if (!pending) return null
   const { request } = pending
@@ -96,6 +107,7 @@ export function ConfirmDialogHost() {
         onClick={() => settle(false)}
       />
       <div
+        ref={dialogRef}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="os-confirm-title"

@@ -404,7 +404,7 @@ export function EmptyState({ node, ctx }: CoreComponentProps) {
 export function Kanban({ node }: CoreComponentProps) {
   const columns = (Array.isArray(node.columns) ? node.columns : []) as Obj[]
   return (
-    <div className="flex gap-3 overflow-x-auto pb-1" data-a2ui="Kanban">
+    <div className={clsx("flex gap-3 overflow-x-auto pb-1", FOCUS)} tabIndex={0} role="region" aria-label="Board" data-a2ui="Kanban">
       {columns.map((col, i) => {
         const cards = (Array.isArray(col.cards) ? col.cards : []) as Obj[]
         const title = txt(col.title, 60)
@@ -561,8 +561,23 @@ export function Calendar({ node, ctx }: CoreComponentProps) {
     list.push(e)
     byDay.set(e.date, list)
   }
+  const focusDay = selected.startsWith(`${grid.year}-${pad(grid.month)}-`) ? Number(selected.slice(8)) : 1
+  const onGridKey = (e: React.KeyboardEvent<HTMLTableElement>) => {
+    const cur = (e.target as HTMLElement).closest<HTMLElement>("button[data-day]")
+    if (!cur) return
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key]
+    const day = Number(cur.dataset.day)
+    const next =
+      step !== undefined ? day + step : e.key === "Home" ? day - new Date(Date.UTC(grid.year, grid.month - 1, day)).getUTCDay() : e.key === "End" ? day + 6 - new Date(Date.UTC(grid.year, grid.month - 1, day)).getUTCDay() : null
+    if (next === null) return
+    const target = e.currentTarget.querySelector<HTMLElement>(`button[data-day="${next}"]`)
+    e.preventDefault()
+    target?.focus()
+  }
   return (
-    <table className="w-full table-fixed border-collapse text-caption" data-a2ui="Calendar">
+    // Arrow keys are delegated from the day buttons inside (roving focus); the table itself is not interactive.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <table className="w-full table-fixed border-collapse text-caption" data-a2ui="Calendar" onKeyDown={selectable ? onGridKey : undefined}>
       <caption className="pb-2 text-left text-body font-medium text-ink">{title}</caption>
       <thead>
         <tr>
@@ -589,8 +604,10 @@ export function Calendar({ node, ctx }: CoreComponentProps) {
                   {selectable ? (
                     <button
                       type="button"
+                      data-day={day}
+                      tabIndex={day === focusDay ? 0 : -1}
                       aria-pressed={isSel}
-                      aria-label={`${date}${dayEvents.length ? `, ${dayEvents.length} event${dayEvents.length > 1 ? "s" : ""}` : ""}`}
+                      aria-label={`${new Date(Date.UTC(grid.year, grid.month - 1, day)).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })}${dayEvents.length ? `, ${dayEvents.length} event${dayEvents.length > 1 ? "s" : ""}` : ""}`}
                       onClick={() => ctx.write(node.value, date)}
                       className={clsx("rounded-sm px-1", FOCUS)}
                     >
