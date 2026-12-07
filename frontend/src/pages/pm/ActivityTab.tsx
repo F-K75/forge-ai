@@ -898,7 +898,7 @@ export default function ActivityTab() {
 
           {/* Agent Persona Filter */}
           <select
-            id="filter-agent-persona"
+            id="filter-agent-persona" aria-label="Filter by agent"
             value={selectedAgent}
             onChange={(e) => setSelectedAgent(e.target.value)}
             className="h-9 px-3 rounded-pill border border-border bg-panel text-xs font-semibold text-ink focus:outline-none focus:ring-1 focus:ring-border cursor-pointer shadow-2xs"
@@ -913,7 +913,7 @@ export default function ActivityTab() {
 
           {/* Status Filter */}
           <select
-            id="filter-status-select"
+            id="filter-status-select" aria-label="Filter by status"
             value={selectedStatus}
             onChange={(e) => setSelectedStatus(e.target.value)}
             className="h-9 px-3 rounded-pill border border-border bg-panel text-xs font-semibold text-ink focus:outline-none focus:ring-1 focus:ring-border cursor-pointer shadow-2xs"

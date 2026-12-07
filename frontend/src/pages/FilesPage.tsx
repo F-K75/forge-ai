@@ -67,14 +67,14 @@ export default function App() {
           Agent Fleet Active
         </span>
       </header>
-      <main className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
         {pipeline.map((agent) => (
           <div key={agent} className="p-5 rounded-xl bg-panel border border-border shadow-apple">
             <h3 className="font-display font-semibold text-sm text-ink">{agent}</h3>
             <p className="text-xs font-sans text-muted mt-1">Autonomous worker initialized with frontier model weights.</p>
           </div>
         ))}
-      </main>
+      </div>
     </div>
   );
 }`,
@@ -911,7 +911,7 @@ export default function FilesPage() {
         </aside>
 
         {/* Right: Monaco Editor Stage */}
-        <main className="flex flex-col min-h-0 bg-panel">
+        <div className="flex flex-col min-h-0 bg-panel">
           {/* Breadcrumb & Editor Actions Toolbar */}
           <div className="flex flex-wrap items-center justify-between px-4 py-2.5 border-b border-border bg-panel-alt gap-2">
             <div className="flex items-center gap-2.5 text-xs font-mono min-w-0">
@@ -1008,7 +1008,7 @@ export default function FilesPage() {
               </span>
             </div>
           </footer>
-        </main>
+        </div>
       </div>
 
       {/* 5. Create File Modal */}

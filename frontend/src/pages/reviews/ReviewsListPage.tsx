@@ -715,7 +715,7 @@ export default function ReviewsListPage() {
               {/* Sort & View Options */}
  <div className="flex items-center gap-2">
                 <select
-                  value={sortKey}
+                  aria-label="Sort reviews" value={sortKey}
                   onChange={(e) => setSortKey(e.target.value as SortKey)}
  className="h-7 border rounded-pill border-border bg-panel-alt px-2 text-xs font-medium text-ink shadow-m3 focus:outline-none"
                 >

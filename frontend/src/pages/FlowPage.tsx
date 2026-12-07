@@ -43,6 +43,8 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { ForgeScene3D } from "../components/three/ForgeScene3D";
 import { MultiAgentKernelPanel } from "../components/MultiAgentKernelPanel";
 import { COLORS } from "../lib/theme";
+import { useModalDialog } from "../hooks/useModalDialog";
+import { rovingKeyDown } from "../lib/rovingFocus";
 import { useIsEmbedded } from "../os/capabilities/embedding";
 
 type ViewMode = "kernel" | "graph" | "spatial" | "timeline" | "roster" | "artifacts";
@@ -411,10 +413,14 @@ export default function FlowPage({ embedded: embeddedProp }: { embedded?: boolea
 
   const activeArtifactData = MOCK_ARTIFACT_PREVIEWS[activeArtifactTab] || MOCK_ARTIFACT_PREVIEWS.brief;
   const modalArtifactData = previewArtifactModal ? MOCK_ARTIFACT_PREVIEWS[previewArtifactModal] : null;
+  const agentDrawerRef = useRef<HTMLDivElement>(null);
+  const artifactDialogRef = useRef<HTMLDivElement>(null);
+  useModalDialog(agentDrawerRef, !!selectedAgent, () => setSelectedAgent(null));
+  useModalDialog(artifactDialogRef, !!modalArtifactData, () => setPreviewArtifactModal(null));
 
   return (
     <div className={`relative pb-24 text-ink ${embedded ? "h-full min-h-0" : "min-h-screen"}`}>
-      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 space-y-4">
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 space-y-4">
         {/* =========================================================================
             1. HERO & COMMAND HEADER
         ========================================================================= */}
@@ -566,6 +572,7 @@ export default function FlowPage({ embedded: embeddedProp }: { embedded?: boolea
             <nav
               role="tablist"
               aria-label="Orchestrator Views"
+              onKeyDown={(e) => rovingKeyDown(e, '[role="tab"]', { activate: true, orientation: "horizontal" })}
               className="flex items-center gap-1 overflow-x-auto scrollbar-none shrink-0"
             >
               {(
@@ -584,6 +591,7 @@ export default function FlowPage({ embedded: embeddedProp }: { embedded?: boolea
                   type="button"
                   role="tab"
                   aria-selected={viewMode === id}
+                  tabIndex={viewMode === id ? 0 : -1}
                   onClick={() => setViewMode(id)}
                   className={`relative px-3.5 py-2.5 text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
                     viewMode === id
@@ -979,7 +987,7 @@ export default function FlowPage({ embedded: embeddedProp }: { embedded?: boolea
                           ? "bg-brutal-yellow/20 "
                           : isPast
                           ? "bg-panel "
-                          : "bg-panel/60 opacity-75"
+                          : "bg-panel border-dashed"
                       }`}
                     >
                       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
@@ -1002,12 +1010,13 @@ export default function FlowPage({ embedded: embeddedProp }: { embedded?: boolea
                               </span>
                               <h3 className="font-semibold text-xs sm:text-sm text-ink">{step.action}</h3>
                               <span
-                                className="font-mono text-[10px] uppercase font-semibold px-1.5 py-0.5 border rounded-lg border-border"
-                                style={{
-                                  backgroundColor: `${agentMeta?.hue || COLORS.agentIntegration}20`,
-                                  color: agentMeta?.hue || COLORS.agentIntegration,
-                                }}
+                                className="font-mono text-[10px] uppercase font-semibold px-1.5 py-0.5 border rounded-lg border-border text-ink inline-flex items-center gap-1"
                               >
+                                <span
+                                  aria-hidden="true"
+                                  className="h-1.5 w-1.5 rounded-full"
+                                  style={{ backgroundColor: agentMeta?.hue || COLORS.agentIntegration }}
+                                />
                                 {step.agentLabel}
                               </span>
                               <span className="text-[10px] font-mono font-semibold text-muted uppercase border rounded-lg border-border bg-ink/5 px-1 py-0.5">
@@ -1166,6 +1175,7 @@ export default function FlowPage({ embedded: embeddedProp }: { embedded?: boolea
                         <button
                           type="button"
                           onClick={() => setSelectedAgent(agent)}
+                          aria-label={`Inspect ${agent.label}`}
                           className="h-7 px-2.5 border rounded-pill border-transparent bg-accent/[0.12] text-accent text-xs font-medium"
                         >
                           INSPECT
@@ -1245,7 +1255,7 @@ export default function FlowPage({ embedded: embeddedProp }: { embedded?: boolea
                   </span>
                 </div>
 
-                <pre className="mt-2.5 overflow-x-auto text-muted leading-relaxed font-mono p-1 text-[11px]">
+                <pre tabIndex={0} role="region" aria-label="Artifact source" className="mt-2.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent overflow-x-auto text-muted leading-relaxed font-mono p-1 text-[11px]">
                   <code>{activeArtifactData.content}</code>
                 </pre>
               </div>
@@ -1260,14 +1270,18 @@ export default function FlowPage({ embedded: embeddedProp }: { embedded?: boolea
           <div className="fixed inset-0 z-50 flex justify-end">
             <button
               type="button"
-              aria-label="Close inspector backdrop"
+              aria-hidden="true"
+              tabIndex={-1}
               className="fixed inset-0 bg-base/60 cursor-default w-full h-full border-none"
               onClick={() => setSelectedAgent(null)}
             />
             <div
+              ref={agentDrawerRef}
               role="dialog"
               aria-modal="true"
-              className="relative z-10 w-full max-w-md h-full bg-panel border-l-2 border-border flex flex-col justify-between overflow-y-auto font-mono"
+              aria-labelledby="flow-agent-drawer-title"
+              tabIndex={-1}
+              className="relative z-10 w-full max-w-md h-full focus:outline-none bg-panel border-l-2 border-border flex flex-col justify-between overflow-y-auto font-mono"
             >
               {/* Drawer Title Bar */}
               <div className="h-10 px-4 bg-panel-alt border-b-2 border-border flex items-center justify-between shrink-0">
@@ -1295,7 +1309,7 @@ export default function FlowPage({ embedded: embeddedProp }: { embedded?: boolea
                     <selectedAgent.icon size={22} strokeWidth={2.5} />
                   </div>
                   <div>
-                    <h3 className="font-semibold text-sm text-ink">{selectedAgent.label}</h3>
+                    <h2 id="flow-agent-drawer-title" className="font-semibold text-sm text-ink">{selectedAgent.label}</h2>
                     <div className="flex items-center gap-2 mt-1">
                       <span className="font-mono text-[9px] uppercase font-semibold px-1 border rounded-lg border-border bg-panel-alt text-ink">
                         STAGE {selectedAgent.stage}
@@ -1423,20 +1437,24 @@ export default function FlowPage({ embedded: embeddedProp }: { embedded?: boolea
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 font-mono">
             <button
               type="button"
-              aria-label="Close artifact preview backdrop"
+              aria-hidden="true"
+              tabIndex={-1}
               className="fixed inset-0 bg-base/60 cursor-default w-full h-full border-none"
               onClick={() => setPreviewArtifactModal(null)}
             />
             <div
+              ref={artifactDialogRef}
               role="dialog"
               aria-modal="true"
-              className="relative z-10 w-full max-w-3xl max-h-[85vh] bg-panel border border-border flex flex-col overflow-hidden"
+              aria-labelledby="flow-artifact-title"
+              tabIndex={-1}
+              className="relative z-10 w-full max-w-3xl focus:outline-none max-h-[85vh] bg-panel border border-border flex flex-col overflow-hidden"
             >
               {/* Modal Title bar */}
               <div className="h-9 px-3 bg-panel-alt border-b-2 border-border flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-2">
                   <FileCode size={13} strokeWidth={2.5} />
-                  <span className="font-semibold text-xs text-ink uppercase">{modalArtifactData.title}</span>
+                  <h2 id="flow-artifact-title" className="font-semibold text-xs text-ink uppercase">{modalArtifactData.title}</h2>
                   <span className="text-[10px] text-muted font-semibold">({modalArtifactData.filename})</span>
                 </div>
 
@@ -1452,6 +1470,7 @@ export default function FlowPage({ embedded: embeddedProp }: { embedded?: boolea
                   <button
                     type="button"
                     onClick={() => setPreviewArtifactModal(null)}
+                    aria-label="Close preview"
                     className="h-7 w-7 border rounded-lg border-border bg-panel text-ink flex items-center justify-center font-semibold"
                   >
                     <X size={14} strokeWidth={2.5} />
@@ -1459,7 +1478,7 @@ export default function FlowPage({ embedded: embeddedProp }: { embedded?: boolea
                 </div>
               </div>
 
-              <div className="p-3 overflow-y-auto flex-1 bg-panel-alt text-muted font-mono text-xs">
+              <div tabIndex={0} role="region" aria-label="Artifact content" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent p-3 overflow-y-auto flex-1 bg-panel-alt text-muted font-mono text-xs">
                 <pre className="leading-relaxed whitespace-pre-wrap text-[11px]">
                   <code>{modalArtifactData.content}</code>
                 </pre>
@@ -1478,7 +1497,7 @@ export default function FlowPage({ embedded: embeddedProp }: { embedded?: boolea
             </div>
           </div>
         )}
-      </main>
+      </div>
     </div>
   );
 }

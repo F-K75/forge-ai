@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { rovingKeyDown } from "../lib/rovingFocus";
 import {
   Cpu,
   Server,
@@ -608,18 +609,22 @@ export default function LLMManagementPage() {
           2. OS TAB SELECTOR
              Instant switching between Catalog, Routing, Gateways, and Telemetry
       ========================================================================= */}
-      <nav
+      <div
         id="models-tab-selector"
-        role="tablist"
-        aria-label="Models and Intelligence Views"
         className="flex items-center justify-between gap-1.5 overflow-x-auto no-scrollbar py-0.5 shrink-0 select-none"
       >
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div
+          role="tablist"
+          aria-label="Models and Intelligence Views"
+          onKeyDown={(e) => rovingKeyDown(e, '[role="tab"]', { activate: true, orientation: "horizontal" })}
+          className="flex items-center gap-1.5 shrink-0"
+        >
           <button
             type="button"
             id="tab-btn-catalog"
             role="tab"
             aria-selected={activeTab === "catalog"}
+            tabIndex={activeTab === "catalog" ? 0 : -1}
             onClick={() => setActiveTab("catalog")}
             className={`shrink-0 h-8 px-3 border rounded-pill text-xs font-medium flex items-center gap-1.5 transition-colors ${
               activeTab === "catalog"
@@ -639,6 +644,7 @@ export default function LLMManagementPage() {
             id="tab-btn-routing"
             role="tab"
             aria-selected={activeTab === "routing"}
+            tabIndex={activeTab === "routing" ? 0 : -1}
             onClick={() => setActiveTab("routing")}
             className={`shrink-0 h-8 px-3 border rounded-pill text-xs font-medium flex items-center gap-1.5 transition-colors ${
               activeTab === "routing"
@@ -658,6 +664,7 @@ export default function LLMManagementPage() {
             id="tab-btn-providers"
             role="tab"
             aria-selected={activeTab === "providers"}
+            tabIndex={activeTab === "providers" ? 0 : -1}
             onClick={() => setActiveTab("providers")}
             className={`shrink-0 h-8 px-3 border rounded-pill text-xs font-medium flex items-center gap-1.5 transition-colors ${
               activeTab === "providers"
@@ -677,6 +684,7 @@ export default function LLMManagementPage() {
             id="tab-btn-telemetry"
             role="tab"
             aria-selected={activeTab === "telemetry"}
+            tabIndex={activeTab === "telemetry" ? 0 : -1}
             onClick={() => setActiveTab("telemetry")}
             className={`shrink-0 h-8 px-3 border rounded-pill text-xs font-medium flex items-center gap-1.5 transition-colors ${
               activeTab === "telemetry"
@@ -699,6 +707,8 @@ export default function LLMManagementPage() {
               type="button"
               id="btn-view-grid"
               onClick={() => setCatalogViewMode("grid")}
+              aria-label="Grid view"
+              aria-pressed={catalogViewMode === "grid"}
               className={`p-1.5 border rounded-pill transition-colors ${
                 catalogViewMode === "grid"
                   ? "bg-ink/[0.08] text-ink border-border"
@@ -712,6 +722,8 @@ export default function LLMManagementPage() {
               type="button"
               id="btn-view-table"
               onClick={() => setCatalogViewMode("table")}
+              aria-label="Table view"
+              aria-pressed={catalogViewMode === "table"}
               className={`p-1.5 border rounded-pill transition-colors ${
                 catalogViewMode === "table"
                   ? "bg-ink/[0.08] text-ink border-border"
@@ -723,7 +735,7 @@ export default function LLMManagementPage() {
             </button>
           </div>
         )}
-      </nav>
+      </div>
 
       {/* =========================================================================
           3. ACTIVE OS STAGE WORKSPACE
@@ -797,7 +809,7 @@ export default function LLMManagementPage() {
                 {/* Filter Selects */}
                 <div className="flex flex-wrap items-center gap-2">
                   <select
-                    id="catalog-filter-provider"
+                    id="catalog-filter-provider" aria-label="Filter by provider"
                     value={selectedProviderFilter}
                     onChange={(e) => setSelectedProviderFilter(e.target.value)}
                     className="bg-panel text-xs font-medium text-ink px-3 py-1.5 border rounded-pill border-border cursor-pointer"
@@ -811,7 +823,7 @@ export default function LLMManagementPage() {
                   </select>
 
                   <select
-                    id="catalog-filter-tier"
+                    id="catalog-filter-tier" aria-label="Filter by tier"
                     value={selectedTierFilter}
                     onChange={(e) => setSelectedTierFilter(e.target.value)}
                     className="bg-panel text-xs font-medium text-ink px-3 py-1.5 border rounded-pill border-border cursor-pointer"

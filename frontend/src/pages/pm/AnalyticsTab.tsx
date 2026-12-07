@@ -557,7 +557,7 @@ export default function AnalyticsTab() {
           <div className="flex items-center gap-1 bg-panel border border-border rounded-xl px-2.5 py-1 text-xs shadow-2xs">
             <Calendar size={13} className="text-faint" />
             <select
-              id="analytics-timeframe-filter"
+              id="analytics-timeframe-filter" aria-label="Timeframe"
               value={timeframe}
               onChange={(e) => setTimeframe(e.target.value as TimeframeFilter)}
               className="bg-transparent font-semibold text-ink focus:outline-none cursor-pointer text-xs"
@@ -737,7 +737,7 @@ export default function AnalyticsTab() {
       </nav>
 
       {/* 4. MAIN ANALYTICS VIEWS CONTAINER */}
-      <main className="space-y-6">
+      <div className="space-y-6">
         {/* VIEW 1: VELOCITY & BURNDOWN */}
         {activeTab === "velocity" && (
           <section aria-label="Velocity and Burndown Analysis" className="space-y-6">
@@ -1149,7 +1149,7 @@ export default function AnalyticsTab() {
             </div>
           </section>
         )}
-      </main>
+      </div>
 
       {/* 5. EXPORT ANALYTICS REPORT MODAL */}
       {showExportModal && (

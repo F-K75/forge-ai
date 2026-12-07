@@ -160,19 +160,26 @@ describe('Theme & UI Primitives (Phase 1)', () => {
   it('renders Dialog and Drawer with Escape key handling and zero axe violations', async () => {
     const onDialogClose = vi.fn()
     const onDrawerClose = vi.fn()
-    const { container } = render(
+    const ui = (drawerOpen: boolean) => (
       <div>
         <Dialog open onOpenChange={onDialogClose} title="Confirm Action" description="Are you sure?">
           <p>Proceed with deployment.</p>
         </Dialog>
-        <Drawer open onOpenChange={onDrawerClose} title="Inspector">
+        <Drawer open={drawerOpen} onOpenChange={onDrawerClose} title="Inspector">
           <p>Details panel</p>
         </Drawer>
       </div>
     )
+    const { container, rerender } = render(ui(true))
+    // Stacked modals: Escape closes only the topmost one.
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onDrawerClose).toHaveBeenCalledTimes(1)
+    expect(onDialogClose).not.toHaveBeenCalled()
+    // Focus is inside the topmost modal.
+    expect(screen.getByRole('dialog', { name: 'Inspector' }).contains(document.activeElement)).toBe(true)
+    rerender(ui(false))
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(onDialogClose).toHaveBeenCalledTimes(1)
-    expect(onDrawerClose).toHaveBeenCalledTimes(1)
     await expectNoAxeViolations(container)
   })
 

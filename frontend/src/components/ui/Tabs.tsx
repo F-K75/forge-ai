@@ -1,18 +1,29 @@
 import type { ReactNode } from 'react'
 import clsx from 'clsx'
 import { twMerge } from 'tailwind-merge'
+import { rovingKeyDown } from '../../lib/rovingFocus'
 
 interface TabsProps {
   value: string
   onChange: (value: string) => void
   items: { value: string; label: string; icon?: ReactNode; disabled?: boolean }[]
   className?: string
+  /** Accessible name for the tab list. */
+  label?: string
 }
 
-export function Tabs({ value, onChange, items, className }: TabsProps) {
+/**
+ * WAI-ARIA tabs (automatic activation): one tab stop, arrow keys / Home / End
+ * move between tabs and select them.
+ */
+export function Tabs({ value, onChange, items, className, label }: TabsProps) {
+  const hasActive = items.some((i) => i.value === value && !i.disabled)
+  const firstEnabled = items.find((i) => !i.disabled)?.value
   return (
     <div
       role="tablist"
+      aria-label={label}
+      onKeyDown={(e) => rovingKeyDown(e, '[role="tab"]', { activate: true, orientation: 'horizontal' })}
       className={twMerge(
         clsx(
           'inline-flex items-center gap-1 overflow-x-auto rounded-lg border border-border bg-panel-alt p-1',
@@ -28,6 +39,7 @@ export function Tabs({ value, onChange, items, className }: TabsProps) {
             type="button"
             role="tab"
             aria-selected={isActive}
+            tabIndex={isActive || (!hasActive && item.value === firstEnabled) ? 0 : -1}
             disabled={item.disabled}
             onClick={() => onChange(item.value)}
             className={twMerge(

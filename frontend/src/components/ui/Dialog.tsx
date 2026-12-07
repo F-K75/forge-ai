@@ -1,4 +1,5 @@
-import { useEffect, type ReactNode } from 'react'
+import { useId, useRef, type ReactNode } from 'react'
+import { useModalDialog } from '../../hooks/useModalDialog'
 import clsx from 'clsx'
 import { twMerge } from 'tailwind-merge'
 import { motion, useReducedMotion } from 'motion/react'
@@ -32,15 +33,10 @@ export function Dialog({
   className,
 }: DialogProps) {
   const reduceMotion = useReducedMotion()
-
-  useEffect(() => {
-    if (!open) return
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onOpenChange(false)
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [open, onOpenChange])
+  const ref = useRef<HTMLDivElement>(null)
+  const id = useId()
+  // Focus moves in, Tab is trapped, Escape closes, focus returns to the opener.
+  useModalDialog(ref, open, () => onOpenChange(false))
 
   if (!open) return null
 
@@ -54,13 +50,15 @@ export function Dialog({
         onClick={() => onOpenChange(false)}
       />
       <motion.div
+        ref={ref}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={title ? 'dialog-title' : undefined}
-        aria-describedby={description ? 'dialog-desc' : undefined}
+        tabIndex={-1}
+        aria-labelledby={title ? `${id}-title` : undefined}
+        aria-describedby={description ? `${id}-desc` : undefined}
         className={twMerge(
           clsx(
-            'relative w-full rounded-xl border border-border bg-panel p-6 shadow-apple-float',
+            'relative w-full rounded-xl focus:outline-none border border-border bg-panel p-6 shadow-apple-float',
             sizeClasses[size],
             className
           )
@@ -71,12 +69,12 @@ export function Dialog({
         transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
       >
         {title && (
-          <h2 id="dialog-title" className="font-display text-lg font-semibold tracking-tight text-ink">
+          <h2 id={`${id}-title`} className="font-display text-lg font-semibold tracking-tight text-ink">
             {title}
           </h2>
         )}
         {description && (
-          <p id="dialog-desc" className="mt-1 text-sm text-muted">
+          <p id={`${id}-desc`} className="mt-1 text-sm text-muted">
             {description}
           </p>
         )}

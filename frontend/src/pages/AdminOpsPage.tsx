@@ -8,6 +8,7 @@ import {
   Shield,
   type LucideIcon,
 } from "lucide-react";
+import { rovingKeyDown } from "../lib/rovingFocus";
 import AdminConsole from "./AdminConsole";
 import LLMManagementPage from "./LLMManagementPage";
 import PromptStudioPage from "./PromptStudioPage";
@@ -100,6 +101,7 @@ export default function AdminOpsPage() {
         <nav
           role="tablist"
           aria-label="Admin Ops sections"
+          onKeyDown={(e) => rovingKeyDown(e, '[role="tab"]', { activate: true, orientation: "horizontal" })}
           className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1"
         >
           {ADMIN_OPS_TABS.map((tab) => {
@@ -112,7 +114,8 @@ export default function AdminOpsPage() {
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                aria-controls={`admin-panel-${tab.id}`}
+                aria-controls={selected ? `admin-panel-${tab.id}` : undefined}
+                tabIndex={selected ? 0 : -1}
                 onClick={() => handleSelectTab(tab.id)}
                 className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-pill text-xs font-medium transition-all duration-150 ease-in-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer ${
                   selected
@@ -129,7 +132,7 @@ export default function AdminOpsPage() {
       </header>
 
       {/* Active Tab Panel */}
-      <main
+      <div
         id={`admin-panel-${activeTab}`}
         role="tabpanel"
         aria-labelledby={`admin-tab-${activeTab}`}
@@ -140,7 +143,7 @@ export default function AdminOpsPage() {
         {activeTab === "prompts" && <PromptStudioPage />}
         {activeTab === "optimization" && <OptimizationDashboard />}
         {activeTab === "health" && <EngineeringHealthPage />}
-      </main>
+      </div>
     </div>
   );
 }

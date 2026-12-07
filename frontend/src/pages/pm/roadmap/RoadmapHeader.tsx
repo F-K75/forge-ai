@@ -100,7 +100,7 @@ export function RoadmapHeader({
             </button>
 
             <button
-              id="btn-export-roadmap"
+              id="btn-export-roadmap" aria-label="Export plan"
               type="button"
               onClick={onExportRoadmap}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl border border-border hover:bg-ink/5 text-ink transition-colors cursor-pointer"

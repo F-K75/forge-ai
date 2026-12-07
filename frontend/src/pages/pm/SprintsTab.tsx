@@ -335,7 +335,7 @@ export default function SprintsTab() {
       </nav>
 
       {/* 4. Tab Views Content */}
-      <main id="sprint-tab-content-area" className="transition-all duration-150">
+      <div id="sprint-tab-content-area" className="transition-all duration-150">
         {activeTab === "backlog" && (
           <SprintBacklogView
             tasks={sprintTasks}
@@ -371,7 +371,7 @@ export default function SprintsTab() {
             sprintTasks={sprintTasks}
           />
         )}
-      </main>
+      </div>
 
       {/* 5. Create Sprint Modal */}
       <CreateSprintModal

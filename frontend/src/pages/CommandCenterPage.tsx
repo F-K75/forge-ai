@@ -118,7 +118,7 @@ export default function CommandCenterPage() {
               {data && data.stats.pendingApprovals > 0 && (
                 <>
                   {" · "}
-                  <Link to="/approvals" className="text-ink underline-offset-4 hover:underline">
+                  <Link to="/approvals" className="text-ink underline underline-offset-4 hover:text-accent">
                     {data.stats.pendingApprovals} waiting on you
                   </Link>
                 </>

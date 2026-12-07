@@ -160,7 +160,7 @@ export default function RoadmapTab() {
       />
 
       {/* Primary View Modes */}
-      <main id="roadmap-view-container" className="space-y-4 min-h-[420px]">
+      <div id="roadmap-view-container" className="space-y-4 min-h-[420px]">
         {viewMode === "timeline" && (
           <RoadmapTimelineView
             epics={filteredEpics}
@@ -196,7 +196,7 @@ export default function RoadmapTab() {
             onSelectEpic={handleOpenEpicModal}
           />
         )}
-      </main>
+      </div>
 
       {/* Epic Drilldown Modal */}
       <RoadmapEpicModal

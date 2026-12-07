@@ -202,8 +202,106 @@ async function legacy(page: Page, path: string) {
   await page.goto(path)
   const win = page.locator('[data-window-kind="legacy_route"]')
   await expect(win).toBeVisible()
-  await expect(win.locator(`[data-legacy-route="${path}"]`)).toBeAttached()
+  const pathname = path.split('?')[0]
+  await expect(win.locator(`[data-legacy-route^="${pathname}"]`).first()).toBeAttached()
 }
+
+// ---- Second pass: the legacy pages the first pass did not scan, and the
+// dialogs, drawers and popovers they open (all inside OS windows).
+const P = '/p/demo-project'
+const INIT = `${P}/initiatives/init-fintech-ledger`
+const legacyWin = (page: Page) => page.locator('[data-window-kind="legacy_route"]').first()
+/** The topmost open modal dialog or drawer (OS windows are non-modal dialogs). */
+const modal = (page: Page) => page.locator('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]').last()
+
+SCREENS.push(
+  { name: 'page command center', open: (page) => legacy(page, '/command') },
+  { name: 'page agents', open: (page) => legacy(page, '/agents') },
+  {
+    name: 'page project agents kernel + inspector',
+    open: async (page) => {
+      await legacy(page, `${P}/agents`)
+      await expect(legacyWin(page).getByRole('tab', { name: 'Orchestration Kernel' })).toHaveAttribute('aria-selected', 'true')
+      await expect(legacyWin(page).getByRole('region', { name: 'Multi-Agent Collaboration Inspector' })).toBeVisible()
+    },
+  },
+  ...(['Visual Graph', 'Execution Timeline', 'Agent Roster', 'Deliverables'] as const).map(
+    (view): Screen => ({
+      name: `page agents view ${view}`,
+      viewports: ['desktop'],
+      open: async (page) => {
+        await legacy(page, '/agents')
+        await legacyWin(page).getByRole('tab', { name: view }).click()
+      },
+    }),
+  ),
+  ...(['Repair Loops', 'Skills', 'Protocols', 'Worktrees', 'Memory', 'Traces', 'Delegations'] as const).map(
+    (tab): Screen => ({
+      name: `page agents kernel inspector ${tab}`,
+      viewports: ['desktop'],
+      open: async (page) => {
+        await legacy(page, `${P}/agents`)
+        await legacyWin(page).getByRole('tablist', { name: 'Inspector views' }).getByRole('tab', { name: new RegExp(`^${tab}`) }).click()
+      },
+    }),
+  ),
+  {
+    name: 'dialog agents agent inspector drawer',
+    open: async (page) => {
+      await legacy(page, '/agents')
+      await legacyWin(page).getByRole('tab', { name: 'Agent Roster' }).click()
+      await legacyWin(page).getByRole('button', { name: /^Inspect / }).first().click()
+      await expect(modal(page)).toBeVisible()
+    },
+  },
+  {
+    name: 'dialog agents artifact preview',
+    open: async (page) => {
+      await legacy(page, '/agents')
+      await legacyWin(page).getByRole('tab', { name: 'Execution Timeline' }).click()
+      await legacyWin(page).locator('button:has(svg.lucide-file-text)').first().click()
+      await expect(modal(page)).toBeVisible()
+    },
+  },
+  { name: 'page marketplace', open: (page) => legacy(page, '/marketplace') },
+  {
+    name: 'dialog marketplace starter details',
+    open: async (page) => {
+      await legacy(page, '/marketplace')
+      await legacyWin(page).getByRole('heading', { level: 2 }).getByRole('button').first().click()
+      await expect(modal(page)).toBeVisible()
+    },
+  },
+  {
+    name: 'dialog marketplace publish starter',
+    open: async (page) => {
+      await legacy(page, '/marketplace')
+      await legacyWin(page).getByRole('button', { name: 'Publish Starter' }).click()
+      await expect(page.getByRole('dialog', { name: 'Publish Community Starter' })).toBeVisible()
+    },
+  },
+  { name: 'page admin overview', open: (page) => legacy(page, '/admin?tab=overview') },
+  { name: 'page admin llm', open: (page) => legacy(page, '/admin?tab=llm') },
+  { name: 'page admin prompts', open: (page) => legacy(page, '/admin?tab=prompts') },
+  { name: 'page admin optimization', open: (page) => legacy(page, '/admin?tab=optimization') },
+  { name: 'page admin health', open: (page) => legacy(page, '/admin?tab=health') },
+  { name: 'page initiatives list', open: (page) => legacy(page, `${P}/initiatives`) },
+  { name: 'page initiative overview', open: (page) => legacy(page, INIT) },
+  ...(['board', 'sprints', 'agent-runs', 'roadmap', 'graph', 'releases', 'activity', 'integrations', 'analytics'] as const).map(
+    (tab): Screen => ({ name: `page initiative ${tab}`, open: (page) => legacy(page, `${INIT}/${tab}`) }),
+  ),
+  { name: 'page reviews list', open: (page) => legacy(page, '/reviews') },
+  { name: 'page history', open: (page) => legacy(page, `${P}/history`) },
+  { name: 'page files', open: (page) => legacy(page, `${P}/files`) },
+  { name: 'page launch', open: (page) => legacy(page, '/launch') },
+  {
+    name: 'page onboarding',
+    open: async (page) => {
+      await page.goto('/onboarding')
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    },
+  },
+)
 
 test.describe('accessibility: axe (WCAG 2.2 AA)', () => {
   for (const screen of SCREENS) {
@@ -362,5 +460,64 @@ test.describe('accessibility: keyboard', () => {
     await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0, { timeout: 20_000 })
     await expect(thread).toHaveAttribute('aria-busy', 'false')
     await expect(page.locator('p.sr-only[aria-live="polite"]').first()).not.toBeEmpty()
+  })
+})
+
+// --------------------------------------------------------------------------- keyboard: legacy pages
+
+type Loc = ReturnType<Page['locator']>
+
+/** Opens a dialog from `opener` with the keyboard, checks focus moves in, Tab/Shift+Tab stay inside, Escape closes and focus returns. */
+async function dialogRoundTrip(page: Page, opener: Loc, dialog: Loc, tabs = 8) {
+  await opener.focus()
+  await page.keyboard.press('Enter')
+  await expect(dialog).toBeVisible()
+  await expect.poll(() => dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true)
+  for (let i = 0; i < tabs; i++) {
+    await page.keyboard.press(i % 3 === 2 ? 'Shift+Tab' : 'Tab')
+    const where = await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))
+    expect(await dialog.evaluate((d) => d.contains(document.activeElement)), where).toBe(true)
+  }
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(opener).toBeFocused()
+}
+
+/** One tab stop; ArrowRight moves focus to and selects the next tab; Home goes to the first. */
+async function rovingTabs(page: Page, tablist: Loc) {
+  const tabs = tablist.getByRole('tab')
+  await expect(tablist.locator('[role="tab"][tabindex="0"]')).toHaveCount(1)
+  const selected = tablist.locator('[role="tab"][aria-selected="true"]')
+  await selected.focus()
+  const before = await selected.textContent()
+  await page.keyboard.press('ArrowRight')
+  const focused = tablist.locator('[role="tab"]:focus')
+  await expect(focused).toHaveAttribute('aria-selected', 'true')
+  expect(await focused.textContent()).not.toBe(before)
+  await page.keyboard.press('Home')
+  await expect(tabs.first()).toBeFocused()
+}
+
+test.describe('accessibility: keyboard (pages)', () => {
+  test.beforeEach(async ({ page }) => {
+    await prepare(page, 'dark', 'desktop')
+  })
+
+  test('agents: view and inspector tabs rove; agent drawer and artifact preview trap and restore focus', async ({ page }) => {
+    await legacy(page, `${P}/agents`)
+    const win = legacyWin(page)
+    await rovingTabs(page, win.getByRole('tablist', { name: 'Inspector views' }))
+    await rovingTabs(page, win.getByRole('tablist', { name: 'Orchestrator Views' }))
+    await win.getByRole('tab', { name: 'Agent Roster' }).click()
+    await dialogRoundTrip(page, win.getByRole('button', { name: /^Inspect / }).first(), modal(page))
+    await win.getByRole('tab', { name: 'Execution Timeline' }).click()
+    await dialogRoundTrip(page, win.locator('button:has(svg.lucide-file-text)').first(), modal(page), 4)
+  })
+
+  test('marketplace: cards open details from the keyboard; details and publish dialogs trap and restore focus', async ({ page }) => {
+    await legacy(page, '/marketplace')
+    const win = legacyWin(page)
+    await dialogRoundTrip(page, win.getByRole('heading', { level: 2 }).getByRole('button').first(), modal(page))
+    await dialogRoundTrip(page, win.getByRole('button', { name: 'Publish Starter' }), page.getByRole('dialog', { name: 'Publish Community Starter' }))
   })
 })

@@ -445,9 +445,9 @@ export default function InitiativeLayout() {
         )}
 
         {/* Active View Content */}
-        <main className="relative min-h-[400px]">
+        <div className="relative min-h-[400px]">
           <Outlet />
-        </main>
+        </div>
       </div>
 
       {/* Interactive Mixed Media Intelligence Slide-Over Drawer */}

@@ -808,7 +808,7 @@ export default function IntegrationsTab() {
 
           {/* Connection Status Dropdown */}
           <select
-            id="filter-connection-status"
+            id="filter-connection-status" aria-label="Filter by connection status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as any)}
             className="h-9 px-3 rounded-pill border border-border bg-panel text-xs font-semibold text-ink focus:outline-none focus:ring-1 focus:ring-border cursor-pointer shadow-2xs"

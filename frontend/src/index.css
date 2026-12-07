@@ -50,8 +50,8 @@
   --on-surface-variant: 88 81 72;         /* #585148 */
 
   /* Signature accent — Ember, deepened for AA as text on paper */
-  --primary: 170 68 12;                   /* #aa440c */
-  --primary-hover: 144 56 8;
+  --primary: 154 60 8;                    /* #9a3c08: AA as text on paper and on its own 12-20% tints */
+  --primary-hover: 130 50 6;
   --on-primary: 255 255 255;              /* text on a solid accent fill */
   --primary-container: rgba(255, 122, 46, 0.12);
   --secondary: 46 41 36;

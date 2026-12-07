@@ -1,4 +1,5 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
+import { useModalDialog } from "../hooks/useModalDialog";
 import { useNavigate } from "react-router-dom";
 import {
   Star,
@@ -335,6 +336,8 @@ export default function MarketplacePage() {
 
   // Filter & Search states
   const [selectedCategory, setSelectedCategory] = useState<TemplateCategory>("all");
+  const detailsDialogRef = useRef<HTMLDivElement>(null);
+  const publishDialogRef = useRef<HTMLDivElement>(null);
   const [sourceFilter, setSourceFilter] = useState<"all" | "official" | "community">("all");
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<"popular" | "rating" | "newest">("popular");
@@ -367,6 +370,8 @@ export default function MarketplacePage() {
   const [selectedTemplate, setSelectedTemplate] = useState<ExtendedTemplate | null>(null);
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [publishModalOpen, setPublishModalOpen] = useState(false);
+  useModalDialog(detailsDialogRef, detailsModalOpen && !!selectedTemplate, () => setDetailsModalOpen(false));
+  useModalDialog(publishDialogRef, publishModalOpen, () => setPublishModalOpen(false));
   const [copiedPrompt, setCopiedPrompt] = useState(false);
 
   // Publish Form State
@@ -761,7 +766,7 @@ export default function MarketplacePage() {
             <div className="flex items-center gap-1.5 text-xs font-mono font-semibold text-muted">
               <span className="uppercase text-[10px]">Sort:</span>
               <select
-                value={sortBy}
+                aria-label="Sort blueprints" value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as any)}
                 className="bg-panel text-xs font-mono font-semibold text-ink border border-border rounded-lg px-2 py-1 focus:outline-none"
               >
@@ -811,15 +816,7 @@ export default function MarketplacePage() {
               return (
                 <div
                   key={template.id}
-                  role="button"
-                  tabIndex={0}
                   onClick={() => handleOpenDetails(template)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      handleOpenDetails(template);
-                    }
-                  }}
                   className="group relative flex flex-col justify-between rounded-xl border border-border bg-panel p-5 hover:border-ink/20 transition-all cursor-pointer"
                 >
                   {/* Card Header */}
@@ -833,9 +830,18 @@ export default function MarketplacePage() {
                           {template.name[0]}
                         </div>
                         <div>
-                          <h3 className=" text-sm sm:text-base font-semibold text-ink line-clamp-1 group-hover:text-warn transition">
-                            {template.name}
-                          </h3>
+                          <h2 className=" text-sm sm:text-base font-semibold text-ink line-clamp-1 group-hover:text-warn transition">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenDetails(template);
+                              }}
+                              className="text-left rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                            >
+                              {template.name}
+                            </button>
+                          </h2>
                           <div className="flex items-center gap-2 text-[11px] font-mono text-muted">
                             <span>{template.author}</span>
                             <span>•</span>
@@ -943,15 +949,7 @@ export default function MarketplacePage() {
               return (
                 <div
                   key={template.id}
-                  role="button"
-                  tabIndex={0}
                   onClick={() => handleOpenDetails(template)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      handleOpenDetails(template);
-                    }
-                  }}
                   className="group flex flex-col md:flex-row md:items-center justify-between p-4 hover:bg-ink/5 transition cursor-pointer gap-4"
                 >
                   <div className="flex items-start sm:items-center gap-3.5 min-w-0">
@@ -963,9 +961,18 @@ export default function MarketplacePage() {
                     </div>
                     <div className="min-w-0 space-y-1">
                       <div className="flex items-center gap-2">
-                        <h3 className=" text-sm sm:text-base font-semibold text-ink truncate group-hover:text-warn transition">
-                          {template.name}
-                        </h3>
+                        <h2 className=" text-sm sm:text-base font-semibold text-ink truncate group-hover:text-warn transition">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenDetails(template);
+                            }}
+                            className="text-left rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                          >
+                            {template.name}
+                          </button>
+                        </h2>
                         <span className="text-[10px] px-1.5 py-0.2 rounded-pill border border-border bg-panel-alt font-semibold uppercase text-muted">
                           {template.source}
                         </span>
@@ -1075,22 +1082,27 @@ export default function MarketplacePage() {
         {detailsModalOpen && selectedTemplate && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-base/70 backdrop-blur-xs">
             <motion.div
-              className="w-full max-w-2xl max-h-[90vh] rounded-lg border-3 border-border bg-panel overflow-hidden flex flex-col"
+              ref={detailsDialogRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="starter-details-title"
+              tabIndex={-1}
+              className="w-full max-w-2xl max-h-[90vh] rounded-lg border-3 border-border bg-panel overflow-hidden flex flex-col focus:outline-none"
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
             >
               {/* Modal Header */}
               <div
-                className="flex items-center justify-between p-4 border-b-2 border-border"
-                style={{ backgroundColor: selectedTemplate.hue }}
+                className="flex items-center justify-between p-4 border-b-2 border-border border-t-4"
+                style={{ borderTopColor: selectedTemplate.hue }}
               >
                 <div className="flex items-center gap-3">
                   <div className="h-9 w-9 rounded-lg border border-border bg-panel flex items-center justify-center font-mono font-semibold text-base text-ink">
                     {selectedTemplate.name[0]}
                   </div>
                   <div>
-                    <h2 className=" font-semibold text-base text-ink">
+                    <h2 id="starter-details-title" className=" font-semibold text-base text-ink">
                       {selectedTemplate.name}
                     </h2>
                     <p className="text-xs text-ink font-semibold">
@@ -1101,6 +1113,7 @@ export default function MarketplacePage() {
                 <button
                   type="button"
                   onClick={() => setDetailsModalOpen(false)}
+                  aria-label="Close details"
                   className="p-1 rounded-lg border border-border bg-panel text-ink hover:bg-ink/5"
                 >
                   <X size={16} strokeWidth={2.5} />
@@ -1111,9 +1124,9 @@ export default function MarketplacePage() {
               <div className="p-5 overflow-y-auto space-y-5 flex-1">
                 {/* Description */}
                 <div>
-                  <h4 className="text-xs font-semibold uppercase text-muted tracking-wider mb-1">
+                  <h3 className="text-xs font-semibold uppercase text-muted tracking-wider mb-1">
                     Overview
-                  </h4>
+                  </h3>
                   <p className="text-xs sm:text-sm text-ink leading-relaxed">
                     {selectedTemplate.description}
                   </p>
@@ -1122,9 +1135,9 @@ export default function MarketplacePage() {
                 {/* Architecture & Stack Matrix */}
                 {selectedTemplate.architecture && (
                 <div className="space-y-2">
-                  <h4 className="text-xs font-semibold uppercase text-muted tracking-wider">
+                  <h3 className="text-xs font-semibold uppercase text-muted tracking-wider">
                     Architectural Specifications
-                  </h4>
+                  </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 font-mono text-xs">
                     <div className="p-2.5 rounded-lg border border-border bg-panel">
                       <span className="text-muted block text-[10px] uppercase font-semibold">Frontend UI</span>
@@ -1165,9 +1178,9 @@ export default function MarketplacePage() {
                 {/* File Manifest */}
                 {selectedTemplate.filesList.length > 0 && (
                 <div className="space-y-2">
-                  <h4 className="text-xs font-semibold uppercase text-muted tracking-wider">
+                  <h3 className="text-xs font-semibold uppercase text-muted tracking-wider">
                     Included File Manifest
-                  </h4>
+                  </h3>
                   <div className="rounded-lg border border-border bg-panel p-2.5 font-mono text-xs space-y-1">
                     {selectedTemplate.filesList.map((file) => (
                       <div key={file} className="flex items-center gap-2 text-ink font-semibold">
@@ -1182,9 +1195,9 @@ export default function MarketplacePage() {
                 {/* System Prompt Blueprint with Copy */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-semibold uppercase text-muted tracking-wider">
+                    <h3 className="text-xs font-semibold uppercase text-muted tracking-wider">
                       Synthesis Prompt Blueprint
-                    </h4>
+                    </h3>
                     <button
                       type="button"
                       onClick={() => handleCopyPrompt(selectedTemplate.prompt)}
@@ -1252,7 +1265,12 @@ export default function MarketplacePage() {
         {publishModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-base/70 backdrop-blur-xs">
             <motion.div
-              className="w-full max-w-lg rounded-lg border-3 border-border bg-panel overflow-hidden flex flex-col"
+              ref={publishDialogRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="publish-starter-title"
+              tabIndex={-1}
+              className="w-full max-w-lg rounded-lg border-3 border-border bg-panel overflow-hidden flex flex-col focus:outline-none"
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
@@ -1261,11 +1279,12 @@ export default function MarketplacePage() {
               <div className="flex items-center justify-between p-4 border-b-2 border-transparent bg-accent/[0.12]">
                 <div className="flex items-center gap-2 font-mono font-semibold text-sm text-ink uppercase">
                   <Plus size={16} strokeWidth={2.5} />
-                  <span>Publish Community Starter</span>
+                  <h2 id="publish-starter-title" className="text-sm font-semibold">Publish Community Starter</h2>
                 </div>
                 <button
                   type="button"
                   onClick={() => setPublishModalOpen(false)}
+                  aria-label="Close publish form"
                   className="p-1 rounded-lg border border-border bg-panel text-ink hover:bg-ink/5"
                 >
                   <X size={15} strokeWidth={2.5} />

@@ -33,6 +33,7 @@ import {
   type A2UIApprovalUIState,
 } from "./a2ui/A2UIRenderer";
 import { MCPAppFrame } from "./a2ui/MCPAppFrame";
+import { rovingKeyDown } from "../lib/rovingFocus";
 
 /** Role/department context sent with an MCP App resource fetch (department is RBAC-checked server-side). */
 export interface MCPAppOpenContext {
@@ -231,6 +232,7 @@ export function KernelInspectorPanel({
     },
     { id: "delegations", label: "Delegations", count: activeRun.delegations.length, icon: ShieldCheck },
   ];
+  const activeTabLabel = tabs.find((t) => t.id === activeTab)?.label;
 
   return (
     <section
@@ -238,7 +240,12 @@ export function KernelInspectorPanel({
       className="rounded-lg border border-border bg-panel p-4 space-y-3"
     >
       <div className="overflow-x-auto border-b border-border pb-2">
-        <div className="flex items-center gap-1 min-w-max" role="tablist">
+        <div
+          className="flex items-center gap-1 min-w-max"
+          role="tablist"
+          aria-label="Inspector views"
+          onKeyDown={(e) => rovingKeyDown(e, '[role="tab"]', { activate: true, orientation: "horizontal" })}
+        >
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const selected = activeTab === tab.id;
@@ -248,6 +255,7 @@ export function KernelInspectorPanel({
                 type="button"
                 role="tab"
                 aria-selected={selected}
+                tabIndex={selected ? 0 : -1}
                 onClick={() => setActiveTab(tab.id)}
                 className={`px-2.5 py-1.5 rounded text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                   selected
@@ -267,7 +275,7 @@ export function KernelInspectorPanel({
 
       {/* TAB 1: Shared Blackboard & Parallel File Conflicts */}
       {activeTab === "blackboard" && (
-        <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+        <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" role="tabpanel" tabIndex={0} aria-label={activeTabLabel}>
           {conflicts.length > 0 && (
             <div className="space-y-1.5">
               {conflicts.map((conf) => (
@@ -324,7 +332,7 @@ export function KernelInspectorPanel({
 
       {/* TAB 2: Autonomous Critique -> Remediation -> Re-Verification Loops */}
       {activeTab === "repairs" && (
-        <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+        <div className="space-y-2 max-h-72 overflow-y-auto pr-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" role="tabpanel" tabIndex={0} aria-label={activeTabLabel}>
           {repairCycles.length === 0 ? (
             <p className="text-xs text-muted py-4">
               When Security or QA agents emit blocking findings, the kernel automatically
@@ -368,7 +376,7 @@ export function KernelInspectorPanel({
 
       {/* TAB 3: Intelligent Skill Engine (SKILL.md Discovery & Routing) */}
       {activeTab === "skills" && (
-        <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+        <div className="space-y-3 max-h-72 overflow-y-auto pr-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" role="tabpanel" tabIndex={0} aria-label={activeTabLabel}>
           {skillActivations.length > 0 && (
             <div className="space-y-1.5">
               <p className="text-[11px] font-semibold text-ink">
@@ -445,7 +453,7 @@ export function KernelInspectorPanel({
 
       {/* TAB 4: Protocol Gateway (AG-UI Stream, MCP Tools, A2UI Surfaces) */}
       {activeTab === "protocols" && (
-        <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+        <div className="space-y-3 max-h-72 overflow-y-auto pr-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" role="tabpanel" tabIndex={0} aria-label={activeTabLabel}>
           {/* A2UI Declarative Surfaces */}
           {a2uiSurfaces.length > 0 && (
             <div className="space-y-1.5">
@@ -643,7 +651,7 @@ export function KernelInspectorPanel({
 
       {/* TAB 5: Isolated Worktrees, Role Model Routing & Artifact Quality Evals */}
       {activeTab === "worktrees" && (
-        <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+        <div className="space-y-3 max-h-72 overflow-y-auto pr-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" role="tabpanel" tabIndex={0} aria-label={activeTabLabel}>
           {/* Budget & Cost Guard Summary */}
           <div className="rounded-md border border-border bg-base p-2.5 space-y-1.5">
             <div className="flex items-center justify-between text-xs">
@@ -777,7 +785,7 @@ export function KernelInspectorPanel({
 
       {/* TAB 6: Milestone #2 — Cross-Run Knowledge Fabric & Multi-Agent Benchmarks */}
       {activeTab === "memory" && (
-        <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+        <div className="space-y-3 max-h-72 overflow-y-auto pr-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" role="tabpanel" tabIndex={0} aria-label={activeTabLabel}>
           {/* Knowledge Fabric Graph Summary & Hybrid Search */}
           <div className="rounded-md border border-border bg-base p-2.5 space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs">
@@ -892,7 +900,7 @@ export function KernelInspectorPanel({
 
       {/* TAB 7: Milestone #3 — OpenTelemetry Traces, Tenant Policy & Skill Marketplace */}
       {activeTab === "enterprise" && (
-        <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+        <div className="space-y-3 max-h-72 overflow-y-auto pr-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" role="tabpanel" tabIndex={0} aria-label={activeTabLabel}>
           {/* OpenTelemetry W3C Trace Waterfall */}
           <div className="rounded-md border border-border bg-base p-2.5 space-y-1.5">
             <div className="flex items-center justify-between gap-2 text-xs">
@@ -1015,7 +1023,7 @@ export function KernelInspectorPanel({
 
       {/* TAB 8: Governed Delegations */}
       {activeTab === "delegations" && (
-        <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+        <div className="space-y-2 max-h-72 overflow-y-auto pr-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" role="tabpanel" tabIndex={0} aria-label={activeTabLabel}>
           {activeRun.delegations.length === 0 ? (
             <p className="text-xs text-muted py-4">
               Run the DAG waves to observe policy-enforced agent-to-agent delegations with depth and
