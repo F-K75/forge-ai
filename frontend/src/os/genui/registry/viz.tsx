@@ -125,7 +125,8 @@ function treemapLayout(values: number[]): Rect[] {
   return out
 }
 
-const TILE = ["bg-accent/70", "bg-info/60", "bg-ok/60", "bg-warn/60", "bg-error/50", "bg-accent/40", "bg-info/35", "bg-ok/35"]
+// Tints, not saturated fills: ink text stays >= 4.5:1 on every tile in dark, light and high contrast (WCAG 1.4.3).
+const TILE = ["bg-accent/30", "bg-info/30", "bg-ok/30", "bg-warn/30", "bg-error/25", "bg-accent/15", "bg-info/15", "bg-ok/15"]
 
 export function Treemap({ node, ctx }: CoreComponentProps) {
   const data = objects(ctx, node.data, 200)
@@ -149,7 +150,7 @@ export function Treemap({ node, ctx }: CoreComponentProps) {
               style={{ left: `${r.x}%`, top: `${r.y}%`, width: `${r.w}%`, height: `${r.h}%` }}
             >
               <span className="block truncate font-medium">{d.label}</span>
-              <span className="block truncate tabular-nums text-ink/80">
+              <span className="block truncate tabular-nums text-ink">
                 {formatNumber(d.value)} <span className="sr-only">({pct}%)</span>
               </span>
             </li>

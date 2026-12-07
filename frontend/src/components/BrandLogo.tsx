@@ -10,6 +10,8 @@ export interface BrandLogoProps {
   subtext?: string;
   animated?: boolean;
   badge?: string;
+  /** Empty alt when the logo sits next to visible brand text (WCAG 1.1.1, no repeated name). */
+  decorative?: boolean;
 }
 
 const SIZE_CLASSES: Record<"xs" | "sm" | "md" | "lg" | "xl", { container: string; img: string }> = {
@@ -29,6 +31,7 @@ export default function BrandLogo({
   textClassName = "",
   subtext,
   badge,
+  decorative = false,
 }: BrandLogoProps) {
   const { container, img } = SIZE_CLASSES[size];
 
@@ -40,7 +43,7 @@ export default function BrandLogo({
     >
       <img
         src={forgeLogo}
-        alt="Forge AI"
+        alt={decorative || withText ? "" : "Forge AI"}
         className={`${img} object-contain`}
         loading="eager"
       />

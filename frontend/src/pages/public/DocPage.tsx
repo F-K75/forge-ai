@@ -18,7 +18,7 @@ export default function DocPage() {
   return (
     <PublicPage>
       <div className="mx-auto grid max-w-[1120px] grid-cols-1 gap-10 lg:grid-cols-[180px_minmax(0,1fr)] xl:grid-cols-[180px_minmax(0,1fr)_180px]">
-        <aside className="min-w-0">
+        <aside className="min-w-0" aria-label="Docs">
           <DocsSideNav items={docsNavItems()} current={current} />
         </aside>
         {doc && prepared ? (
@@ -35,7 +35,7 @@ export default function DocPage() {
               </div>
               <SafeMarkdown source={prepared.body} variant="prose" links resolveLink={resolveDocLink} />
             </article>
-            <aside className="hidden xl:block">
+            <aside className="hidden xl:block" aria-label="On this page">
               <TableOfContents headings={headings} variant="rail" />
             </aside>
           </>

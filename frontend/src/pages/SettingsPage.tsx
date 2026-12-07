@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuthStore } from "../store/authStore";
+import { rovingKeyDown } from "../lib/rovingFocus";
 import type { SettingsTabId } from "./settings/types";
 import { ProfileTab } from "./settings/ProfileTab";
 import { AppearanceTab } from "./settings/AppearanceTab";
@@ -134,6 +135,7 @@ export default function SettingsPage() {
     navigate(`/settings#${tabId}`, { replace: true });
   };
 
+
   useEffect(() => {
     const hash = location.hash.replace("#", "").toLowerCase() as SettingsTabId;
     if (hash && SETTINGS_TABS.some((t) => t.id === hash)) {
@@ -193,6 +195,7 @@ export default function SettingsPage() {
             id="settings-search-input"
             type="text"
             placeholder="Quick search settings..."
+            aria-label="Search settings"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full h-9 text-xs pl-9 pr-8 rounded-pill bg-glass border border-glass-border text-ink placeholder:text-faint focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all"
@@ -211,18 +214,19 @@ export default function SettingsPage() {
       </header>
 
       {/* 2. Hairline Underline Tab Navigation */}
-      <nav
+      {filteredTabs.length === 0 ? (
+        <p role="status" className="px-3 py-2 text-xs text-muted shrink-0">
+          No settings found matching "{searchQuery}"
+        </p>
+      ) : null}
+      <div
         id="settings-tab-selector"
         role="tablist"
-        aria-label="Settings navigation tabs"
-        className="flex w-fit max-w-full items-center gap-0.5 overflow-x-auto scrollbar-none rounded-pill bg-ink/[0.06] p-1 shrink-0"
+        aria-label="Settings sections"
+        onKeyDown={(e) => rovingKeyDown(e, '[role="tab"]', { activate: true })}
+        className={`flex w-fit max-w-full items-center gap-0.5 overflow-x-auto scrollbar-none rounded-pill bg-ink/[0.06] p-1 shrink-0 ${filteredTabs.length === 0 ? "hidden" : ""}`}
       >
-        {filteredTabs.length === 0 ? (
-          <div className="px-3 py-2 text-xs text-muted">
-            No settings found matching "{searchQuery}"
-          </div>
-        ) : (
-          filteredTabs.map((tab) => {
+        {filteredTabs.map((tab) => {
             const Icon = tab.icon;
             const selected = activeTab === tab.id;
 
@@ -231,16 +235,18 @@ export default function SettingsPage() {
                 key={tab.id}
                 id={`tab-btn-${tab.id}`}
                 type="button"
+                role="tab"
                 aria-selected={selected}
+                tabIndex={selected || (!filteredTabs.some((t) => t.id === activeTab) && tab === filteredTabs[0]) ? 0 : -1}
                 aria-controls={`panel-${tab.id}`}
                 onClick={() => handleTabChange(tab.id)}
-                className={`relative shrink-0 h-8 px-3.5 rounded-pill text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`relative shrink-0 h-8 px-3.5 rounded-pill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
                   selected
                     ? "bg-ink text-on-ink"
                     : "text-muted hover:text-ink"
                 }`}
               >
-                <Icon size={14} strokeWidth={selected ? 2.25 : 1.75} />
+                <Icon size={14} strokeWidth={selected ? 2.25 : 1.75} aria-hidden="true" />
                 <span>{tab.label}</span>
 
                 {tab.badge && (
@@ -250,9 +256,8 @@ export default function SettingsPage() {
                 )}
               </button>
             );
-          })
-        )}
-      </nav>
+          })}
+      </div>
 
       {/* 3. Main Content Surface */}
       <section

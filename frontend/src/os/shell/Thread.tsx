@@ -112,7 +112,8 @@ export function Thread({ thread, sessionId }: { thread: SessionThread; sessionId
   const endRef = useRef<HTMLDivElement>(null)
   const lastText = thread.messages[thread.messages.length - 1]?.text
   useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: "end", behavior: "smooth" })
+    const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    endRef.current?.scrollIntoView?.({ block: "end", behavior: reduce ? "auto" : "smooth" })
   }, [thread.messages.length, lastText])
 
   const waiting =
@@ -128,7 +129,12 @@ export function Thread({ thread, sessionId }: { thread: SessionThread; sessionId
 
   return (
     <div className="mx-auto w-full max-w-[720px] px-4 pb-6 pt-8 sm:px-6">
-      <ol className="flex flex-col gap-6" aria-label="Conversation" data-testid="os-thread">
+      <ol
+        className="flex flex-col gap-6"
+        aria-label="Conversation"
+        aria-busy={thread.runningTurnId !== null}
+        data-testid="os-thread"
+      >
         {thread.messages.map((m) => (
           <Message key={m.id} m={m} sessionId={sessionId} />
         ))}

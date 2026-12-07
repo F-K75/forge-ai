@@ -66,7 +66,7 @@ export default function ResetPassword() {
 
   if (!token) {
     return (
-      <div className="relative isolate overflow-hidden min-h-screen bg-base text-ink flex items-center justify-center p-6">
+      <main className="relative isolate overflow-hidden min-h-screen bg-base text-ink flex items-center justify-center p-6">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 ember-atmosphere opacity-90" />
         <motion.div {...pageMotion} className="w-full max-w-sm text-center relative rounded-2xl border border-glass-strong-border bg-glass-strong p-6 sm:p-8 backdrop-blur-xl">
           <div className="w-10 h-10 rounded-full border border-error/40 flex items-center justify-center mx-auto mb-6">
@@ -80,13 +80,13 @@ export default function ResetPassword() {
             Request new link
           </Link>
         </motion.div>
-      </div>
+      </main>
     )
   }
 
   if (success) {
     return (
-      <div className="relative isolate overflow-hidden min-h-screen bg-base text-ink flex items-center justify-center p-6">
+      <main className="relative isolate overflow-hidden min-h-screen bg-base text-ink flex items-center justify-center p-6">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 ember-atmosphere opacity-90" />
         <motion.div {...pageMotion} className="w-full max-w-sm text-center relative rounded-2xl border border-glass-strong-border bg-glass-strong p-6 sm:p-8 backdrop-blur-xl" role="status" aria-live="polite">
           <div className="mb-6 inline-flex items-center justify-center">
@@ -98,17 +98,17 @@ export default function ResetPassword() {
           <h1 className="font-display text-2xl font-medium tracking-tight mb-2">Password updated</h1>
           <p className="text-sm text-muted">Redirecting to sign in…</p>
         </motion.div>
-      </div>
+      </main>
     )
   }
 
   return (
-    <div className="relative isolate overflow-hidden min-h-screen bg-base text-ink flex items-center justify-center p-6">
+    <main className="relative isolate overflow-hidden min-h-screen bg-base text-ink flex items-center justify-center p-6">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 ember-atmosphere opacity-90" />
       <motion.div {...pageMotion} className="w-full max-w-sm relative rounded-2xl border border-glass-strong-border bg-glass-strong p-6 sm:p-8 backdrop-blur-xl">
         <div className="mb-8">
           <Link to="/home" className="inline-flex items-center gap-2.5 mb-6 hover:opacity-85 transition">
-            <BrandLogo size="sm" />
+            <BrandLogo size="sm" decorative />
             <span className="font-brand text-base font-semibold tracking-tight text-ink">Forge</span>
           </Link>
           <div className="text-xs uppercase tracking-[0.18em] text-muted mb-4 flex items-center gap-2">
@@ -186,6 +186,6 @@ export default function ResetPassword() {
           </p>
         </form>
       </motion.div>
-    </div>
+    </main>
   )
 }

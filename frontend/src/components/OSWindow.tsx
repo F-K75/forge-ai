@@ -99,8 +99,11 @@ export function OSWindow({
     idle: "bg-faint",
   }[statusVariant];
 
+  // 24x24 hit target (WCAG 2.5.8) around the 12px traffic-light dot.
   const control =
-    "group/ctl flex h-3 w-3 items-center justify-center rounded-full bg-ink/[0.16] text-transparent transition-colors duration-fast hover:bg-ink/30 hover:text-ink focus-visible:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+    "group/ctl flex h-6 w-6 items-center justify-center rounded-full text-transparent hover:text-ink focus-visible:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+  const dot =
+    "flex h-3 w-3 items-center justify-center rounded-full bg-ink/[0.16] transition-colors duration-fast group-hover/ctl:bg-ink/30";
 
   return (
     <section
@@ -124,7 +127,7 @@ export function OSWindow({
         onPointerDown={onTitlePointerDown}
         onDoubleClick={onTitleDoubleClick}
       >
-        <div className="group flex shrink-0 items-center gap-2" data-window-controls="">
+        <div className="group flex shrink-0 items-center gap-0 -ml-1.5" data-window-controls="">
           <button
             type="button"
             id={`${id || "win"}-btn-close`}
@@ -136,7 +139,9 @@ export function OSWindow({
             title="Close"
             className={control}
           >
-            <X size={8} strokeWidth={3} aria-hidden="true" />
+            <span className={dot} aria-hidden="true">
+              <X size={8} strokeWidth={3} />
+            </span>
           </button>
           {!hideMinimize && (
             <button
@@ -147,7 +152,9 @@ export function OSWindow({
               title={isMinimized ? "Restore" : "Minimize"}
               className={control}
             >
-              <Minus size={8} strokeWidth={3} aria-hidden="true" />
+              <span className={dot} aria-hidden="true">
+                <Minus size={8} strokeWidth={3} />
+              </span>
             </button>
           )}
           <button
@@ -159,11 +166,9 @@ export function OSWindow({
             title={isMaximized ? "Restore size" : "Maximize"}
             className={control}
           >
-            {isMaximized ? (
-              <Minimize2 size={7} strokeWidth={3} aria-hidden="true" />
-            ) : (
-              <Maximize2 size={7} strokeWidth={3} aria-hidden="true" />
-            )}
+            <span className={dot} aria-hidden="true">
+              {isMaximized ? <Minimize2 size={7} strokeWidth={3} /> : <Maximize2 size={7} strokeWidth={3} />}
+            </span>
           </button>
         </div>
 

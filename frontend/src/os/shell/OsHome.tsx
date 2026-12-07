@@ -323,6 +323,8 @@ export default function OsHome() {
                 "radial-gradient(640px 320px at 50% 46%, rgb(var(--primary) / 0.055), transparent 70%)",
             }}
           />
+          {/* Docked: the greeting heading is gone, keep one h1 for screen-reader navigation (WCAG 1.3.1/2.4.6). */}
+          {docked && <h1 className="sr-only">{session?.title ? `Forge: ${session.title}` : "Forge"}</h1>}
           {hasThread ? (
             <div className="relative min-h-0 flex-1 overflow-y-auto">
               <Thread thread={thread} sessionId={activeId} />

@@ -37,7 +37,7 @@ export default function LegalPage({ slug }: { slug: LegalDoc["slug"] }) {
             .
           </p>
         </article>
-        <aside className="hidden lg:block">
+        <aside className="hidden lg:block" aria-label="On this page">
           <TableOfContents headings={headings} variant="rail" />
         </aside>
       </div>
