@@ -2,8 +2,12 @@
 
 `DELETE /projects/{id}` only sets `deleted_at`. This maintenance sweep
 hard-deletes projects whose `deleted_at` is older than N days, using the
-project-keyed GDPR inventory (`api.gdpr.purge_project_data`). Run daily by
-the Celery beat task in tasks/maintenance_tasks.py, or call it directly.
+project-keyed GDPR inventory (`api.gdpr.purge_project_data`), which also
+removes initiatives linked only to the project and its finished deployments.
+A project with a deployment that may still be running keeps its (soft-deleted)
+row and that deployment record, flagged `purge_blocked_reason`; the next run
+completes the purge once the deployment is torn down. Run daily by the Celery
+beat task in tasks/maintenance_tasks.py, or call it directly.
 """
 
 from __future__ import annotations
@@ -41,20 +45,22 @@ async def purge_soft_deleted_projects(
 
     Live projects (`deleted_at` null) and recently deleted ones are never
     touched. Each project is re-checked just before its purge so one restored
-    in the meantime survives. Returns `{"purged": [...ids], "counts": {...}}`.
+    in the meantime survives. Returns `{"purged": [...ids], "blocked": [...ids],
+    "counts": {...}}`; `blocked` lists projects whose data was purged but whose
+    row is kept because a deployment may still be live.
     """
     from api.gdpr import purge_project_data
 
     if older_than_days <= 0:
-        return {"purged": [], "counts": {}, "skipped": "disabled"}
+        return {"purged": [], "blocked": [], "counts": {}, "skipped": "disabled"}
     now = now or datetime.now(timezone.utc)
     cutoff = now - timedelta(days=older_than_days)
     candidates = await db.projects.find(
         {"deleted_at": {"$ne": None}}, {"_id": 0, "id": 1, "deleted_at": 1}
     ).to_list(None)
-    purged, totals = [], {}
+    purged, blocked, totals = [], [], {}
     for doc in candidates:
-        if len(purged) >= limit:
+        if len(purged) + len(blocked) >= limit:
             break
         pid = doc.get("id")
         deleted_at = _as_utc(doc.get("deleted_at"))
@@ -66,7 +72,15 @@ async def purge_soft_deleted_projects(
         counts = await purge_project_data(db, pid)
         for k, v in counts.items():
             totals[k] = totals.get(k, 0) + v
-        purged.append(pid)
+        if counts.get("deployments_blocked"):
+            blocked.append(pid)
+        else:
+            purged.append(pid)
     if purged:
         logger.info("Purged %d soft-deleted project(s) older than %d days", len(purged), older_than_days)
-    return {"purged": purged, "counts": totals}
+    if blocked:
+        logger.warning(
+            "%d soft-deleted project(s) kept: live deployment(s) need manual teardown: %s",
+            len(blocked), ", ".join(blocked),
+        )
+    return {"purged": purged, "blocked": blocked, "counts": totals}

@@ -3,17 +3,20 @@ from fastapi.responses import StreamingResponse
 from typing import Dict, Any, Iterable, List
 import asyncio
 import hashlib
+import logging
+from types import SimpleNamespace
 import httpx
 import json
 import stripe
 
-from core.models import User, utcnow
+from core.models import DeploymentStatus, User, utcnow
 from core.database import get_db
 from core.config import get_settings
 from core.audit import record_audit_log
 from api.auth import get_current_user
 from api.growth import send_email
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/gdpr", tags=["gdpr"])
 settings = get_settings()
 
@@ -377,11 +380,88 @@ def anonymised_project_id(project_id: str) -> str:
     return "deleted-project:" + hashlib.sha256(project_id.encode()).hexdigest()[:16]
 
 
+# Deployment statuses that are over: their records can be purged. Any other
+# status (pending, building, deploying, live, or unknown) may still have
+# running infrastructure behind it, so its record is kept for manual teardown.
+_FINISHED_DEPLOYMENT_STATUSES = (DeploymentStatus.FAILED.value, DeploymentStatus.CANCELLED.value)
+LIVE_DEPLOYMENT_PURGE_BLOCK = "live deployment"
+_PURGE_ACTOR = SimpleNamespace(id="system:project-purge", email="system@forge.local")
+
+
+async def _purge_project_initiatives(db, pid: str) -> Dict[str, int]:
+    """Remove initiatives linked only to this project, with their
+    initiative-keyed children (same inventory as account erasure). An
+    initiative that also links other projects is kept and just unlinked."""
+    counts = {"sprint_artifacts": 0, "initiative_artifacts": 0, "initiatives": 0, "initiatives_unlinked": 0}
+    linked = await db.initiatives.find(
+        {"project_ids": pid}, {"_id": 0, "id": 1, "project_ids": 1}
+    ).to_list(None)
+    doomed: List[str] = []
+    for ini in linked:
+        others = [p for p in (ini.get("project_ids") or []) if p != pid]
+        if others:
+            await db.initiatives.update_one({"id": ini["id"]}, {"$set": {"project_ids": others}})
+            counts["initiatives_unlinked"] += 1
+        elif ini.get("id"):
+            doomed.append(ini["id"])
+    if not doomed:
+        return counts
+    sprints = await db.sprints.find({"initiative_id": {"$in": doomed}}, {"_id": 0, "id": 1}).to_list(None)
+    sprint_ids = [sp["id"] for sp in sprints if sp.get("id")]
+    counts["sprint_artifacts"] = await _delete_many(db, _SPRINT_COLLECTIONS, {"sprint_id": {"$in": sprint_ids}})
+    counts["initiative_artifacts"] = await _delete_many(
+        db, _INITIATIVE_COLLECTIONS + ("sprints",), {"initiative_id": {"$in": doomed}}
+    )
+    counts["initiative_artifacts"] += (
+        await db.decision_log.delete_many({"initiative_id": {"$in": doomed}})
+    ).deleted_count
+    counts["initiatives"] = (await db.initiatives.delete_many({"id": {"$in": doomed}})).deleted_count
+    return counts
+
+
+async def _purge_project_deployments(db, pid: str) -> Dict[str, int]:
+    """Delete finished deployment records; keep and flag any that may still be
+    running so someone can tear them down by hand."""
+    deleted = (
+        await db.deployments.delete_many(
+            {"project_id": pid, "status": {"$in": list(_FINISHED_DEPLOYMENT_STATUSES)}}
+        )
+    ).deleted_count
+    blocking = await db.deployments.find(
+        {"project_id": pid}, {"_id": 0, "id": 1, "status": 1, "purge_blocked_reason": 1}
+    ).to_list(None)
+    for dep in blocking:
+        logger.warning(
+            "Project purge: deployment %s of project %s is %s; record kept, tear it down manually",
+            dep.get("id"), pid, dep.get("status"),
+        )
+        if dep.get("purge_blocked_reason") == LIVE_DEPLOYMENT_PURGE_BLOCK:
+            continue  # already flagged and audited on an earlier run
+        await db.deployments.update_one(
+            {"id": dep.get("id"), "project_id": pid},
+            {"$set": {"purge_blocked_reason": LIVE_DEPLOYMENT_PURGE_BLOCK, "purge_blocked_at": utcnow()}},
+        )
+        await record_audit_log(
+            db, None, _PURGE_ACTOR, "project_purge_blocked", "deployment",
+            resource_id=dep.get("id"),
+            changes={"project_id": pid, "status": dep.get("status"),
+                     "purge_blocked_reason": LIVE_DEPLOYMENT_PURGE_BLOCK},
+        )
+    return {"deployments": deleted, "deployments_blocked": len(blocking)}
+
+
 async def purge_project_data(db, project_id: str) -> Dict[str, int]:
     """Hard-delete one project's data, using the same project-keyed inventory
-    as the account-erasure cascade. Idempotent; the projects row goes last so
-    an interrupted purge can be retried. MCP/A2A audit trails are kept but
-    detached from the project id, as on account erasure."""
+    as the account-erasure cascade, plus initiatives linked only to the project
+    (with their children) and its finished deployment records. Idempotent; the
+    projects row goes last so an interrupted purge can be retried. MCP/A2A
+    audit trails are kept but detached from the project id, as on account
+    erasure.
+
+    A deployment that may still be running is kept, flagged with
+    ``purge_blocked_reason`` and audit-logged; the projects row then stays
+    (soft-deleted) so a later run finishes the purge once it is torn down.
+    ``counts["deployments_blocked"]`` reports how many held it back."""
     pid = project_id
     counts: Dict[str, int] = {}
     counts["project_artifacts"] = await _delete_many(db, _PROJECT_COLLECTIONS, {"project_id": pid})
@@ -390,12 +470,17 @@ async def purge_project_data(db, project_id: str) -> Dict[str, int]:
     anon_pid = anonymised_project_id(pid)
     for name in ("mcp_audit_logs", "a2a_audit_logs"):
         await getattr(db, name).update_many({"project_id": pid}, {"$set": {"project_id": anon_pid}})
+    counts.update(await _purge_project_initiatives(db, pid))
+    counts.update(await _purge_project_deployments(db, pid))
     builds = await db.builds.find({"project_id": pid}, {"_id": 0, "id": 1}).to_list(None)
     build_ids = [b["id"] for b in builds if b.get("id")]
     counts["build_files"] = (await db.build_files.delete_many({"build_id": {"$in": build_ids}})).deleted_count
     counts["messages"] = (await db.messages.delete_many({"project_id": pid})).deleted_count
     counts["builds"] = (await db.builds.delete_many({"project_id": pid})).deleted_count
-    counts["projects"] = (await db.projects.delete_many({"id": pid})).deleted_count
+    if counts["deployments_blocked"]:
+        counts["projects"] = 0
+    else:
+        counts["projects"] = (await db.projects.delete_many({"id": pid})).deleted_count
     return counts
 
 

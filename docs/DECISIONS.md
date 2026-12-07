@@ -74,3 +74,40 @@ Decisions the owner delegated, recorded with what changed and how to reverse the
   one) and set the two claims rows back to the "Suggested stronger copy" note. Reverse it if
   any secret starts being stored in plaintext or the erasure cascade stops covering a
   collection (`tests/test_gdpr_coverage.py` guards the latter).
+
+## D4. Purge scope: include initiatives and deployments
+
+- **Date:** 2026-12-07
+- **Decision:** When a soft-deleted project is purged after the retention window, also remove
+  the initiatives linked to it (with their initiative-keyed children) and its deployment
+  records. Deployments that may still be running are not deleted: their records are kept and
+  flagged, and the project row stays soft-deleted until they are torn down, so a later run
+  finishes the purge.
+- **Rationale:** Initiatives and deployment records belong to the project and outlived it.
+  Deleting the record of a deployment that is still running would lose the only pointer to
+  infrastructure someone has to tear down.
+- **What changed:**
+  - `backend/api/gdpr.py` `purge_project_data`:
+    - Initiatives whose `project_ids` contains only this project are deleted, with their
+      sprints, sprint children (`_SPRINT_COLLECTIONS`), initiative children
+      (`_INITIATIVE_COLLECTIONS`: PRDs, epics, stories, tasks, releases, PRD and initiative
+      comments and approvals, agent executions, ...) and initiative-keyed decision log
+      entries: the same inventory the account-erasure cascade uses. An initiative that also
+      links other projects is kept and only unlinked from this one.
+    - Deployments with status `failed` or `cancelled` are deleted. Any other status
+      (`pending`, `building`, `deploying`, `live`, or unknown) is treated as possibly live:
+      the record is kept, `purge_blocked_reason: "live deployment"` and `purge_blocked_at`
+      are set, a warning is logged on every run, and one `audit_logs` entry
+      (`project_purge_blocked`, actor `system:project-purge`) is written the first time.
+    - If any deployment blocks, the project's other data is still purged but the projects
+      row is kept (still soft-deleted); `counts["deployments_blocked"]` reports it.
+  - `backend/services/project_purge.py`: returns a new `blocked` list next to `purged` and
+    logs a warning naming the blocked projects. The next daily run retries them; once the
+    deployment is cancelled (`DELETE /deployments/{id}`), the purge completes.
+  - Tests in `backend/tests/test_project_purge.py`: initiatives and children purged (shared
+    initiative only unlinked); finished deployments purged; live deployment kept, flagged,
+    audited once and project row retained; later run after teardown completes the purge.
+- **How to reverse:** Remove the `_purge_project_initiatives` and `_purge_project_deployments`
+  calls from `purge_project_data` and the `deployments_blocked` check before the projects row
+  delete, drop the `blocked` handling in `services/project_purge.py`, and revert the tests.
+  Flagged deployment records can be found with `{"purge_blocked_reason": "live deployment"}`.
