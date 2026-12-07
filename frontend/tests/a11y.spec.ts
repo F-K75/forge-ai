@@ -219,3 +219,147 @@ test.describe('accessibility: axe (WCAG 2.2 AA)', () => {
     }
   }
 })
+
+// --------------------------------------------------------------------------- keyboard walkthroughs
+
+const focusedName = (page: Page) =>
+  page.evaluate(() => {
+    const el = document.activeElement as HTMLElement | null
+    return el && el !== document.body ? el.getAttribute('aria-label') || el.textContent?.trim() || el.tagName : 'BODY'
+  })
+
+test.describe('accessibility: keyboard', () => {
+  test.beforeEach(async ({ page }) => {
+    await prepare(page, 'dark', 'desktop')
+  })
+
+  test('command palette: opens on the input, Tab stays inside, Escape restores focus', async ({ page }) => {
+    await home(page)
+    await page.getByLabel('Message Forge').focus()
+    await page.keyboard.press('Control+KeyK')
+    const dialog = page.getByRole('dialog', { name: 'Command palette' })
+    await expect(page.getByRole('combobox', { name: 'Search commands' })).toBeFocused()
+    for (let i = 0; i < 3; i++) {
+      await page.keyboard.press('Tab')
+      const where = await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))
+      expect(await dialog.evaluate((d) => d.contains(document.activeElement)), where).toBe(true)
+    }
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByLabel('Message Forge')).toBeFocused()
+  })
+
+  test('account and model menus: arrows rove, Escape returns to the trigger', async ({ page }) => {
+    await home(page)
+    const account = page.getByTestId('os-account-button')
+    await account.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('menuitem', { name: 'Settings' })).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect(page.getByRole('menuitem', { name: 'Billing and credits' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(account).toBeFocused()
+
+    const model = page.getByRole('button', { name: /^Model: / })
+    await model.focus()
+    await page.keyboard.press('ArrowDown')
+    await expect(page.getByRole('menuitemradio', { name: /^Auto/ })).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await expect(model).toBeFocused()
+    await expect(model).not.toHaveAccessibleName('Model: Auto')
+  })
+
+  test('windows: Alt+arrows move and resize, Escape returns to the prompt, minimise focuses the shelf', async ({ page }) => {
+    await home(page)
+    await ask(page, 'Compare models for coding')
+    const win = page.locator('[data-os-window]').first()
+    await win.focus()
+    const a = (await win.boundingBox())!
+    await page.keyboard.press('Alt+ArrowRight')
+    await page.keyboard.press('Alt+Shift+ArrowDown')
+    const b = (await win.boundingBox())!
+    expect(b.x).toBeGreaterThan(a.x)
+    expect(b.height).toBeGreaterThan(a.height)
+    await page.keyboard.press('Escape')
+    await expect(page.getByLabel('Message Forge')).toBeFocused()
+    await expect(page.locator('[data-os-window]')).toHaveCount(1)
+    await page.getByRole('button', { name: 'Minimize Compare models for coding' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('button', { name: 'Restore Compare models for coding' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(win).toBeVisible()
+    expect(await focusedName(page)).not.toBe('BODY')
+  })
+
+  test('phone navigation drawer: focus moves in, Tab is trapped, Escape closes and restores', async ({ page }) => {
+    await page.setViewportSize(VIEWPORTS.phone)
+    await home(page)
+    const opener = page.getByRole('button', { name: 'Open navigation' })
+    await opener.focus()
+    await page.keyboard.press('Enter')
+    const drawer = page.getByRole('dialog', { name: 'Navigation' })
+    await expect(drawer).toBeVisible()
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press('Tab')
+      expect(await drawer.evaluate((d) => d.contains(document.activeElement))).toBe(true)
+    }
+    await page.keyboard.press('Escape')
+    await expect(drawer).toHaveCount(0)
+    await expect(opener).toBeFocused()
+  })
+
+  test('confirm dialog: Tab is trapped, Escape declines and restores focus', async ({ page }) => {
+    await page.goto('/tests/a11y/gallery.html?confirm=1&only=Text')
+    const opener = page.getByRole('button', { name: 'Open confirm' })
+    await opener.focus()
+    await page.keyboard.press('Enter')
+    const dialog = page.getByRole('alertdialog')
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press('Tab')
+      expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true)
+    }
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(opener).toBeFocused()
+  })
+
+  test('settings tabs: one tab stop, arrow keys select', async ({ page }) => {
+    await page.goto('/settings')
+    const tabs = page.getByRole('tablist', { name: 'Settings sections' }).getByRole('tab')
+    await tabs.first().focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(tabs.nth(1)).toBeFocused()
+    await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tabpanel')).toBeVisible()
+  })
+
+  test('A2UI widgets: tabs, calendar and radio groups rove with arrows', async ({ page }) => {
+    await page.goto('/tests/a11y/gallery.html?only=Tabs,Calendar,RadioGroup')
+    const tabs = page.locator('[data-sample="Tabs"]').getByRole('tab')
+    await tabs.first().focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(tabs.nth(1)).toBeFocused()
+    const day = page.locator('[data-sample="Calendar"] button[tabindex="0"]')
+    await day.focus()
+    const before = await day.getAttribute('data-day')
+    await page.keyboard.press('ArrowDown')
+    expect(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.day)).toBe(String(Number(before) + 7))
+    const radios = page.locator('[data-sample="RadioGroup"]').getByRole('radio')
+    await radios.first().focus()
+    await page.keyboard.press('ArrowDown')
+    await expect(radios.nth(1)).toBeFocused()
+  })
+
+  test('streaming reply: thread is aria-busy while pending and the reply is announced', async ({ page }) => {
+    await home(page)
+    await page.getByLabel('Message Forge').fill('Compare models for coding')
+    await page.getByLabel('Message Forge').press('Enter')
+    const thread = page.getByTestId('os-thread')
+    await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0, { timeout: 20_000 })
+    await expect(thread).toHaveAttribute('aria-busy', 'false')
+    await expect(page.locator('p.sr-only[aria-live="polite"]').first()).not.toBeEmpty()
+  })
+})

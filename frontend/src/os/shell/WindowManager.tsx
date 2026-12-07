@@ -58,6 +58,25 @@ export function PresentationButtons({ win }: { win: WindowState }) {
   )
 }
 
+/**
+ * Where keyboard focus goes when the window holding it disappears (WCAG 2.4.3):
+ * the given element when it is still on screen, else the next window (raised
+ * windows take focus themselves), else the prompt.
+ */
+function settleFocusAfterWindow(preferred?: () => HTMLElement | null) {
+  requestAnimationFrame(() => {
+    const target = preferred?.()
+    if (target && target.getClientRects().length) {
+      target.focus()
+      return
+    }
+    const active = document.activeElement
+    if (!active || active === document.body || !active.getClientRects().length) {
+      document.getElementById("os-prompt")?.focus()
+    }
+  })
+}
+
 interface FrameProps {
   win: WindowState
   rank: number
@@ -140,6 +159,16 @@ const WindowFrame = memo(function WindowFrame({ win, rank, isTop, mobile }: Fram
   }, [isTop])
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    // Escape (not consumed by a field, menu or dialog inside) hands focus back to the prompt;
+    // the window stays open (it is non-modal).
+    if (e.key === "Escape" && !e.defaultPrevented && !e.altKey) {
+      const t = e.target as HTMLElement
+      if (!t.closest("input,textarea,select,[role=menu],[role=listbox],[role=dialog] [role=dialog]")) {
+        e.preventDefault()
+        document.getElementById("os-prompt")?.focus()
+      }
+      return
+    }
     if (!e.altKey || maximized) return
     const step = 24
     const k = e.key
@@ -191,8 +220,14 @@ const WindowFrame = memo(function WindowFrame({ win, rank, isTop, mobile }: Fram
         role="dialog"
         ariaModal={false}
         className={`h-full w-full outline-none ${mobile ? "rounded-xl" : ""}`}
-        onClose={() => close(win.id)}
-        onMinimize={() => minimize(win.id)}
+        onClose={() => {
+          close(win.id)
+          settleFocusAfterWindow()
+        }}
+        onMinimize={() => {
+          minimize(win.id)
+          settleFocusAfterWindow(() => document.querySelector<HTMLElement>(`[data-shelf-window="${CSS.escape(win.id)}"]`))
+        }}
         onMaximize={() => toggleMaximize(win.id)}
         onTitlePointerDown={begin("move")}
         onTitleDoubleClick={() => !mobile && toggleMaximize(win.id)}
@@ -273,6 +308,8 @@ export function MinimizedShelf() {
           <button
             type="button"
             onClick={() => restore(w.id)}
+            data-shelf-window={w.id}
+            aria-label={`Restore ${w.title}`}
             className="flex h-7 max-w-[160px] items-center gap-1.5 rounded-pill border border-glass-border bg-glass px-2.5 text-xs text-muted transition-colors hover:bg-ink/10 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             title={`Restore ${w.title}`}
           >

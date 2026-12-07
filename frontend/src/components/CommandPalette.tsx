@@ -34,6 +34,7 @@ import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import BrandLogo from "./BrandLogo";
 import { useAuthStore } from "../store/authStore";
 import { useActiveProject } from "../hooks/useActiveProject";
+import { useFocusTrap } from "../hooks/useFocusTrap";
 import { OPEN_COMMAND_PALETTE_EVENT, filterPaletteItems, type PaletteItem } from "../lib/commandPalette";
 
 type Command = {
@@ -134,6 +135,10 @@ export function CommandPalette({ items, placeholder, queryAction }: CommandPalet
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef<HTMLElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const openRef = useRef(open);
+  openRef.current = open;
+  useFocusTrap(dialogRef, open, { restore: false, initial: inputRef });
   const classic = useClassicItems();
   const source = items ?? classic;
 
@@ -150,8 +155,11 @@ export function CommandPalette({ items, placeholder, queryAction }: CommandPalet
           return !v;
         });
       }
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && openRef.current) {
+        e.preventDefault();
         setOpen(false);
+        // Back to where the user was (WCAG 2.4.3), once the focus trap has let go.
+        setTimeout(() => restoreFocus.current?.focus?.(), 0);
       }
     };
     const onOpen = () => {
@@ -194,7 +202,7 @@ export function CommandPalette({ items, placeholder, queryAction }: CommandPalet
 
   const close = () => {
     setOpen(false);
-    restoreFocus.current?.focus?.();
+    setTimeout(() => restoreFocus.current?.focus?.(), 0);
   };
 
   const handleSelect = (item: PaletteItem) => {
@@ -223,6 +231,7 @@ export function CommandPalette({ items, placeholder, queryAction }: CommandPalet
             aria-hidden="true"
           />
           <motion.div
+            ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-label="Command palette"
@@ -257,6 +266,9 @@ export function CommandPalette({ items, placeholder, queryAction }: CommandPalet
                 placeholder={placeholder ?? "Jump to page, tool, or action…"}
                 className="flex-1 bg-transparent py-3.5 text-sm text-ink placeholder:text-faint focus:outline-none"
                 aria-label="Search commands"
+                role="combobox"
+                aria-expanded={flat.length > 0}
+                aria-autocomplete="list"
                 aria-controls="command-list"
                 aria-activedescendant={flat[activeIndex] ? `cmd-${flat[activeIndex].id}` : undefined}
               />
@@ -269,6 +281,7 @@ export function CommandPalette({ items, placeholder, queryAction }: CommandPalet
               id="command-list"
               ref={listRef}
               role="listbox"
+              tabIndex={-1}
               className="max-h-80 overflow-y-auto p-2"
               aria-label="Commands"
             >
@@ -292,6 +305,7 @@ export function CommandPalette({ items, placeholder, queryAction }: CommandPalet
                           data-index={globalIdx}
                           role="option"
                           aria-selected={isActive}
+                          tabIndex={-1}
                           onClick={() => handleSelect(cmd)}
                           onMouseEnter={() => setActiveIndex(globalIdx)}
                           className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm transition-colors ${

@@ -78,7 +78,7 @@ function Message({ m, sessionId }: { m: ThreadMessage; sessionId: OsId | null })
         <InlineSurfaceSlot key={id} surfaceId={id} sessionId={sessionId} />
       ))}
       {m.placements.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Opened views">
+        <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Opened views">
           {m.placements.map((c) => (
             <Chip key={c.surface_id} chip={c} sessionId={sessionId} />
           ))}
@@ -119,10 +119,19 @@ export function Thread({ thread, sessionId }: { thread: SessionThread; sessionId
   const waiting =
     thread.runningTurnId !== null &&
     !thread.messages.some((m) => m.role === "assistant" && m.turn_id === thread.runningTurnId)
+  // Turn-completion status for screen readers (WCAG 4.1.3): the finished answer,
+  // or what it opened when it is a surface without text, or how it ended.
   const announcement = useMemo(() => {
     for (let i = thread.messages.length - 1; i >= 0; i--) {
       const m = thread.messages[i]!
-      if (m.role === "assistant" && !m.streaming && m.text) return m.text
+      if (m.role !== "assistant") continue
+      if (m.streaming) return ""
+      if (m.error) return `Forge couldn't finish: ${friendlyError(m.error)}`
+      if (m.cancelled) return "Stopped."
+      if (m.text) return m.text
+      if (m.placements.length) return `Opened ${m.placements.map((p) => p.title).join(", ")}.`
+      if (m.surface_ids.length) return "Reply ready."
+      return ""
     }
     return ""
   }, [thread.messages])

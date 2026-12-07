@@ -15,6 +15,7 @@ import { OS_HOME_PATH, osSessionPath } from "./osRoutes"
 import { launchCapability, newSession, openCapability, refreshSessions } from "./sessionController"
 import { useSessionStore } from "./sessionStore"
 import { useWindowStore } from "./windowStore"
+import { useFocusTrap } from "../../hooks/useFocusTrap"
 
 const row =
   "group relative flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
@@ -186,6 +187,20 @@ export function NavHistoryPanel({ overlay = false, onClose }: NavHistoryPanelPro
   const navigate = useNavigate()
   const pins = useUiStore((s) => s.pinnedCapabilities)
   const pinnedCaps = pins.map((id) => getCapability(id)).filter((c): c is NonNullable<typeof c> => Boolean(c))
+  // Phone drawer is modal: focus moves in, Tab stays in, Escape closes, focus returns (WCAG 2.1.2, 2.4.3).
+  const drawerRef = useRef<HTMLDivElement>(null)
+  useFocusTrap(drawerRef, overlay)
+  useEffect(() => {
+    if (!overlay || !onClose) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault()
+        onClose()
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [overlay, onClose])
 
   const body = (
     <nav
@@ -270,8 +285,8 @@ export function NavHistoryPanel({ overlay = false, onClose }: NavHistoryPanelPro
 
   if (!overlay) return body
   return (
-    <div className="fixed inset-0 z-[90] flex md:hidden">
-      <button type="button" aria-label="Close navigation" className="absolute inset-0 bg-base/70 backdrop-blur-sm" onClick={onClose} />
+    <div ref={drawerRef} role="dialog" aria-modal="true" aria-label="Navigation" className="fixed inset-0 z-[90] flex md:hidden">
+      <button type="button" tabIndex={-1} aria-label="Close navigation" className="absolute inset-0 bg-base/70 backdrop-blur-sm" onClick={onClose} />
       <div className="relative h-full animate-fade-in-up motion-reduce:animate-none">{body}</div>
     </div>
   )

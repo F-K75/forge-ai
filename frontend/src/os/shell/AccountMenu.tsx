@@ -1,4 +1,5 @@
 /** Profile and account controls: one avatar button, one quiet menu. */
+import { useMenuKeyboard } from "../../hooks/useMenuKeyboard"
 import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { Contrast, CreditCard, LayoutDashboard, LogOut, Moon, Settings, Sun } from "lucide-react"
@@ -26,6 +27,8 @@ export function AccountMenu() {
   const [theme, setTheme] = useState<ThemeMode>(() => getStoredTheme())
   const ref = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const { onMenuKeyDown, onTriggerKeyDown } = useMenuKeyboard({ open, setOpen, menuRef, triggerRef: buttonRef, focusChecked: false })
 
   useEffect(() => {
     if (!open) return
@@ -57,6 +60,7 @@ export function AccountMenu() {
         ref={buttonRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
+        onKeyDown={onTriggerKeyDown}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`Account: ${user?.name ?? "you"}`}
@@ -67,8 +71,10 @@ export function AccountMenu() {
       </button>
       {open && (
         <div
+          ref={menuRef}
           role="menu"
           aria-label="Account"
+          onKeyDown={onMenuKeyDown}
           className="absolute right-0 top-10 z-[120] w-64 rounded-lg border border-border bg-panel p-1 shadow-brutal-lg animate-scale-in motion-reduce:animate-none"
         >
           <div className="px-2.5 pb-2 pt-1.5">
@@ -81,13 +87,16 @@ export function AccountMenu() {
             </p>
           </div>
           <div className="my-1 border-t border-border-soft" />
-          <button type="button" role="menuitem" className={item} onClick={run(() => openCapability("account.settings"))}>
+          <button type="button" role="menuitem"
+                tabIndex={-1} className={item} onClick={run(() => openCapability("account.settings"))}>
             <Settings size={14} className="text-muted" aria-hidden="true" /> Settings
           </button>
-          <button type="button" role="menuitem" className={item} onClick={run(() => openCapability("account.billing"))}>
+          <button type="button" role="menuitem"
+                tabIndex={-1} className={item} onClick={run(() => openCapability("account.billing"))}>
             <CreditCard size={14} className="text-muted" aria-hidden="true" /> Billing and credits
           </button>
-          <button type="button" role="menuitem" className={item} onClick={run(() => openLegacyRoute("/command", "Command Center"))}>
+          <button type="button" role="menuitem"
+                tabIndex={-1} className={item} onClick={run(() => openLegacyRoute("/command", "Command Center"))}>
             <LayoutDashboard size={14} className="text-muted" aria-hidden="true" /> Command Center
           </button>
           <div className="my-1 border-t border-border-soft" />
@@ -97,6 +106,7 @@ export function AccountMenu() {
                 key={id}
                 type="button"
                 role="menuitemradio"
+                tabIndex={-1}
                 aria-checked={theme === id}
                 aria-label={label}
                 title={label}
@@ -116,6 +126,7 @@ export function AccountMenu() {
           <button
             type="button"
             role="menuitem"
+                tabIndex={-1}
             className={item}
             onClick={run(() => {
               void logout()

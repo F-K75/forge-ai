@@ -5,7 +5,7 @@
  */
 import clsx from "clsx"
 import type { CoreComponentProps } from "./types"
-import { CARD, SECTION_LABEL } from "./styles"
+import { CARD, FOCUS, SECTION_LABEL } from "./styles"
 import { formatNumber } from "./format"
 import { objects, txt } from "./helpers"
 
@@ -40,7 +40,7 @@ export function Heatmap({ node, ctx }: CoreComponentProps) {
   const fmt = (v: number) => (node.format === "percent" ? `${formatNumber(v)}%` : formatNumber(v))
   const title = node.title === undefined ? "" : ctx.str(node.title)
   return (
-    <div className="min-w-0 overflow-x-auto" data-a2ui="Heatmap">
+    <div className={clsx("min-w-0 overflow-x-auto", FOCUS)} tabIndex={0} role="region" aria-label={title || "Heatmap"} data-a2ui="Heatmap">
       <table className="border-separate border-spacing-0.5 text-xs">
         {title && <caption className={clsx(SECTION_LABEL, "pb-2 text-left")}>{title}</caption>}
         <thead>
@@ -67,7 +67,8 @@ export function Heatmap({ node, ctx }: CoreComponentProps) {
                       <span
                         aria-hidden="true"
                         className={clsx("absolute inset-0", fill)}
-                        style={{ opacity: 0.12 + ((v - min) / span) * 0.78 }}
+                        // Capped so ink text keeps >= 4.5:1 on the hottest cell in every theme (WCAG 1.4.3).
+                        style={{ opacity: 0.1 + ((v - min) / span) * 0.45 }}
                       />
                     )}
                     <span className="relative px-1">{v === null ? "—" : fmt(v)}</span>

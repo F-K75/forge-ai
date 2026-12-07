@@ -154,12 +154,26 @@ describe("layout and display", () => {
   it("Calendar lays out the month and writes the selected day", () => {
     show("Calendar")
     expect(screen.getByRole("table", { name: "March 2026" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "2026-03-10, 1 event" })).toHaveAttribute("aria-pressed", "true")
+    expect(screen.getByRole("button", { name: "Tuesday, March 10, 2026, 1 event" })).toHaveAttribute("aria-pressed", "true")
     expect(screen.getByText("Launch")).toBeInTheDocument()
     // March 2026 starts on a Sunday and has 31 days.
     expect(screen.getAllByRole("button")).toHaveLength(31)
-    fireEvent.click(screen.getByRole("button", { name: "2026-03-21" }))
+    fireEvent.click(screen.getByRole("button", { name: "Saturday, March 21, 2026" }))
     expect(model().day).toBe("2026-03-21")
+  })
+
+  it("Calendar is one tab stop with arrow-key movement between days", () => {
+    show("Calendar")
+    const tabbable = screen.getAllByRole("button").filter((b) => b.tabIndex === 0)
+    expect(tabbable).toHaveLength(1)
+    expect(tabbable[0]).toHaveAccessibleName("Tuesday, March 10, 2026, 1 event")
+    tabbable[0].focus()
+    fireEvent.keyDown(tabbable[0], { key: "ArrowRight" })
+    expect(document.activeElement).toHaveAccessibleName(/^Wednesday, March 11, 2026/)
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
+    expect(document.activeElement).toHaveAccessibleName(/^Wednesday, March 18, 2026/)
+    fireEvent.keyDown(document.activeElement!, { key: "Home" })
+    expect(document.activeElement).toHaveAccessibleName(/^Sunday, March 15, 2026/)
   })
 })
 
