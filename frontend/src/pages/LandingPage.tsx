@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   A2UI_CATALOG,
@@ -42,9 +42,33 @@ const TABS = [
   { label: "Pricing", href: "#pricing" },
 ];
 
-/** Decorative copies of product windows: hidden from assistive tech and never focusable. */
+const FOCUSABLE = "a[href], button, input, select, textarea, summary, iframe, [tabindex], [contenteditable]";
+
+/** Takes every focusable descendant out of the tab order (the fallback for engines without `inert`). */
+function unfocus(el: HTMLElement) {
+  el.querySelectorAll<HTMLElement>(FOCUSABLE).forEach((n) => {
+    if (n.getAttribute("tabindex") !== "-1") n.setAttribute("tabindex", "-1");
+  });
+}
+
+/**
+ * Decorative copies of product windows: hidden from assistive tech and never
+ * focusable. `inert` does both where supported, but correctness does not depend
+ * on it: aria-hidden hides the subtree, and every focusable descendant gets
+ * tabindex=-1 (kept up to date if the copy re-renders).
+ */
 function Inert({ className, children }: { className: string; children: ReactNode }) {
-  const ref = useCallback((el: HTMLDivElement | null) => el?.setAttribute("inert", ""), []);
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.setAttribute("inert", "");
+    unfocus(el);
+    if (typeof MutationObserver !== "function") return;
+    const mo = new MutationObserver(() => unfocus(el));
+    mo.observe(el, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, []);
   return (
     <div ref={ref} className={className} aria-hidden="true">
       {children}
@@ -102,6 +126,14 @@ export default function LandingPage() {
   const diff = useMemo(() => diffPane(), []);
   const plan = useMemo(() => planPane(step), [step]);
   const gateUi = useMemo(() => gateComponents(gate, decidedAt), [gate, decidedAt]);
+
+  useLayoutEffect(() => {
+    // Scopes the engine tokens to this page. A class rather than :root:has(.fl),
+    // so engines without :has() (Safari < 15.4, Firefox < 121) get them too.
+    const html = document.documentElement;
+    html.classList.add("fl-root");
+    return () => html.classList.remove("fl-root");
+  }, []);
 
   useEffect(() => {
     // Leaving the page should not leave the engine's ground on <body>.

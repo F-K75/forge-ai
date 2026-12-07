@@ -129,6 +129,20 @@ describe('LandingPage', () => {
     expect(planes.length).toBeGreaterThanOrEqual(5)
     planes.forEach((p) => expect(p).toHaveAttribute('inert'))
   })
+
+  it('does not rely on inert: decorative controls are out of the tab order too', () => {
+    const { container } = renderPage()
+    const inside = container.querySelectorAll('.fl-plane [aria-hidden="true"] :is(a[href], button, input, textarea, [tabindex])')
+    expect(inside.length).toBeGreaterThan(0)
+    inside.forEach((n) => expect(n).toHaveAttribute('tabindex', '-1'))
+  })
+
+  it('scopes the engine tokens with a class, not :has(), and removes it on leave', () => {
+    const { unmount } = renderPage()
+    expect(document.documentElement).toHaveClass('fl-root')
+    unmount()
+    expect(document.documentElement).not.toHaveClass('fl-root')
+  })
 })
 
 describe('landing sample session', () => {

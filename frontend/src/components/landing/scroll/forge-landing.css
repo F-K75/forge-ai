@@ -1,9 +1,11 @@
 /* Forge AI landing: scrollcraft live surface.
    Tokens: design/scrollcraft/builds/forge-ai/TOKENS.md. Every selector is
-   scoped under .fl (or :root:has(.fl) for the engine's tokens), so this file
-   does nothing on any other route. Never restyles [data-sc-*] mechanics. */
+   scoped under .fl (or html.fl-root for the engine's tokens: a class the page
+   sets while it is mounted, not :has(), so engines without :has() get them
+   too), so this file does nothing on any other route. Never restyles
+   [data-sc-*] mechanics. */
 
-:root:has(.fl) {
+:root.fl-root {
   /* Colour roles read the shared Ember palette primitives in src/index.css
      (--ember-*), the same values the app's dark theme uses. They are
      theme-independent, so the landing stays dark whatever the app theme is. */
