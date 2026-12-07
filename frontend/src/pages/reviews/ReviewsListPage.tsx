@@ -639,10 +639,11 @@ export default function ReviewsListPage() {
                       key={agent.id}
  type="button"
                       onClick={() => toggleAgent(agent.id)}
+                      aria-pressed={isChecked}
                       className={`flex items-start gap-2 border rounded-lg border-border p-2.5 text-left transition-all ${
                         isChecked
                           ? `${agent.color} shadow-m3 text-ink`
- : "bg-panel opacity-70 hover:opacity-100 shadow-m3"
+ : "bg-panel border-dashed hover:bg-ink/5 shadow-m3"
                       }`}
                     >
  <span className="flex h-6 w-6 shrink-0 items-center justify-center border rounded-lg border-border bg-panel text-ink">
@@ -1121,7 +1122,7 @@ export default function ReviewsListPage() {
                             Impact <span className="font-mono tabular-nums text-ink">{item.impact}/10</span> · Effort <span className="font-mono tabular-nums text-ink">{item.effort}</span>
                           </div>
                         </div>
- <h4 className=" text-xs font-semibold text-ink">{item.title}</h4>
+ <h3 className=" text-xs font-semibold text-ink">{item.title}</h3>
  <p className=" text-xs text-muted leading-relaxed">{item.description}</p>
                         {item.fix && (
  <div className="border rounded-lg border-border bg-panel p-2 text-xs text-ink">

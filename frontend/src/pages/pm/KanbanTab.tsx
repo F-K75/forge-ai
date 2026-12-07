@@ -940,10 +940,10 @@ function TaskDetailModal({
         {/* Dependencies Section */}
         <div className="border-t-2 border-border-soft pt-4 mb-6">
           <div className="flex items-center justify-between mb-3">
-            <h4 className="text-sm font-medium text-ink flex items-center gap-1.5">
+            <h3 className="text-sm font-medium text-ink flex items-center gap-1.5">
               <Link2 size={13} />
               <span>Dependencies & Blockers ({deps.length})</span>
-            </h4>
+            </h3>
             <button
               type="button"
               onClick={() => {
@@ -1562,6 +1562,7 @@ export default function KanbanTab() {
   }, [tasks, sprintFilter, agentFilter, priorityFilter, blockedOnlyFilter, search, tasksById]);
 
   const [moveAnnouncement, setMoveAnnouncement] = useState("");
+  const pendingFocusRef = useRef<string | null>(null);
 
   const moveTask = async (taskId: string, status: string) => {
     const task = tasks.find((t) => t.id === taskId);
@@ -1592,9 +1593,22 @@ export default function KanbanTab() {
     const index = COLUMNS.findIndex((c) => c.id === task.status);
     const target = COLUMNS[index + delta];
     if (index < 0 || !target) return;
+    pendingFocusRef.current = taskId;
     void moveTask(taskId, target.id);
-    requestAnimationFrame(() => document.getElementById(`kanban-task-title-${taskId}`)?.focus());
+    // The column list animates the card in; if focus fell to the page, put it back.
+    window.setTimeout(() => {
+      const el = document.getElementById(`kanban-task-title-${taskId}`);
+      if (el && (document.activeElement === document.body || !document.activeElement)) el.focus();
+    }, 150);
   };
+
+  // The card remounts in its new column: put focus back on it once rendered.
+  useEffect(() => {
+    const id = pendingFocusRef.current;
+    if (!id) return;
+    pendingFocusRef.current = null;
+    document.getElementById(`kanban-task-title-${id}`)?.focus();
+  }, [tasks]);
 
   return (
     <div className="flex flex-col h-full min-h-0 space-y-4">

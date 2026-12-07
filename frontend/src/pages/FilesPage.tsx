@@ -859,7 +859,7 @@ export default function FilesPage() {
                                   e.stopPropagation();
                                   handleDownloadFile(file);
                                 }}
-                                className="hidden group-hover:inline-flex p-1 rounded hover:bg-base text-muted hover:text-ink cursor-pointer"
+                                className="inline-flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 p-1 rounded hover:bg-base text-muted hover:text-ink cursor-pointer"
                                 title="Download file"
                                 aria-label={`Download ${file.name}`}
                               >
@@ -873,7 +873,7 @@ export default function FilesPage() {
                                   setFileToDelete(file);
                                   setDeleteConfirmOpen(true);
                                 }}
-                                className="hidden group-hover:inline-flex p-1 rounded hover:bg-error/10 hover:text-error text-muted cursor-pointer"
+                                className="inline-flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 p-1 rounded hover:bg-error/10 hover:text-error text-muted cursor-pointer"
                                 title="Delete file"
                                 aria-label={`Delete ${file.name}`}
                               >

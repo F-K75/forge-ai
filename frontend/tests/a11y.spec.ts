@@ -370,7 +370,7 @@ SCREENS.push(
       ['reviews quick backlog', '/reviews', (w: Loc) => w.getByRole('button', { name: 'Quick Backlog' }).first()],
       ['history inspect run', `${P}/history`, (w: Loc) => w.getByRole('button', { name: /^Inspect/ }).first()],
       ['history trigger run', `${P}/history`, (w: Loc) => w.getByRole('button', { name: /Trigger Run/ })],
-      ['files new file', `${P}/files`, (w: Loc) => w.getByRole('button', { name: 'New File' })],
+      ['files new file', `${P}/files`, (w: Loc) => w.getByRole('button', { name: 'New File', exact: true })],
       ['files delete file', `${P}/files`, (w: Loc) => w.getByRole('button', { name: /^Delete / }).first()],
     ] as const
   ).map(
@@ -652,6 +652,8 @@ test.describe('accessibility: keyboard (pages)', () => {
       [`${INIT}/graph`, (w) => w.getByRole('button', { name: /Diagnostics/ }).first()],
     ]
     for (const [path, opener] of cases) {
+      // Start each case from a clean shell (one window), see prepare().
+      await page.evaluate(() => sessionStorage.clear()).catch(() => {})
       await legacy(page, path)
       await dialogRoundTrip(page, opener(legacyWin(page)), modal(page), 5)
     }
@@ -661,9 +663,11 @@ test.describe('accessibility: keyboard (pages)', () => {
     const cases: [string, (w: Loc) => Loc][] = [
       ['/reviews', (w) => w.getByRole('button', { name: 'Quick Backlog' }).first()],
       [`${P}/history`, (w) => w.getByRole('button', { name: /Trigger Run/ })],
-      [`${P}/files`, (w) => w.getByRole('button', { name: 'New File' })],
+      [`${P}/files`, (w) => w.getByRole('button', { name: 'New File', exact: true })],
     ]
     for (const [path, opener] of cases) {
+      // Start each case from a clean shell (one window), see prepare().
+      await page.evaluate(() => sessionStorage.clear()).catch(() => {})
       await legacy(page, path)
       await dialogRoundTrip(page, opener(legacyWin(page)), modal(page), 5)
     }

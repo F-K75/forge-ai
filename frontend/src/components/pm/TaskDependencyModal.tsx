@@ -285,7 +285,7 @@ export const TaskDependencyModal: React.FC<TaskDependencyModalProps> = ({
                           )}
 
                           {dep.assigned_agent && (
-                            <span className="text-xs text-faint">
+                            <span className="text-xs text-muted">
                               @{dep.assigned_agent.replace("_agent", "")}
                             </span>
                           )}

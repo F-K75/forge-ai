@@ -622,10 +622,10 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                 <button
                   id="neural-chatbot-tab-btn"
                   type="button"
-                  onClick={() => setViewMode('neural-chat')}
-                  className={`h-7 px-2.5 text-xs font-medium rounded-pill transition-all flex items-center gap-1.5 cursor-pointer ${
+                  onClick={() => setViewMode('neural-chat')} aria-pressed={viewMode === 'neural-chat'}
+                  className={`h-7 px-2.5 text-xs font-medium rounded-pill transition-colors motion-reduce:transition-none flex items-center gap-1.5 cursor-pointer ${
                     viewMode === 'neural-chat'
-                      ? 'bg-ink text-on-ink shadow-xs'
+                      ? 'bg-ink/10 text-ink font-semibold shadow-xs'
                       : 'text-ink hover:text-ink'
                   }`}
                   title="Interactive Neural Network Chatbot Requirements Gathering"
@@ -641,10 +641,10 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setViewMode('wizard')}
-                  className={`h-7 px-2.5 text-xs font-medium rounded-pill transition-all flex items-center gap-1.5 cursor-pointer ${
+                  onClick={() => setViewMode('wizard')} aria-pressed={viewMode === 'wizard'}
+                  className={`h-7 px-2.5 text-xs font-medium rounded-pill transition-colors motion-reduce:transition-none flex items-center gap-1.5 cursor-pointer ${
                     viewMode === 'wizard'
-                      ? 'bg-ink text-on-ink shadow-xs'
+                      ? 'bg-ink/10 text-ink font-semibold shadow-xs'
                       : 'text-ink hover:text-ink'
                   }`}
                 >
@@ -654,10 +654,10 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setViewMode('full')}
-                  className={`h-7 px-2.5 text-xs font-medium rounded-pill transition-all flex items-center gap-1.5 cursor-pointer ${
+                  onClick={() => setViewMode('full')} aria-pressed={viewMode === 'full'}
+                  className={`h-7 px-2.5 text-xs font-medium rounded-pill transition-colors motion-reduce:transition-none flex items-center gap-1.5 cursor-pointer ${
                     viewMode === 'full'
-                      ? 'bg-ink text-on-ink shadow-xs'
+                      ? 'bg-ink/10 text-ink font-semibold shadow-xs'
                       : 'text-ink hover:text-ink'
                   }`}
                 >
@@ -671,7 +671,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                   onClick={() => setViewMode('summary')}
                   className={`h-7 px-2.5 text-xs font-medium rounded-pill transition-all flex items-center gap-1.5 cursor-pointer ${
                     viewMode === 'summary'
-                      ? 'bg-ink text-on-ink shadow-xs'
+                      ? 'bg-ink/10 text-ink font-semibold shadow-xs'
                       : 'text-ink hover:text-ink'
                   }`}
                 >

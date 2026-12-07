@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { twMerge } from 'tailwind-merge'
 import { rovingKeyDown } from '../../lib/rovingFocus'
@@ -12,6 +12,10 @@ interface TabsProps {
   label?: string
 }
 
+// A tab chosen with the keyboard whose list may remount (tabs that navigate):
+// the next render of a list with the same label focuses the selected tab.
+let pendingFocus: string | null = null
+
 /**
  * WAI-ARIA tabs (automatic activation): one tab stop, arrow keys / Home / End
  * move between tabs and select them.
@@ -19,11 +23,23 @@ interface TabsProps {
 export function Tabs({ value, onChange, items, className, label }: TabsProps) {
   const hasActive = items.some((i) => i.value === value && !i.disabled)
   const firstEnabled = items.find((i) => !i.disabled)?.value
+  const listRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!pendingFocus || pendingFocus !== (label ?? '') + ':' + value) return
+    pendingFocus = null
+    const list = listRef.current
+    if (list && !list.contains(document.activeElement)) list.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()
+  }, [label, value])
   return (
     <div
+      ref={listRef}
       role="tablist"
       aria-label={label}
-      onKeyDown={(e) => rovingKeyDown(e, '[role="tab"]', { activate: true, orientation: 'horizontal' })}
+      onKeyDown={(e) => {
+        if (!rovingKeyDown(e, '[role="tab"]', { activate: true, orientation: 'horizontal' })) return
+        const v = (document.activeElement as HTMLElement | null)?.dataset.value
+        if (v) pendingFocus = (label ?? '') + ':' + v
+      }}
       className={twMerge(
         clsx(
           'inline-flex items-center gap-1 overflow-x-auto rounded-lg border border-border bg-panel-alt p-1',
@@ -38,6 +54,7 @@ export function Tabs({ value, onChange, items, className, label }: TabsProps) {
             key={item.value}
             type="button"
             role="tab"
+            data-value={item.value}
             aria-selected={isActive}
             tabIndex={isActive || (!hasActive && item.value === firstEnabled) ? 0 : -1}
             disabled={item.disabled}

@@ -114,7 +114,7 @@ export function RoadmapEpicModal({
         </div>
 
         {/* Modal Body */}
-        <div className="flex-1 p-5 overflow-y-auto space-y-4 text-xs">
+        <div tabIndex={0} role="region" aria-label="Epic details" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent flex-1 p-5 overflow-y-auto space-y-4 text-xs">
           {epic.description && (
             <div className="space-y-1">
               <span className="text-[10px] font-semibold uppercase tracking-wider text-faint">

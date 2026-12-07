@@ -50,8 +50,8 @@
   --on-surface-variant: 88 81 72;         /* #585148 */
 
   /* Signature accent — Ember, deepened for AA as text on paper */
-  --primary: 154 60 8;                    /* #9a3c08: AA as text on paper and on its own 12-20% tints */
-  --primary-hover: 130 50 6;
+  --primary: 146 56 8;                    /* #923808: AA as text on paper and on its own 12-20% tints */
+  --primary-hover: 124 46 6;
   --on-primary: 255 255 255;              /* text on a solid accent fill */
   --primary-container: rgba(255, 122, 46, 0.12);
   --secondary: 46 41 36;
@@ -60,7 +60,7 @@
   /* Semantic Status Colors (AA as text on paper surfaces) */
   --success: 3 102 74;                    /* #03664a: AA on paper and on its own 10-15% tints */
   --warning: 135 65 4;                    /* #874104 */
-  --error: 190 30 30;
+  --error: 150 22 22;                     /* #961616: AA on paper and on its own 10-30% tints */
   --info: 3 88 137;                       /* #035889 */
 
   /* Agent role hues (restrained; deeper on light paper for contrast) */
@@ -68,7 +68,7 @@
   --agent-business: 98 84 156;
   --agent-designer: 146 68 112;
   --agent-developer: 30 112 75;
-  --agent-integration: 20 98 106;
+  --agent-integration: 16 84 92;
   --agent-pm: 146 85 18;
 
   /* Interactive States */

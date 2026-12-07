@@ -972,11 +972,11 @@ export const NeuralSurveyChatbot: React.FC<NeuralSurveyChatbotProps> = ({
                   <span className="font-semibold uppercase tracking-wider text-[11px]">
                     {perspective === 'business' ? 'Business Perspective' : 'Technical Perspective'}
                   </span>
-                  <span className="text-[10px] opacity-75 font-medium">
+                  <span className="text-[10px] font-medium">
                     ({perspective === 'business' ? 'Plain English · ROI & User Outcomes' : 'Architecture Specs · Schemas & APIs'})
                   </span>
                 </div>
-                <p className="text-[11px] opacity-80 hidden sm:block truncate">
+                <p className="text-[11px] hidden sm:block truncate">
                   {perspective === 'business'
                     ? 'AI inquiries focus on user personas, monetization, launch speed, and business viability.'
                     : 'AI inquiries focus on technical stack, databases, auth protocols, and system scaling.'}
@@ -1627,6 +1627,7 @@ export const NeuralSurveyChatbot: React.FC<NeuralSurveyChatbotProps> = ({
             <button
               type="button"
               onClick={() => handleSendMessage()}
+              aria-label="Send"
               disabled={!inputValue.trim() || isAiThinking}
               className="h-8 px-3.5 rounded-pill bg-ink hover:bg-ink text-on-ink text-xs font-semibold shadow-xs active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
