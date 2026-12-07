@@ -70,6 +70,14 @@ class FakeDB:
             ]
         )
         self.audit_logs = FakeCollection()
+        # Launcher account state is re-checked on resume (api.kernel).
+        self.users = FakeCollection(
+            [
+                {"id": uid, "email": f"{uid}@forge.test", "email_verified": True, "banned": False}
+                for uid in (OWNER_ID, "user-admin", "user-member", "user-viewer")
+            ]
+        )
+        self.sessions = FakeCollection()
 
 
 def make_repo() -> KernelRunRepository:
@@ -100,6 +108,12 @@ class Harness:
             return self.db
 
         monkeypatch.setattr(kernel_module, "get_db", _get_db)
+        self.locked_emails: set = set()
+
+        async def _lockout(email: str):
+            return (email in self.locked_emails, 900 if email in self.locked_emails else 0)
+
+        monkeypatch.setattr(kernel_module, "check_login_lockout", _lockout)
         monkeypatch.setattr(kernel_module, "get_agent_kernel", lambda: self.kernel)
         monkeypatch.setattr(kernel_module, "get_kernel_run_repository", lambda: self.repo)
 

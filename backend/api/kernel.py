@@ -42,6 +42,7 @@ from core.database import get_db
 from core.models import User
 from core.audit import record_audit_log
 from core.permissions import can_decide_project_gates, has_project_access, has_project_write_access
+from core.security import check_login_lockout
 
 logger = logging.getLogger(__name__)
 
@@ -195,6 +196,7 @@ async def start_kernel_run(
     project_id: str,
     req: ExecuteKernelRunRequest,
     background_tasks: BackgroundTasks,
+    request: Request,
     current_user: User = Depends(get_current_user),
 ):
     """Launch a governed parallel multi-agent execution run."""
@@ -256,7 +258,12 @@ async def start_kernel_run(
     org_id = project.get("org_id")
     # Persist who launched the run: a resume after a gate decision runs as them.
     run.launched_by = launcher_record(
-        current_user.id, org_id, await _project_role(db, current_user.id, project)
+        current_user.id,
+        org_id,
+        await _project_role(db, current_user.id, project),
+        email=current_user.email,
+        email_verified=current_user.email_verified,
+        session_id=await _launch_session_id(db, current_user.id, request),
     )
     repo = get_kernel_run_repository()
     await repo.save(run)
@@ -350,14 +357,97 @@ def _lease_is_live(run_doc: Dict[str, Any]) -> bool:
     return (datetime.now(timezone.utc) - beat).total_seconds() < EXECUTOR_LEASE_SECONDS
 
 
-async def _launcher_block_reason(db, run: KernelRun, project: Dict[str, Any]) -> Optional[str]:
-    """Why ``run`` may not resume as its launcher, or None if it may."""
-    launcher_id = (run.launched_by or {}).get("user_id")
+async def _launch_session_id(db, user_id: str, request: Optional[Request]) -> Optional[str]:
+    """The id of the auth session (``db.sessions``) the run is launched from.
+
+    Sessions keep their id across token refreshes (only ``jti`` rotates), so
+    the id is what a later revocation (``DELETE /auth/sessions/...``, logout)
+    marks with ``revoked_at``. Best effort: None when it cannot be resolved.
+    """
+    jti = getattr(getattr(request, "state", None), "jti", None) if request is not None else None
+    if not jti:
+        return None
+    try:
+        doc = await db.sessions.find_one({"user_id": user_id, "jti": jti}, {"_id": 0, "id": 1})
+    except Exception:  # noqa: BLE001 - a missing session record must not block a launch
+        logger.debug("could not resolve launch session for %s", user_id, exc_info=True)
+        return None
+    return (doc or {}).get("id")
+
+
+def _flag_set(value: Any) -> bool:
+    return value is not None and value is not False
+
+
+async def _launcher_account_block_reason(
+    db, launched_by: Dict[str, Any], *, approver_user_id: Optional[str] = None
+) -> Optional[str]:
+    """Why the launcher's *account* may not act any more, or None if it may.
+
+    How account states are represented in this codebase:
+
+    * deleted -- GDPR erasure (``api/gdpr.py``) hard-deletes the ``users``
+      document, so a missing user doc means the account is gone. A
+      ``deleted_at`` stamp is also honoured.
+    * disabled -- ``users.banned`` (set by admins in ``api/admin.py``);
+      ``disabled: true`` / ``is_active: false`` are honoured too.
+    * locked -- the login lockout in Redis (``core.security.check_login_lockout``,
+      keyed by email) after repeated failed logins.
+    * email revoked -- the snapshotted launch email no longer matches the
+      account, or it was verified at launch and no longer is.
+    * session revoked -- the auth session the run was launched from has
+      ``revoked_at`` set (logout, "log out this device", "log out all other
+      devices"). If the launcher is the approver, they have just
+      re-authenticated with a live session, so this one check passes.
+    """
+    launcher_id = launched_by.get("user_id")
+    user_doc = await db.users.find_one({"id": launcher_id}, {"_id": 0})
+    if not user_doc or _flag_set(user_doc.get("deleted_at")):
+        return "the account of the user who launched this run has been deleted"
+    if (
+        user_doc.get("banned")
+        or user_doc.get("disabled")
+        or user_doc.get("is_active") is False
+    ):
+        return "the account of the user who launched this run is disabled"
+    current_email = str(user_doc.get("email") or "")
+    if current_email:
+        locked, _ttl = await check_login_lockout(current_email)
+        if locked:
+            return "the account of the user who launched this run is locked"
+    snap_email = launched_by.get("email")
+    if snap_email and snap_email.strip().lower() != current_email.strip().lower():
+        return "the email of the user who launched this run has changed since launch, so the launch identity is revoked"
+    if launched_by.get("email_verified") and not user_doc.get("email_verified"):
+        return "the email verification of the user who launched this run has been revoked"
+    session_id = launched_by.get("session_id")
+    if session_id and approver_user_id != launcher_id:
+        session = await db.sessions.find_one({"id": session_id}, {"_id": 0})
+        if session is not None and session.get("revoked_at"):
+            return "the session the run was launched from has been revoked"
+    return None
+
+
+async def _launcher_block_reason(
+    db, run: KernelRun, project: Dict[str, Any], *, approver_user_id: Optional[str] = None
+) -> Optional[str]:
+    """Why ``run`` may not resume as its launcher, or None if it may.
+
+    Checks project write access, then the launcher's account state (deleted,
+    disabled, locked, email or session revoked). Any failure -- including an
+    error while checking -- halts the run; it never runs as someone else.
+    """
+    launched_by = run.launched_by or {}
+    launcher_id = launched_by.get("user_id")
     if not launcher_id:
         return "run has no recorded launcher, so it cannot be resumed under the launcher's identity"
     if not await has_project_write_access(db, launcher_id, project):
         return "the user who launched this run no longer has write access to the project"
-    return None
+    try:
+        return await _launcher_account_block_reason(db, launched_by, approver_user_id=approver_user_id)
+    except Exception:  # noqa: BLE001 - fail closed
+        logger.exception("launcher account check failed for run %s", run.id)
+        return "the launcher's account state could not be verified"
 
 
 async def _continue_decided_run(
@@ -370,7 +460,8 @@ async def _continue_decided_run(
     ``resumed`` (approve: this worker re-hydrated the run and continues it from
     the gated wave, as the user who launched it), ``halted`` (reject: downstream
     tasks skipped, run halted and persisted), ``launcher_revoked`` (approve, but
-    the launcher lost write access to the project or is unknown: the run is
+    the launcher lost write access to the project, is unknown, or their account
+    is deleted, disabled, locked or had its email/session revoked: the run is
     halted with that reason instead of running as the approver), ``resumable`` (the run could not be re-hydrated; it is
     flagged and ``POST .../resume`` retries) or ``finished``.
     """
@@ -393,7 +484,9 @@ async def _continue_decided_run(
         await repo.save(run)
         await record_kernel_run_outcomes(run)
         return "halted"
-    blocked = await _launcher_block_reason(db, run, project)
+    blocked = await _launcher_block_reason(
+        db, run, project, approver_user_id=gate.get("approver_user_id")
+    )
     if blocked is not None:
         logger.warning("Kernel run %s halted on resume: %s", run_id, blocked)
         halt_run_for_launcher(run, blocked)

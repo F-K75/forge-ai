@@ -135,11 +135,20 @@ fakes cover them.
 - **Launcher identity.** Runs that were parked at a gate before this change
   have no `launched_by`. Approving one halts it (`launcher_revoked`). It does
   not resume. Start such a run again instead.
-- **Launcher re-check scope.** The re-check is project write access only (owner,
-  or org owner/admin/member). It does not check whether the user account is
-  disabled or deleted. The project owner always passes. A run whose executor
-  stays live in its own process keeps running as its launcher with no
-  re-check.
+- **Launcher re-check scope.** On resume (`api/kernel.py`,
+  `_launcher_block_reason`) the launcher must still have project write access
+  (owner, or org owner/admin/member) and a usable account. The run halts with
+  `launcher_revoked` and a specific `halt_reason` if the account is deleted
+  (no `users` doc, as GDPR erasure leaves it, or `deleted_at` set), disabled
+  (`banned`, `disabled`, or `is_active: false`), locked (the Redis login
+  lockout), its email changed or lost verification since launch, or the auth
+  session it was launched from was revoked (logout or session revocation). The
+  session check is skipped when the launcher approves the gate themselves,
+  because they have just authenticated. A failed check halts the run (fail
+  closed). The email and session checks need the `email`, `email_verified`
+  and `session_id` snapshot that `POST /kernel/runs` now records; older runs
+  get the other checks only. A run whose executor stays live in its own
+  process keeps running as its launcher with no re-check.
 
 ## How to rerun
 
