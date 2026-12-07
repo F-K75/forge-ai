@@ -281,4 +281,7 @@ async def test_log_failure_fails_open_to_local_delivery():
     await _pub(broker, "krun_f", "kernel_wave_started")
     await _pub(broker, "krun_f", "kernel_run_completed")
     await asyncio.wait_for(task, timeout=2.0)
-    assert [e.event_id for e in got] == [1, 2]
+    # Degraded mode: no log seq is taken; ids stay at the durable high-water
+    # mark (0 here) and each event is identified by its fallback_id.
+    assert [e.event_id for e in got] == [0, 0]
+    assert [e.fallback_id for e in got] == [f"fb:{broker.instance_id}:1", f"fb:{broker.instance_id}:2"]

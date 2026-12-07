@@ -120,11 +120,31 @@ fakes cover them.
   compaction. Live subscribers still get every event. Compaction only limits
   what a later replay can return.
 - **AG-UI degraded mode.** If MongoDB is unreachable, or a log operation takes
-  more than 2s, the broker fails open for 5s. In that window it uses
-  per-process ids, re-sequences remote events locally, replays from memory
-  only, and does not backfill. Ids assigned in this mode can collide with log
-  seqs assigned later on another worker, so a subscriber that lived through
-  the outage can drop a later event whose id it already saw.
+  more than 2s, the broker fails open for 5s. In that window it replays from
+  memory only and does not backfill. Fallback ids now use their own id space,
+  separate from Mongo seqs, so they cannot collide with seqs allocated later
+  (`core/protocol_gateway.py`, `AGUIStreamBroker`). A degraded event takes no
+  seq. Its `event_id` is the last durable seq the worker delivered for the
+  run, so it never advances a client's `Last-Event-ID`. It also carries
+  `fallback_id` = `fb:<worker instance>:<n>`. Workers re-deliver remote
+  fallback events with the same `fallback_id`, pinned to their own durable
+  high-water mark. The broker's subscribers de-duplicate them by
+  `fallback_id` and order each one after the durable event whose seq it
+  carries. The first seq allocated after recovery is greater than every id a
+  client has seen, so no later event is dropped.
+
+  We chose this over buffer-and-reconcile because it needs no Mongo write
+  during or after the outage and keeps live delivery during the outage.
+  Limits:
+  - Fallback events are never written to the log. A replay returns them only
+    from that worker's memory, merged in order. It returns them again when
+    the client resumes from the same `Last-Event-ID` (at-least-once), so a
+    client must de-duplicate by `fallback_id`.
+  - Fallback events from two workers are ordered by pub/sub arrival.
+  - The web client (`frontend/src/lib/kernelApi.ts`) still drops events whose
+    `event_id <= lastId`. Until it treats an event with `fallback_id` as
+    new-if-unseen, it ignores degraded-mode events. It no longer drops later
+    durable events.
 - **AG-UI gap holes.** A seq that was allocated but never written (the append
   failed) is waited for for up to 1s during a gap fill and then skipped. A
   queue overflow inside one subscriber is refilled from the log without that
