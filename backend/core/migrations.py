@@ -237,6 +237,66 @@ async def _migration_optional_unique_provider_ids(db) -> None:
             logger.info("Migration v8 dropped legacy null-colliding index %s.%s", collection, legacy)
 
 
+
+_V9_AUDIT_ACTION = "revoke_unverified_admin"
+_V9_ACTOR_ID = "system:migration-v9"
+
+
+def _v9_actor():
+    from types import SimpleNamespace
+
+    return SimpleNamespace(id=_V9_ACTOR_ID, email="system@forge.local")
+
+
+@migration(9, "revoke_unverified_allowlisted_admins", "Revoke is_admin from ADMIN_EMAILS accounts that never verified their email.")
+async def _migration_revoke_unverified_allowlisted_admins(db) -> None:
+    # Before admin was granted only on verification, an account registered
+    # with an ADMIN_EMAILS address became admin at signup, before proving it
+    # owned the address. Revoke those grants. Admins whose email is not on the
+    # allowlist were granted by hand and are never touched. A revoked user
+    # regains admin through the normal post-verification grant
+    # (api/auth.py _grant_allowlisted_admin). Idempotent: a rerun finds no
+    # unverified allowlisted admins left.
+    from core.audit import record_audit_log
+
+    allowlist = {e.strip().lower() for e in (settings.admin_emails or "").split(",") if e.strip()}
+    if not allowlist:
+        return
+
+    unverified = {"is_admin": True, "email_verified": {"$ne": True}}
+    candidates = []
+    async for doc in db.users.find(unverified, {"_id": 0, "id": 1, "email": 1}):
+        email = (doc.get("email") or "").strip().lower()
+        if doc.get("id") and email in allowlist:
+            candidates.append(doc)
+
+    revoked = 0
+    for doc in candidates:
+        result = await db.users.update_one(
+            {"id": doc["id"], **unverified},
+            {"$set": {"is_admin": False}},
+        )
+        if not getattr(result, "modified_count", 0):
+            continue  # verified or already revoked since the scan
+        revoked += 1
+        await record_audit_log(
+            db,
+            None,
+            _v9_actor(),
+            _V9_AUDIT_ACTION,
+            "user",
+            resource_id=doc["id"],
+            changes={
+                "is_admin": {"from": True, "to": False},
+                "reason": "ADMIN_EMAILS grant on an unverified email (migration v9)",
+                "email": doc.get("email"),
+            },
+        )
+    logger.info(
+        "Migration v9 (revoke_unverified_allowlisted_admins) revoked is_admin for %d user(s)",
+        revoked,
+    )
+
 async def run_downgrades(db, target_version: int = 0) -> List[dict]:
     """Roll back applied migrations down to *target_version* (exclusive).
 
@@ -268,6 +328,28 @@ async def run_downgrades(db, target_version: int = 0) -> List[dict]:
     except Exception:
         logger.exception("run_downgrades encountered an unexpected error")
         return []
+
+
+@downgrade(9, "revoke_unverified_allowlisted_admins", "Restore is_admin for users revoked by migration v9.")
+async def _downgrade_revoke_unverified_allowlisted_admins(db) -> None:
+    # Restores exactly the users migration v9 audited, and records the restore.
+    from core.audit import record_audit_log
+
+    restored = 0
+    async for entry in db.audit_logs.find(
+        {"action": _V9_AUDIT_ACTION, "actor_id": _V9_ACTOR_ID}, {"_id": 0, "resource_id": 1}
+    ):
+        uid = entry.get("resource_id")
+        if not uid:
+            continue
+        result = await db.users.update_one({"id": uid, "is_admin": False}, {"$set": {"is_admin": True}})
+        if getattr(result, "modified_count", 0):
+            restored += 1
+            await record_audit_log(
+                db, None, _v9_actor(), "restore_unverified_admin", "user", resource_id=uid,
+                changes={"is_admin": {"from": False, "to": True}, "reason": "migration v9 rolled back"},
+            )
+    logger.info("Downgrade v9 restored is_admin for %d user(s)", restored)
 
 
 @downgrade(3, "backfill_is_admin", "Remove the is_admin flag backfilled from ADMIN_EMAILS.")

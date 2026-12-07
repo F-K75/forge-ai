@@ -93,7 +93,7 @@ configured:**
 | `JWT_ALGORITHM` / `JWT_EXPIRE_MINUTES` | `HS256` / 10080 (7 days) |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` / `GITHUB_WEBHOOK_SECRET` | GitHub OAuth + repo sync + PM task webhooks |
 | `RESEND_API_KEY` / `FROM_EMAIL` | Transactional email |
-| `ADMIN_EMAILS` | Comma-separated admin allowlist. Empty by default (no admin until set) |
+| `ADMIN_EMAILS` | Comma-separated admin allowlist (matched case-insensitively). Empty by default (no admin until set). An allowlisted account gets `is_admin` only once its email is verified: on email verification, Google sign-in, or login of an already-verified account, never at signup. Migration v9 revoked admin from allowlisted accounts that had been granted it before verifying; they regain it automatically when they verify (`docs/DECISIONS.md` D2). Admins granted by hand (email not on the list) are never changed by the allowlist |
 
 ## Builds & credits
 
