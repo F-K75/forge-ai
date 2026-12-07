@@ -285,6 +285,39 @@ SCREENS.push(
   { name: 'page admin prompts', open: (page) => legacy(page, '/admin?tab=prompts') },
   { name: 'page admin optimization', open: (page) => legacy(page, '/admin?tab=optimization') },
   { name: 'page admin health', open: (page) => legacy(page, '/admin?tab=health') },
+  ...(['Fleet routing', 'Provider gateways', 'Cost'] as const).map(
+    (tab): Screen => ({
+      name: `page admin llm ${tab}`,
+      open: async (page) => {
+        await legacy(page, '/admin?tab=llm')
+        await legacyWin(page).getByRole('tab', { name: new RegExp(`^${tab}`) }).click()
+      },
+    }),
+  ),
+  {
+    name: 'page admin llm table view',
+    viewports: ['desktop'],
+    open: async (page) => {
+      await legacy(page, '/admin?tab=llm')
+      await legacyWin(page).getByRole('button', { name: 'Table view' }).click()
+    },
+  },
+  {
+    name: 'dialog admin llm prompt playground',
+    open: async (page) => {
+      await legacy(page, '/admin?tab=llm')
+      await legacyWin(page).locator('#models-playground-btn').click()
+      await expect(modal(page)).toBeVisible()
+    },
+  },
+  {
+    name: 'dialog admin llm assign model',
+    open: async (page) => {
+      await legacy(page, '/admin?tab=llm')
+      await legacyWin(page).getByRole('button', { name: /^Assign agent/ }).first().click()
+      await expect(modal(page)).toBeVisible()
+    },
+  },
   { name: 'page initiatives list', open: (page) => legacy(page, `${P}/initiatives`) },
   { name: 'page initiative overview', open: (page) => legacy(page, INIT) },
   ...(['board', 'sprints', 'agent-runs', 'roadmap', 'graph', 'releases', 'activity', 'integrations', 'analytics'] as const).map(
@@ -512,6 +545,16 @@ test.describe('accessibility: keyboard (pages)', () => {
     await dialogRoundTrip(page, win.getByRole('button', { name: /^Inspect / }).first(), modal(page))
     await win.getByRole('tab', { name: 'Execution Timeline' }).click()
     await dialogRoundTrip(page, win.locator('button:has(svg.lucide-file-text)').first(), modal(page), 4)
+  })
+
+  test('admin: section and LLM tabs rove; playground and assign dialogs trap and restore focus', async ({ page }) => {
+    await legacy(page, '/admin?tab=llm')
+    const win = legacyWin(page)
+    await rovingTabs(page, win.getByRole('tablist', { name: 'Models and Intelligence Views' }))
+    await dialogRoundTrip(page, win.locator('#models-playground-btn'), modal(page))
+    await win.getByRole('tab', { name: /^Model catalog/ }).click()
+    await dialogRoundTrip(page, win.getByRole('button', { name: /^Assign agent/ }).first(), modal(page), 5)
+    await rovingTabs(page, win.getByRole('tablist', { name: 'Admin Ops sections' }))
   })
 
   test('marketplace: cards open details from the keyboard; details and publish dialogs trap and restore focus', async ({ page }) => {

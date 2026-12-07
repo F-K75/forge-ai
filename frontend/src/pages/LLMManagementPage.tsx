@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
+import { useModalDialog } from "../hooks/useModalDialog";
 import { rovingKeyDown } from "../lib/rovingFocus";
 import {
   Cpu,
@@ -296,6 +297,10 @@ export default function LLMManagementPage() {
 
   // Assign Model Modal
   const [assignModalOpen, setAssignModalOpen] = useState(false);
+  const playgroundRef = useRef<HTMLDivElement>(null);
+  const assignRef = useRef<HTMLDivElement>(null);
+  useModalDialog(playgroundRef, playgroundOpen, () => setPlaygroundOpen(false));
+  useModalDialog(assignRef, assignModalOpen, () => setAssignModalOpen(false));
   const [assigningModel, setAssigningModel] = useState<ModelEntry | null>(null);
   const [selectedTargetAgent, setSelectedTargetAgent] = useState<string>("developer");
 
@@ -536,6 +541,7 @@ export default function LLMManagementPage() {
 
   return (
     <div id="models-os-view" className="h-full flex flex-col min-h-0 select-none font-sans bg-base text-ink space-y-3 p-4 sm:p-6">
+      <h2 className="sr-only">LLM and models</h2>
       {/* Top Intelligence Control Toolbar */}
       <div className="p-3 bg-panel border border-border rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs shrink-0">
         {/* Left: System Status Chips */}
@@ -776,7 +782,7 @@ export default function LLMManagementPage() {
         </div>
 
         {/* Dynamic Stage Canvas */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div role="tabpanel" tabIndex={0} aria-labelledby={`tab-btn-${activeTab}`} className="flex-1 overflow-y-auto p-4 sm:p-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-xl">
           {/* =========================================================================
               VIEW 1: MODEL CATALOG
           ========================================================================= */}
@@ -978,7 +984,7 @@ export default function LLMManagementPage() {
                 </div>
               ) : (
                 /* TABLE COMPARISON VIEW */
-                <div className="overflow-x-auto border border-border rounded-xl">
+                <div tabIndex={0} role="region" aria-label="Models table" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent overflow-x-auto border border-border rounded-xl">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-ink/[0.03] text-muted border-b border-border font-normal text-xs">
                       <tr>
@@ -1375,7 +1381,7 @@ export default function LLMManagementPage() {
               </div>
 
               {/* Detailed Usage Table */}
-              <div className="overflow-x-auto border border-border rounded-xl">
+              <div tabIndex={0} role="region" aria-label="Usage by request" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent overflow-x-auto border border-border rounded-xl">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-ink/[0.03] text-muted border-b border-border font-normal text-xs">
                     <tr>
@@ -1428,9 +1434,12 @@ export default function LLMManagementPage() {
         >
           <div
             id="playground-modal-window"
+            ref={playgroundRef}
             role="dialog"
+            aria-modal="true"
+            tabIndex={-1}
             aria-labelledby="playground-title"
-            className="w-full max-w-2xl border border-border rounded-xl bg-panel overflow-hidden flex flex-col max-h-[90vh]"
+            className="focus:outline-none w-full max-w-2xl border border-border rounded-xl bg-panel overflow-hidden flex flex-col max-h-[90vh]"
           >
             {/* Titlebar */}
             <div className="h-10 px-3 bg-accent/[0.12] text-accent border-b-2 border-transparent flex items-center justify-between select-none">
@@ -1440,7 +1449,7 @@ export default function LLMManagementPage() {
               </div>
               <button
                 type="button"
-                id="btn-close-playground"
+                id="btn-close-playground" aria-label="Close playground"
                 onClick={() => setPlaygroundOpen(false)}
                 className="w-6 h-6 border border-border bg-panel hover:bg-panel-alt hover:text-ink flex items-center justify-center font-semibold text-xs"
               >
@@ -1542,7 +1551,7 @@ export default function LLMManagementPage() {
                       <span>{testResponse.tokensCompletion} out</span>
                     </div>
                   </div>
-                  <pre className="text-xs font-mono text-ink whitespace-pre-wrap max-h-44 overflow-y-auto leading-relaxed">
+                  <pre tabIndex={0} role="region" aria-label="Model response" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent text-xs font-mono text-ink whitespace-pre-wrap max-h-44 overflow-y-auto leading-relaxed">
                     {testResponse.text}
                   </pre>
                 </div>
@@ -1598,9 +1607,12 @@ export default function LLMManagementPage() {
         >
           <div
             id="assign-modal-window"
+            ref={assignRef}
             role="dialog"
+            aria-modal="true"
+            tabIndex={-1}
             aria-labelledby="assign-modal-title"
-            className="w-full max-w-md border border-border rounded-xl bg-panel overflow-hidden flex flex-col"
+            className="focus:outline-none w-full max-w-md border border-border rounded-xl bg-panel overflow-hidden flex flex-col"
           >
             {/* Titlebar */}
             <div className="h-10 px-3 bg-accent/[0.12] text-accent border-b-2 border-transparent flex items-center justify-between select-none">
@@ -1610,7 +1622,7 @@ export default function LLMManagementPage() {
               </div>
               <button
                 type="button"
-                id="btn-close-assign-modal"
+                id="btn-close-assign-modal" aria-label="Close"
                 onClick={() => setAssignModalOpen(false)}
                 className="w-6 h-6 border border-border bg-panel hover:bg-panel-alt hover:text-ink flex items-center justify-center font-semibold text-xs"
               >
