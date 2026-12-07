@@ -78,9 +78,18 @@ class AGUIEvent:
     run_id: str
     payload: Dict[str, Any]
     timestamp: str = field(default_factory=_utc_now)
+    # Set only on events published while the durable log was unreachable
+    # (degraded mode). Such an event does not take a log seq: its
+    # ``event_id`` is the last durable seq it follows (so it never advances a
+    # client's ``Last-Event-ID``) and ``fallback_id`` ("fb:<worker>:<n>") is
+    # its identity for de-duplication. See ``AGUIStreamBroker``.
+    fallback_id: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
-        return asdict(self)
+        out = asdict(self)
+        if out.get("fallback_id") is None:
+            out.pop("fallback_id", None)
+        return out
 
     def to_sse(self) -> str:
         body = json.dumps(self.to_dict(), default=str)
@@ -102,9 +111,25 @@ _AGUI_SEEN_PER_RUN = 2000
 AGUI_LOG_COLLECTION = "agui_run_events"
 AGUI_COUNTER_COLLECTION = "agui_run_counters"
 AGUI_LOG_TTL_SECONDS = 7 * 24 * 3600
-# Events past this seq are live-only (not persisted), except the terminal
-# ``kernel_run_completed``, which is always stored so replay can end the stream.
-AGUI_LOG_MAX_PER_RUN = 5000
+# Per-run rolling window. Every event is appended; once a run has more than
+# head + tail events, events that fall out of the tail window are deleted
+# ("compacted"), except the first ``AGUI_LOG_HEAD_PER_RUN`` and lifecycle
+# events (``AGUI_LIFECYCLE_EVENTS``), which are always kept. So one run stores
+# at most head + tail + its lifecycle events. The highest compacted seq is
+# recorded on the run's counter doc (``compacted_upto``) before the delete, so
+# a replay that meets a missing range can tell compaction from a write hole
+# and emits one ``events_compacted`` marker for it.
+AGUI_LOG_HEAD_PER_RUN = 1000
+AGUI_LOG_TAIL_PER_RUN = 4000
+AGUI_LOG_MAX_PER_RUN = AGUI_LOG_HEAD_PER_RUN + AGUI_LOG_TAIL_PER_RUN  # excluding lifecycle events
+AGUI_LIFECYCLE_EVENTS = frozenset({
+    "kernel_run_started",
+    "kernel_run_completed",  # completed and failed runs alike (status in the payload)
+    "kernel_run_failed",
+    "kernel_approval_required",  # gate opened
+    "kernel_approval_resolved",  # gate decided
+})
+AGUI_COMPACTED_EVENT = "events_compacted"
 _AGUI_LOG_PAGE = 500
 _AGUI_LOG_OP_TIMEOUT = 2.0
 # After a log failure the broker skips the log for this long (fail open, fast).
@@ -134,6 +159,9 @@ def _coerce_agui_event(raw: Any, run_id: str) -> Optional[AGUIEvent]:
     project_id = raw.get("project_id")
     payload = raw.get("payload")
     event_id = raw.get("event_id")
+    fallback_id = raw.get("fallback_id")
+    if fallback_id is not None and (not isinstance(fallback_id, str) or not _AGUI_ID_RE.match(fallback_id)):
+        return None
     if (
         raw.get("run_id") != run_id
         or not _AGUI_ID_RE.match(run_id)
@@ -145,7 +173,7 @@ def _coerce_agui_event(raw: Any, run_id: str) -> Optional[AGUIEvent]:
         or not isinstance(payload, dict)
         or not isinstance(event_id, int)
         or isinstance(event_id, bool)
-        or event_id < 1
+        or event_id < (0 if fallback_id else 1)
     ):
         return None
     timestamp = raw.get("timestamp")
@@ -156,6 +184,7 @@ def _coerce_agui_event(raw: Any, run_id: str) -> Optional[AGUIEvent]:
         project_id=project_id,
         run_id=run_id,
         payload=payload,
+        fallback_id=fallback_id,
     )
     if isinstance(timestamp, str) and len(timestamp) <= 64:
         event.timestamp = timestamp
@@ -181,12 +210,24 @@ def agui_log_index_coroutines(db) -> List[Awaitable[Any]]:
 
 
 class AGUIRunLog:
-    """Bounded, TTL'd per-run AG-UI event log in MongoDB (project-keyed for GDPR)."""
+    """Bounded, TTL'd per-run AG-UI event log in MongoDB (project-keyed for GDPR).
 
-    def __init__(self, db_getter: Any, *, max_per_run: int = AGUI_LOG_MAX_PER_RUN) -> None:
+    Bounded by a rolling window per run: the first ``head_per_run`` events,
+    the most recent ``tail_per_run`` events and every lifecycle event are
+    kept; the rest is compacted (see ``AGUI_LOG_HEAD_PER_RUN``).
+    """
+
+    def __init__(
+        self,
+        db_getter: Any,
+        *,
+        head_per_run: int = AGUI_LOG_HEAD_PER_RUN,
+        tail_per_run: int = AGUI_LOG_TAIL_PER_RUN,
+    ) -> None:
         # ``db_getter``: a database, or a (possibly async) callable returning one.
         self._db_getter = db_getter
-        self.max_per_run = max(1, int(max_per_run))
+        self.head_per_run = max(0, int(head_per_run))
+        self.tail_per_run = max(1, int(tail_per_run))
 
     async def _db(self) -> Any:
         if callable(self._db_getter):
@@ -210,9 +251,7 @@ class AGUIRunLog:
         return int((doc or {}).get("seq") or 0)
 
     async def append(self, event: AGUIEvent) -> bool:
-        """Persist ``event``; False when it is past the per-run cap (live-only)."""
-        if event.event_id > self.max_per_run and event.kernel_event != _AGUI_TERMINAL_EVENT:
-            return False
+        """Persist ``event``, then compact what fell out of the tail window."""
         db = await self._db()
         await db[AGUI_LOG_COLLECTION].insert_one({
             "run_id": event.run_id,
@@ -221,10 +260,42 @@ class AGUIRunLog:
             "kernel_event": event.kernel_event,
             "payload": _bounded_log_payload(event.payload),
             "timestamp": event.timestamp,
+            # Lifecycle events survive compaction.
+            "keep": event.kernel_event in AGUI_LIFECYCLE_EVENTS,
             # datetime (not string) so the TTL index applies.
             "created_at": datetime.now(timezone.utc),
         })
+        horizon = event.event_id - self.tail_per_run  # seqs <= horizon left the tail window
+        if horizon > self.head_per_run:
+            try:
+                await self._compact(db, event.run_id, horizon)
+            except Exception:  # noqa: BLE001 - the event is stored; the next append retries
+                logger.debug("AG-UI log compaction failed for run %s", event.run_id, exc_info=True)
         return True
+
+    async def _compact(self, db: Any, run_id: str, horizon: int) -> None:
+        # Record the compacted range first: a reader that finds a seq missing
+        # then always sees a ``compacted_upto`` that covers it. A range delete
+        # (not just ``horizon``) also clears seqs a failed compaction left.
+        await db[AGUI_COUNTER_COLLECTION].update_one(
+            {"run_id": run_id}, {"$max": {"compacted_upto": int(horizon)}}
+        )
+        await db[AGUI_LOG_COLLECTION].delete_many({
+            "run_id": run_id,
+            "seq": {"$gt": self.head_per_run, "$lte": int(horizon)},
+            "keep": {"$ne": True},
+        })
+
+    async def compacted_upto(self, run_id: str) -> int:
+        """Highest seq compaction may have removed (0: nothing compacted)."""
+        db = await self._db()
+        doc = await db[AGUI_COUNTER_COLLECTION].find_one(
+            {"run_id": run_id}, {"_id": 0, "compacted_upto": 1}
+        )
+        try:
+            return int((doc or {}).get("compacted_upto") or 0)
+        except (TypeError, ValueError):
+            return 0
 
     async def read_after(
         self, run_id: str, after: int, *, upto: Optional[int] = None,
@@ -259,9 +330,19 @@ class AGUIStreamBroker:
     after every Redis (re)connect, and by each subscriber when its queue
     skipped ids or on an idle heartbeat. Replay on (re)connect reads the log.
 
-    Without a log (or while it fails: fail open with a cooldown) the broker
-    works as before: per-process ids, remote events re-sequenced locally, an
-    in-memory replay buffer, and no backfill of missed pub/sub messages.
+    Without a log the broker uses per-process ids, re-sequences remote
+    events locally and replays from an in-memory buffer.
+
+    Degraded mode (a log is attached but failing: fail open with a cooldown)
+    keeps fallback ids out of the log's seq space, so they can never collide
+    with seqs Mongo allocates later. An event published then gets
+    ``event_id`` = the last durable seq this worker has delivered for the run
+    (it does not advance) and ``fallback_id`` = ``fb:<instance_id>:<n>``.
+    Workers and subscribers de-duplicate such events by ``fallback_id`` and
+    order them after the durable event whose seq they carry. When the log
+    returns, the next durable seq is strictly greater than any id a client has
+    seen, so no later event is dropped. Fallback events are not written to the
+    log: they are delivered live and replayed from memory only.
     """
 
     def __init__(self, *, max_history_per_run: int = 250) -> None:
@@ -276,6 +357,7 @@ class AGUIStreamBroker:
         self._log: Optional[AGUIRunLog] = None
         self._log_down_until = 0.0
         self._publish_locks: Dict[str, asyncio.Lock] = {}
+        self._fallback_seq: Dict[str, int] = {}
         self.listener_backoff_seconds = 1.0
         self.instance_id = uuid.uuid4().hex[:16]
 
@@ -333,8 +415,13 @@ class AGUIStreamBroker:
 
     async def _read_log(
         self, run_id: str, after: int, *, upto: Optional[int] = None, project_id: Optional[str] = None,
+        mark_compaction: bool = False,
     ) -> List[AGUIEvent]:
-        """Every logged event after ``after`` (up to ``upto``); [] when the log is unusable."""
+        """Every logged event after ``after`` (up to ``upto``); [] when the log is unusable.
+
+        With ``mark_compaction`` a range the rolling window removed is reported
+        by one synthetic ``events_compacted`` event (``_with_compaction_marker``).
+        """
         if not self._log_usable():
             return []
         out: List[AGUIEvent] = []
@@ -346,13 +433,71 @@ class AGUIStreamBroker:
                 )
                 out.extend(page)
                 if len(page) < _AGUI_LOG_PAGE:
-                    return out
+                    break
                 last = page[-1].event_id
         except asyncio.CancelledError:
             raise
         except Exception:
             logger.debug("AG-UI log read failed for run %s", run_id, exc_info=True)
             return out
+        if mark_compaction:
+            out = await self._with_compaction_marker(run_id, after, out)
+        return out
+
+    async def _with_compaction_marker(self, run_id: str, after: int, events: List[AGUIEvent]) -> List[AGUIEvent]:
+        """``events`` with one ``events_compacted`` marker where compaction left a gap.
+
+        The marker covers ``[from_event_id, to_event_id]``: the seqs the client
+        asked for (``> after``) that the rolling window removed. Lifecycle
+        events kept inside that range come before it (``retained_event_ids``).
+        ``to_event_id`` is the last removed seq and is also the marker's
+        ``event_id``, so a client resuming from it (``Last-Event-ID``) does not
+        ask for the range again and a client that drops ids it has seen keeps
+        it.
+        """
+        prev, gap = after, False
+        for ev in events:
+            if ev.event_id > prev + 1:
+                gap = True
+                break
+            prev = ev.event_id
+        if not gap:
+            return events
+        try:
+            compacted = await self._log_op(self._log.compacted_upto(run_id))  # type: ignore[union-attr]
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.debug("AG-UI compaction lookup failed for run %s", run_id, exc_info=True)
+            return events
+        start = max(after, self._log.head_per_run) + 1  # type: ignore[union-attr]
+        if compacted < start:
+            return events  # the gap is a write hole, not compaction
+        retained = {ev.event_id for ev in events if start <= ev.event_id <= compacted}
+        end = compacted
+        while end >= start and end in retained:
+            end -= 1  # the marker's id must not shadow a retained event
+        if end < start:
+            return events
+        kept = sorted(i for i in retained if i < end)
+        marker = AGUIEvent(
+            event_id=end,
+            agui_type="CUSTOM",
+            kernel_event=AGUI_COMPACTED_EVENT,
+            project_id=events[0].project_id,
+            run_id=run_id,
+            payload={
+                "from_event_id": start,
+                "to_event_id": end,
+                "skipped_count": (end - start + 1) - len(kept),
+                "retained_event_ids": kept,
+                "reason": "rolling_window",
+            },
+        )
+        out = [ev for ev in events if ev.event_id < end]
+        out.append(marker)
+        out.extend(ev for ev in events if ev.event_id > end)
+        return out
 
     def _deliver_if_new(self, event: AGUIEvent) -> bool:
         """Deliver a durable (log-sequenced) event unless this worker already has it."""
@@ -367,12 +512,13 @@ class AGUIStreamBroker:
         With ``upto`` (a later seq is known to exist) a missing seq that should
         be persisted is waited for up to ``_AGUI_HOLE_WAIT`` (it may be
         allocated but not yet written), then skipped. Without ``upto`` only
-        the contiguous prefix is delivered. Seqs past the per-run cap are never
-        persisted and are skipped at once.
+        the contiguous prefix is delivered. Seqs the rolling window compacted
+        are known to be gone and are skipped at once.
         """
         if not self._log_usable():
             return 0
-        cap = self._log.max_per_run  # type: ignore[union-attr]
+        head = self._log.head_per_run  # type: ignore[union-attr]
+        compacted: Optional[int] = None
         delivered = 0
         waited = 0.0
         while True:
@@ -392,15 +538,23 @@ class AGUIStreamBroker:
                 if ev.event_id <= last:
                     continue
                 expected = last + 1
-                if ev.event_id != expected and expected <= cap and (upto is None or waited < _AGUI_HOLE_WAIT):
-                    hole = True
-                    break
+                if ev.event_id != expected and (upto is None or waited < _AGUI_HOLE_WAIT):
+                    if compacted is None and expected > head:
+                        try:
+                            compacted = await self._log_op(self._log.compacted_upto(run_id))  # type: ignore[union-attr]
+                        except asyncio.CancelledError:
+                            raise
+                        except Exception:
+                            compacted = 0
+                    if not head < expected <= (compacted or 0):
+                        hole = True
+                        break
                 if self._deliver_if_new(ev):
                     delivered += 1
             last = self._counters.get(run_id, 0)
             if hole and upto is None:
                 return delivered
-            short_tail = upto is not None and not hole and len(page) < _AGUI_LOG_PAGE and last < min(upto, cap)
+            short_tail = upto is not None and not hole and len(page) < _AGUI_LOG_PAGE and last < upto
             if (hole or short_tail) and waited < _AGUI_HOLE_WAIT:
                 await asyncio.sleep(_AGUI_GAP_RETRY)
                 waited += _AGUI_GAP_RETRY
@@ -445,6 +599,28 @@ class AGUIStreamBroker:
             project_id=project_id,
             run_id=run_id,
             payload=dict(payload),
+        )
+        if timestamp:
+            event.timestamp = timestamp
+        return event
+
+    def _next_fallback_event(
+        self, *, project_id: str, run_id: str, kernel_event: str, payload: Dict[str, Any],
+        timestamp: Optional[str] = None, fallback_id: Optional[str] = None,
+    ) -> AGUIEvent:
+        """A degraded-mode event: no log seq, ``event_id`` pinned to the durable high-water mark."""
+        if fallback_id is None:
+            n = self._fallback_seq.get(run_id, 0) + 1
+            self._fallback_seq[run_id] = n
+            fallback_id = f"fb:{self.instance_id}:{n}"
+        event = AGUIEvent(
+            event_id=self._counters.get(run_id, 0),
+            agui_type=KERNEL_TO_AGUI_TYPE.get(kernel_event, "CUSTOM"),
+            kernel_event=kernel_event,
+            project_id=project_id,
+            run_id=run_id,
+            payload=dict(payload),
+            fallback_id=fallback_id,
         )
         if timestamp:
             event.timestamp = timestamp
@@ -503,9 +679,8 @@ class AGUIStreamBroker:
             )
         sequenced = event is not None
         if event is None:
-            event = self._next_event(
-                project_id=project_id, run_id=run_id, kernel_event=kernel_event, payload=payload
-            )
+            make = self._next_fallback_event if self._log is not None else self._next_event
+            event = make(project_id=project_id, run_id=run_id, kernel_event=kernel_event, payload=payload)
             self._deliver_local(event)
 
         if self._redis_publisher is not None:
@@ -561,19 +736,32 @@ class AGUIStreamBroker:
         return origin, event, body.get("d") == 1 and self._log is not None
 
     def _deliver_unsequenced(self, origin: str, event: AGUIEvent) -> Optional[AGUIEvent]:
-        """A remote event without a log seq: drop duplicates and re-sequence locally."""
+        """A remote event without a log seq: drop duplicates, then deliver it locally.
+
+        With a log attached it becomes a fallback event here too (its
+        ``fallback_id`` kept, ``event_id`` pinned to this worker's durable
+        high-water mark), so it never takes an id a durable seq will use.
+        Without a log it is re-sequenced locally (legacy mode).
+        """
         run_id = event.run_id
         seen = self._remote_seen.setdefault(run_id, set())
-        key = (origin, event.event_id)
+        fallback_id = event.fallback_id or f"fb:{origin}:{event.event_id}"
+        key = (origin, fallback_id)
         if key in seen:
             return None
         if len(seen) >= _AGUI_SEEN_PER_RUN:
             seen.clear()
         seen.add(key)
-        local = self._next_event(
-            project_id=event.project_id, run_id=run_id, kernel_event=event.kernel_event,
-            payload=event.payload, timestamp=event.timestamp,
-        )
+        if self._log is not None:
+            local = self._next_fallback_event(
+                project_id=event.project_id, run_id=run_id, kernel_event=event.kernel_event,
+                payload=event.payload, timestamp=event.timestamp, fallback_id=fallback_id,
+            )
+        else:
+            local = self._next_event(
+                project_id=event.project_id, run_id=run_id, kernel_event=event.kernel_event,
+                payload=event.payload, timestamp=event.timestamp,
+            )
         self._deliver_local(local)
         return local
 
@@ -664,11 +852,28 @@ class AGUIStreamBroker:
         return [e for e in self._history.get(run_id, []) if e.event_id > after_event_id]
 
     async def _replay(self, run_id: str, after: int, project_id: Optional[str]) -> List[AGUIEvent]:
-        """Events after ``after``: the durable log first, then newer in-memory ones."""
-        out = await self._read_log(run_id, after, project_id=project_id) if self._log is not None else []
+        """Events after ``after``: the durable log first, then newer in-memory ones.
+
+        In-memory fallback events (degraded mode) whose pinned ``event_id`` is
+        at or after ``after`` are merged in after the durable event they follow.
+        """
+        out = (
+            await self._read_log(run_id, after, project_id=project_id, mark_compaction=True)
+            if self._log is not None else []
+        )
         last = out[-1].event_id if out else after
-        out.extend(self.get_history(run_id, after_event_id=last))
-        return out
+        history = self._history.get(run_id, [])
+        fallback = [e for e in history if e.fallback_id is not None and e.event_id >= after]
+        out.extend(e for e in history if e.fallback_id is None and e.event_id > last)
+        if not fallback:
+            return out
+        if project_id is not None:
+            fallback = [e for e in fallback if e.project_id == project_id]
+        # Stable: a durable event (or the compaction marker standing in for it),
+        # then the fallback events published after it.
+        merged = out + fallback
+        merged.sort(key=lambda e: (e.event_id, 1 if e.fallback_id is not None else 0))
+        return merged
 
     async def subscribe(
         self,
@@ -690,12 +895,18 @@ class AGUIStreamBroker:
         subs.add(queue)
         self.ensure_listener()
         seen_id = after_event_id
+        seen_fallback: Set[str] = set()  # degraded-mode events: de-duplicated by fallback_id
         try:
             replay = await self._replay(run_id, after_event_id, project_id)
             for past in replay:
-                if past.event_id <= seen_id:
+                if past.fallback_id is not None:
+                    if past.fallback_id in seen_fallback:
+                        continue
+                    seen_fallback.add(past.fallback_id)
+                elif past.event_id <= seen_id:
                     continue
-                seen_id = past.event_id
+                else:
+                    seen_id = past.event_id
                 yield past
                 if past.kernel_event == _AGUI_TERMINAL_EVENT:
                     return
@@ -710,7 +921,9 @@ class AGUIStreamBroker:
                     caught = False
                     if self._log is not None:
                         # Recover anything a dropped pub/sub message hid from us.
-                        for past in await self._read_log(run_id, seen_id, project_id=project_id):
+                        for past in await self._read_log(
+                            run_id, seen_id, project_id=project_id, mark_compaction=True
+                        ):
                             if past.event_id <= seen_id:
                                 continue
                             seen_id = past.event_id
@@ -731,11 +944,21 @@ class AGUIStreamBroker:
                     continue
                 if item is None:
                     return
+                if item.fallback_id is not None:
+                    # Degraded mode: no seq of its own; never advances seen_id.
+                    if item.fallback_id in seen_fallback:
+                        continue
+                    seen_fallback.add(item.fallback_id)
+                    yield item
+                    if item.kernel_event == _AGUI_TERMINAL_EVENT:
+                        return
+                    continue
                 if item.event_id <= seen_id:
                     continue
                 if item.event_id > seen_id + 1 and self._log is not None:
                     for past in await self._read_log(
-                        run_id, seen_id, upto=item.event_id - 1, project_id=project_id
+                        run_id, seen_id, upto=item.event_id - 1, project_id=project_id,
+                        mark_compaction=True,
                     ):
                         if past.event_id <= seen_id:
                             continue
@@ -2420,6 +2643,7 @@ def build_a2ui_surfaces_for_run(run_dict: Dict[str, Any]) -> List[Dict[str, Any]
 def agui_event_to_ai_sdk_chunks(event: AGUIEvent) -> List[str]:
     """Translate an AGUIEvent into AI SDK UI Stream Protocol v1 SSE data frames."""
     chunks: List[str] = []
+    part_id = f"ev_{event.fallback_id}" if event.fallback_id else f"ev_{event.event_id}"
 
     def _frame(obj: Dict[str, Any]) -> str:
         return f"data: {json.dumps(obj, default=str)}\n\n"
@@ -2433,7 +2657,7 @@ def agui_event_to_ai_sdk_chunks(event: AGUIEvent) -> List[str]:
             _frame(
                 {
                     "type": "data-kernel-state",
-                    "id": f"ev_{event.event_id}",
+                    "id": part_id,
                     "data": {
                         "event_id": event.event_id,
                         "kernel_event": event.kernel_event,
@@ -2448,7 +2672,7 @@ def agui_event_to_ai_sdk_chunks(event: AGUIEvent) -> List[str]:
             _frame(
                 {
                     "type": "data-kernel-state",
-                    "id": f"ev_{event.event_id}",
+                    "id": part_id,
                     "data": {
                         "event_id": event.event_id,
                         "kernel_event": event.kernel_event,
@@ -2475,7 +2699,7 @@ def agui_event_to_ai_sdk_chunks(event: AGUIEvent) -> List[str]:
             _frame(
                 {
                     "type": "data-kernel-state",
-                    "id": f"ev_{event.event_id}",
+                    "id": part_id,
                     "data": {
                         "event_id": event.event_id,
                         "kernel_event": event.kernel_event,
@@ -2491,7 +2715,7 @@ def agui_event_to_ai_sdk_chunks(event: AGUIEvent) -> List[str]:
             _frame(
                 {
                     "type": "data-kernel-state",
-                    "id": f"ev_{event.event_id}",
+                    "id": part_id,
                     "data": {
                         "event_id": event.event_id,
                         "agui_type": event.agui_type,

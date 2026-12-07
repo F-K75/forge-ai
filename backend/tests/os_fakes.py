@@ -133,6 +133,10 @@ def _apply_update(
         elif op == "$inc":
             for k, v in fields.items():
                 doc[k] = (doc.get(k) or 0) + v
+        elif op == "$max":
+            for k, v in fields.items():
+                if doc.get(k) is None or v > doc[k]:
+                    doc[k] = v
         elif op == "$unset":
             for k in fields:
                 doc.pop(k, None)

@@ -12,6 +12,7 @@ import time
 from typing import Any, List
 
 from core.protocol_gateway import (
+    AGUI_COMPACTED_EVENT,
     AGUI_COUNTER_COLLECTION,
     AGUI_LOG_COLLECTION,
     AGUI_LOG_TTL_SECONDS,
@@ -163,37 +164,57 @@ async def test_replay_on_reconnect_uses_last_event_id_on_any_worker():
     await other.aclose()
 
 
-async def test_log_has_ttl_and_unique_indexes_and_caps_events_per_run():
+async def _publish_window_run(db, run_id: str = "krun_c") -> AGUIStreamBroker:
+    """head=2, tail=3: seqs 1 started, 2-7 tasks, 8 gate opened, 9-11 tasks, 12 completed."""
+    a = _worker(db, head_per_run=2, tail_per_run=3)
+    await _pub(a, run_id, "kernel_run_started")
+    for i in range(6):
+        await _pub(a, run_id, "kernel_task_updated", i=i)
+    await _pub(a, run_id, "kernel_approval_required", gate={"gate_id": "g1"})
+    for i in range(6, 9):
+        await _pub(a, run_id, "kernel_task_updated", i=i)
+    await _pub(a, run_id, "kernel_run_completed", status="completed")
+    return a
+
+
+async def test_log_has_ttl_and_unique_indexes_and_keeps_a_rolling_window_per_run():
     db = FakeDB()
-    log = AGUIRunLog(db, max_per_run=3)
+    log = AGUIRunLog(db, head_per_run=2, tail_per_run=3)
     await log.ensure_indexes()
     ttl = {i["name"]: i for i in db[AGUI_LOG_COLLECTION].indexes + db[AGUI_COUNTER_COLLECTION].indexes}
     assert ttl["agui_events_ttl"]["expireAfterSeconds"] == AGUI_LOG_TTL_SECONDS == 7 * 24 * 3600
     assert ttl["agui_counters_ttl"]["expireAfterSeconds"] == AGUI_LOG_TTL_SECONDS
     assert ttl["agui_run_seq"]["unique"] is True
 
-    a = AGUIStreamBroker()
-    a.attach_log(log)
-    for i in range(5):
-        await _pub(a, "krun_c", "kernel_task_updated", i=i)
-    await _pub(a, "krun_c", "kernel_run_completed")
-    await _pub(a, "krun_c", "kernel_task_updated", blob="x" * (300 * 1024))  # oversized payload
-
+    await _publish_window_run(db)
     stored = sorted(d["seq"] for d in db[AGUI_LOG_COLLECTION].docs)
-    assert stored == [1, 2, 3, 6]  # capped; the terminal event is always kept
+    # First 2 + last 3 + the lifecycle event (gate opened, seq 8) inside the compacted range.
+    assert stored == [1, 2, 8, 10, 11, 12]
     assert all(d["project_id"] == "p1" and d["created_at"] is not None for d in db[AGUI_LOG_COLLECTION].docs)
+    counter = await db[AGUI_COUNTER_COLLECTION].find_one({"run_id": "krun_c"})
+    assert counter["compacted_upto"] == 9 and counter["seq"] == 12
 
-    b = AGUIStreamBroker()
-    b.attach_log(AGUIRunLog(db, max_per_run=3))
+    b = _worker(db, head_per_run=2, tail_per_run=3)
     started = time.monotonic()
     replay = [ev async for ev in b.subscribe("krun_c")]
-    assert [e.event_id for e in replay] == [1, 2, 3, 6]
-    # Seqs past the cap are known never to be persisted: a gap fill does not wait on them.
+    assert [(e.event_id, e.kernel_event) for e in replay] == [
+        (1, "kernel_run_started"), (2, "kernel_task_updated"), (8, "kernel_approval_required"),
+        (9, AGUI_COMPACTED_EVENT), (10, "kernel_task_updated"), (11, "kernel_task_updated"),
+        (12, "kernel_run_completed"),
+    ]
+    marker = replay[3]
+    assert marker.agui_type == "CUSTOM"
+    assert marker.payload == {
+        "from_event_id": 3, "to_event_id": 9, "skipped_count": 6,
+        "retained_event_ids": [8], "reason": "rolling_window",
+    }
+    # Compacted seqs are known to be gone: a gap fill does not wait on them.
     b._subscribers["krun_c"] = {asyncio.Queue()}
-    b._counters["krun_c"] = 3
-    await b._fill_from_log("krun_c", upto=6)
+    b._counters["krun_c"] = 2
+    await b._fill_from_log("krun_c", upto=12)
     assert time.monotonic() - started < 0.5
-    assert b._counters["krun_c"] == 6
+    assert b._counters["krun_c"] == 12
+    assert [e.event_id for e in b.get_history("krun_c")] == [8, 10, 11, 12]
 
     # Payloads over the cross-worker size cap are stored truncated.
     broker = AGUIStreamBroker()
@@ -260,4 +281,7 @@ async def test_log_failure_fails_open_to_local_delivery():
     await _pub(broker, "krun_f", "kernel_wave_started")
     await _pub(broker, "krun_f", "kernel_run_completed")
     await asyncio.wait_for(task, timeout=2.0)
-    assert [e.event_id for e in got] == [1, 2]
+    # Degraded mode: no log seq is taken; ids stay at the durable high-water
+    # mark (0 here) and each event is identified by its fallback_id.
+    assert [e.event_id for e in got] == [0, 0]
+    assert [e.fallback_id for e in got] == [f"fb:{broker.instance_id}:1", f"fb:{broker.instance_id}:2"]

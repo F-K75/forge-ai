@@ -796,14 +796,35 @@ def kernel_run_from_dict(doc: Dict[str, Any]) -> KernelRun:
         raise RunRehydrationError(f"cannot re-hydrate run: {exc}") from exc
 
 
-def launcher_record(user_id: str, org_id: Optional[str], role: Optional[str] = None) -> Dict[str, Any]:
-    """The identity a run executes as, snapshotted when it starts."""
-    return {
+def launcher_record(
+    user_id: str,
+    org_id: Optional[str],
+    role: Optional[str] = None,
+    *,
+    email: Optional[str] = None,
+    email_verified: Optional[bool] = None,
+    session_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """The identity a run executes as, snapshotted when it starts.
+
+    ``email``/``email_verified``/``session_id`` are optional account
+    snapshots: when present, a resume re-checks that the launcher's email is
+    unchanged and still verified, and that the session the run was launched
+    from was not revoked (see ``api.kernel._launcher_account_block_reason``).
+    """
+    record: Dict[str, Any] = {
         "user_id": str(user_id),
         "org_id": org_id,
         "role": role,
         "launched_at": _utc_now(),
     }
+    if email is not None:
+        record["email"] = email
+    if email_verified is not None:
+        record["email_verified"] = bool(email_verified)
+    if session_id is not None:
+        record["session_id"] = session_id
+    return record
 
 
 def halt_run_for_launcher(run: KernelRun, reason: str) -> KernelRun:

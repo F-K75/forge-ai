@@ -104,16 +104,47 @@ fakes cover them.
 
 ## Known limits
 
-- **AG-UI log retention.** Events are kept for 7 days (TTL on `created_at`).
-  Each run stores at most 5000 events plus its terminal
-  `kernel_run_completed`. Events past the cap are delivered live only, so a
-  later replay skips them.
+- **AG-UI log retention.** Events are kept for 7 days (TTL on `created_at`),
+  and payloads stay size-capped. Every event is persisted, but each run keeps
+  a rolling window: the first 1000 events, the most recent 4000, and every
+  lifecycle event (`kernel_run_started`, `kernel_run_completed` (completed or
+  failed), `kernel_approval_required`, `kernel_approval_resolved`). Older
+  middle events are compacted (deleted). The highest compacted seq is recorded
+  on the run's counter doc (`compacted_upto`) before the delete. When a replay
+  or gap read reaches a compacted range, it emits one synthetic `CUSTOM` event
+  `events_compacted`. Its payload has `from_event_id`, `to_event_id`,
+  `skipped_count` and `retained_event_ids`, and its `event_id` is
+  `to_event_id`, so resuming from it does not request the range again.
+  Retained lifecycle events in the range are delivered before the marker. A
+  write hole (a seq that was allocated but not written) is not reported as
+  compaction. Live subscribers still get every event. Compaction only limits
+  what a later replay can return.
 - **AG-UI degraded mode.** If MongoDB is unreachable, or a log operation takes
-  more than 2s, the broker fails open for 5s. In that window it uses
-  per-process ids, re-sequences remote events locally, replays from memory
-  only, and does not backfill. Ids assigned in this mode can collide with log
-  seqs assigned later on another worker, so a subscriber that lived through
-  the outage can drop a later event whose id it already saw.
+  more than 2s, the broker fails open for 5s. In that window it replays from
+  memory only and does not backfill. Fallback ids now use their own id space,
+  separate from Mongo seqs, so they cannot collide with seqs allocated later
+  (`core/protocol_gateway.py`, `AGUIStreamBroker`). A degraded event takes no
+  seq. Its `event_id` is the last durable seq the worker delivered for the
+  run, so it never advances a client's `Last-Event-ID`. It also carries
+  `fallback_id` = `fb:<worker instance>:<n>`. Workers re-deliver remote
+  fallback events with the same `fallback_id`, pinned to their own durable
+  high-water mark. The broker's subscribers de-duplicate them by
+  `fallback_id` and order each one after the durable event whose seq it
+  carries. The first seq allocated after recovery is greater than every id a
+  client has seen, so no later event is dropped.
+
+  We chose this over buffer-and-reconcile because it needs no Mongo write
+  during or after the outage and keeps live delivery during the outage.
+  Limits:
+  - Fallback events are never written to the log. A replay returns them only
+    from that worker's memory, merged in order. It returns them again when
+    the client resumes from the same `Last-Event-ID` (at-least-once), so a
+    client must de-duplicate by `fallback_id`.
+  - Fallback events from two workers are ordered by pub/sub arrival.
+  - The web client (`frontend/src/lib/kernelApi.ts`) still drops events whose
+    `event_id <= lastId`. Until it treats an event with `fallback_id` as
+    new-if-unseen, it ignores degraded-mode events. It no longer drops later
+    durable events.
 - **AG-UI gap holes.** A seq that was allocated but never written (the append
   failed) is waited for for up to 1s during a gap fill and then skipped. A
   queue overflow inside one subscriber is refilled from the log without that
@@ -135,11 +166,20 @@ fakes cover them.
 - **Launcher identity.** Runs that were parked at a gate before this change
   have no `launched_by`. Approving one halts it (`launcher_revoked`). It does
   not resume. Start such a run again instead.
-- **Launcher re-check scope.** The re-check is project write access only (owner,
-  or org owner/admin/member). It does not check whether the user account is
-  disabled or deleted. The project owner always passes. A run whose executor
-  stays live in its own process keeps running as its launcher with no
-  re-check.
+- **Launcher re-check scope.** On resume (`api/kernel.py`,
+  `_launcher_block_reason`) the launcher must still have project write access
+  (owner, or org owner/admin/member) and a usable account. The run halts with
+  `launcher_revoked` and a specific `halt_reason` if the account is deleted
+  (no `users` doc, as GDPR erasure leaves it, or `deleted_at` set), disabled
+  (`banned`, `disabled`, or `is_active: false`), locked (the Redis login
+  lockout), its email changed or lost verification since launch, or the auth
+  session it was launched from was revoked (logout or session revocation). The
+  session check is skipped when the launcher approves the gate themselves,
+  because they have just authenticated. A failed check halts the run (fail
+  closed). The email and session checks need the `email`, `email_verified`
+  and `session_id` snapshot that `POST /kernel/runs` now records; older runs
+  get the other checks only. A run whose executor stays live in its own
+  process keeps running as its launcher with no re-check.
 
 ## How to rerun
 
