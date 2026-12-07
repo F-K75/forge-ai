@@ -3,6 +3,7 @@
 | Spec | Needs |
 | --- | --- |
 | `os-shell.spec.ts` | Demo mode only: the Vite dev server (the shell's in-browser fake backend). |
+| `a11y.spec.ts` | Demo mode only. axe (WCAG 2.2 AA) on the shell, A2UI gallery (`tests/a11y/gallery.html`), legacy, auth and public pages, plus keyboard walkthroughs. See `docs/design/ACCESSIBILITY_AUDIT.md`. |
 | `os-live.spec.ts` | The live stack (backend + Mongo + Redis), see the `run-forge-locally` skill. |
 | `smoke-e2e.spec.ts`, `initiatives.spec.ts` | The live stack. |
 

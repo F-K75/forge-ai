@@ -575,6 +575,8 @@ export function Calendar({ node, ctx }: CoreComponentProps) {
     target?.focus()
   }
   return (
+    // Arrow keys are delegated from the day buttons inside (roving focus); the table itself is not interactive.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <table className="w-full table-fixed border-collapse text-caption" data-a2ui="Calendar" onKeyDown={selectable ? onGridKey : undefined}>
       <caption className="pb-2 text-left text-body font-medium text-ink">{title}</caption>
       <thead>

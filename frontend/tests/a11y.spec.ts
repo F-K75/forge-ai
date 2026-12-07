@@ -276,12 +276,13 @@ test.describe('accessibility: keyboard', () => {
     await ask(page, 'Compare models for coding')
     const win = page.locator('[data-os-window]').first()
     await win.focus()
+    await expect(win).toBeFocused()
     const a = (await win.boundingBox())!
-    await page.keyboard.press('Alt+ArrowRight')
-    await page.keyboard.press('Alt+Shift+ArrowDown')
-    const b = (await win.boundingBox())!
-    expect(b.x).toBeGreaterThan(a.x)
-    expect(b.height).toBeGreaterThan(a.height)
+    // Left/up: the window opens centred, so it can always move that way (right may be clamped).
+    await page.keyboard.press('Alt+ArrowLeft')
+    await expect.poll(async () => (await win.boundingBox())!.x).toBeLessThan(a.x)
+    await page.keyboard.press('Alt+Shift+ArrowUp')
+    await expect.poll(async () => (await win.boundingBox())!.height).toBeLessThan(a.height)
     await page.keyboard.press('Escape')
     await expect(page.getByLabel('Message Forge')).toBeFocused()
     await expect(page.locator('[data-os-window]')).toHaveCount(1)
