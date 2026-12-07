@@ -202,9 +202,8 @@ def _mutate_session_revoked(h, user_id: str = MEMBER):
         (_mutate_locked, "is locked"),
         (_mutate_email_changed, "email of the user who launched this run has changed"),
         (_mutate_email_unverified, "email verification"),
-        (_mutate_session_revoked, "session the run was launched from has been revoked"),
     ],
-    ids=["deleted", "deleted_at", "banned", "inactive", "locked", "email_changed", "email_unverified", "session_revoked"],
+    ids=["deleted", "deleted_at", "banned", "inactive", "locked", "email_changed", "email_unverified"],
 )
 async def test_launcher_account_state_halts_resume(h, mutate, expected):
     gate_id, executor = await _crash_at_gate(h)
@@ -224,6 +223,18 @@ async def test_launcher_account_state_halts_resume(h, mutate, expected):
 async def test_healthy_launcher_account_with_live_session_resumes(h):
     gate_id, executor = await _crash_at_gate(h)
     h.db.sessions.docs.append({"id": "sess-1", "user_id": MEMBER, "jti": "j", "revoked_at": None})
+    await _set_launcher(h, _launcher(email=f"{MEMBER}@forge.test", email_verified=True, session_id="sess-1"))
+
+    body = await _approve_as_owner(h, gate_id)
+    assert body["resumption"] == "resumed"
+    await _wait_resumed()
+    assert h.identities[0]["user_id"] == MEMBER and executor.calls == ["t_rel"]
+
+
+async def test_launcher_logout_does_not_halt_resume_by_another_approver(h):
+    """An ordinary logout revokes the launch session; the run must still resume as the launcher."""
+    gate_id, executor = await _crash_at_gate(h)
+    _mutate_session_revoked(h)
     await _set_launcher(h, _launcher(email=f"{MEMBER}@forge.test", email_verified=True, session_id="sess-1"))
 
     body = await _approve_as_owner(h, gate_id)

@@ -395,10 +395,12 @@ async def _launcher_account_block_reason(
       keyed by email) after repeated failed logins.
     * email revoked -- the snapshotted launch email no longer matches the
       account, or it was verified at launch and no longer is.
-    * session revoked -- the auth session the run was launched from has
-      ``revoked_at`` set (logout, "log out this device", "log out all other
-      devices"). If the launcher is the approver, they have just
-      re-authenticated with a live session, so this one check passes.
+
+    The launch ``session_id`` is recorded for audit only. A revoked session is
+    NOT a reason to halt: an ordinary logout also sets ``revoked_at``, and a
+    launcher who logs out for the night must not have their run killed when a
+    colleague approves the gate. Compromised accounts are covered by the
+    disabled / locked / email checks above.
     """
     launcher_id = launched_by.get("user_id")
     user_doc = await db.users.find_one({"id": launcher_id}, {"_id": 0})
@@ -420,11 +422,6 @@ async def _launcher_account_block_reason(
         return "the email of the user who launched this run has changed since launch, so the launch identity is revoked"
     if launched_by.get("email_verified") and not user_doc.get("email_verified"):
         return "the email verification of the user who launched this run has been revoked"
-    session_id = launched_by.get("session_id")
-    if session_id and approver_user_id != launcher_id:
-        session = await db.sessions.find_one({"id": session_id}, {"_id": 0})
-        if session is not None and session.get("revoked_at"):
-            return "the session the run was launched from has been revoked"
     return None
 
 
@@ -434,7 +431,7 @@ async def _launcher_block_reason(
     """Why ``run`` may not resume as its launcher, or None if it may.
 
     Checks project write access, then the launcher's account state (deleted,
-    disabled, locked, email or session revoked). Any failure -- including an
+    disabled, locked or email revoked). Any failure -- including an
     error while checking -- halts the run; it never runs as someone else.
     """
     launched_by = run.launched_by or {}

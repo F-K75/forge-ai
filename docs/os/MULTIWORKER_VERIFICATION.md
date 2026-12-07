@@ -141,10 +141,10 @@ fakes cover them.
     the client resumes from the same `Last-Event-ID` (at-least-once), so a
     client must de-duplicate by `fallback_id`.
   - Fallback events from two workers are ordered by pub/sub arrival.
-  - The web client (`frontend/src/lib/kernelApi.ts`) still drops events whose
-    `event_id <= lastId`. Until it treats an event with `fallback_id` as
-    new-if-unseen, it ignores degraded-mode events. It no longer drops later
-    durable events.
+  - The web client (`frontend/src/lib/kernelApi.ts`) delivers an event with a
+    `fallback_id` if it hasn't seen that id, never advances `lastId` on it, and
+    keeps de-duplicating durable events by `event_id`
+    (`kernelApi.aguiStream.test.ts`).
 - **AG-UI gap holes.** A seq that was allocated but never written (the append
   failed) is waited for for up to 1s during a gap fill and then skipped. A
   queue overflow inside one subscriber is refilled from the log without that
@@ -172,12 +172,12 @@ fakes cover them.
   `launcher_revoked` and a specific `halt_reason` if the account is deleted
   (no `users` doc, as GDPR erasure leaves it, or `deleted_at` set), disabled
   (`banned`, `disabled`, or `is_active: false`), locked (the Redis login
-  lockout), its email changed or lost verification since launch, or the auth
-  session it was launched from was revoked (logout or session revocation). The
-  session check is skipped when the launcher approves the gate themselves,
-  because they have just authenticated. A failed check halts the run (fail
-  closed). The email and session checks need the `email`, `email_verified`
-  and `session_id` snapshot that `POST /kernel/runs` now records; older runs
+  lockout), or its email changed or lost verification since launch. A revoked
+  launch session is deliberately NOT a halt reason: an ordinary logout also
+  revokes it, and a launcher who logs out must not have their run stopped when
+  a colleague approves the gate; the `session_id` is recorded for audit only.
+  A failed check halts the run (fail closed). The email checks need the
+  `email` and `email_verified` (plus `session_id`, audit) snapshot that `POST /kernel/runs` now records; older runs
   get the other checks only. A run whose executor stays live in its own
   process keeps running as its launcher with no re-check.
 

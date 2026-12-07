@@ -217,6 +217,10 @@ export interface CostSummary {
 
 export interface AGUIEvent {
   event_id: number;
+  /** Set on events published while the server's durable log was unavailable
+   *  (format `fb:<worker>:<n>`). Their event_id repeats the last durable id, so
+   *  they are de-duplicated by this id instead of by event_id. */
+  fallback_id?: string;
   agui_type: string;
   kernel_event: string;
   project_id: string;
@@ -949,6 +953,7 @@ export function subscribeAguiStream(
   const controller = new AbortController();
   const baseUrl = (api.defaults.baseURL || "http://localhost:8000").replace(/\/$/, "");
   let lastId = options?.afterEventId ?? 0;
+  const seenFallbackIds = new Set<string>();
 
   const connect = async () => {
     try {
@@ -993,7 +998,15 @@ export function subscribeAguiStream(
           try {
             const parsed = JSON.parse(dataLine.slice(5).trim()) as AGUIEvent;
             if (parsed.agui_type === "HEARTBEAT") continue;
-            if (typeof parsed.event_id === "number") {
+            if (typeof parsed.fallback_id === "string" && parsed.fallback_id) {
+              // Outage event: never advances lastId; dedupe by its own id.
+              if (seenFallbackIds.has(parsed.fallback_id)) continue;
+              seenFallbackIds.add(parsed.fallback_id);
+              if (seenFallbackIds.size > 2000) {
+                const oldest = seenFallbackIds.values().next().value;
+                if (oldest !== undefined) seenFallbackIds.delete(oldest);
+              }
+            } else if (typeof parsed.event_id === "number") {
               if (parsed.event_id <= lastId) continue;
               lastId = parsed.event_id;
             }
