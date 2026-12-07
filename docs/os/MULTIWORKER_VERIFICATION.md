@@ -104,10 +104,21 @@ fakes cover them.
 
 ## Known limits
 
-- **AG-UI log retention.** Events are kept for 7 days (TTL on `created_at`).
-  Each run stores at most 5000 events plus its terminal
-  `kernel_run_completed`. Events past the cap are delivered live only, so a
-  later replay skips them.
+- **AG-UI log retention.** Events are kept for 7 days (TTL on `created_at`),
+  and payloads stay size-capped. Every event is persisted, but each run keeps
+  a rolling window: the first 1000 events, the most recent 4000, and every
+  lifecycle event (`kernel_run_started`, `kernel_run_completed` (completed or
+  failed), `kernel_approval_required`, `kernel_approval_resolved`). Older
+  middle events are compacted (deleted). The highest compacted seq is recorded
+  on the run's counter doc (`compacted_upto`) before the delete. When a replay
+  or gap read reaches a compacted range, it emits one synthetic `CUSTOM` event
+  `events_compacted`. Its payload has `from_event_id`, `to_event_id`,
+  `skipped_count` and `retained_event_ids`, and its `event_id` is
+  `to_event_id`, so resuming from it does not request the range again.
+  Retained lifecycle events in the range are delivered before the marker. A
+  write hole (a seq that was allocated but not written) is not reported as
+  compaction. Live subscribers still get every event. Compaction only limits
+  what a later replay can return.
 - **AG-UI degraded mode.** If MongoDB is unreachable, or a log operation takes
   more than 2s, the broker fails open for 5s. In that window it uses
   per-process ids, re-sequences remote events locally, replays from memory
