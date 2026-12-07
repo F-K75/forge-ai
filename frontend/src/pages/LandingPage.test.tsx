@@ -138,6 +138,17 @@ describe('LandingPage', () => {
     expect(buttons[1]).toHaveAttribute('aria-expanded', 'false')
   })
 
+  it('uses the verified data and secrets wording in the FAQ (docs/DECISIONS.md D3)', () => {
+    const data = FAQS.find((f) => f.q === 'What happens to my code and data?')!.a
+    expect(data).toContain(
+      'Your GitHub token, your own LLM API key, your 2FA secret and webhook signing secrets are encrypted at rest; Forge API keys are stored only as hashes.',
+    )
+    expect(data).toContain(
+      'Export everything in your account, or delete your account and all of its projects, builds, agent runs and history, at any time.',
+    )
+    for (const f of FAQS) expect(f.q + f.a).not.toContain('—')
+  })
+
   it('hides the decorative hero windows from assistive tech', () => {
     const { container } = renderPage()
     const planes = container.querySelectorAll('.fl-plane > [aria-hidden="true"]')

@@ -48,3 +48,29 @@ Decisions the owner delegated, recorded with what changed and how to reverse the
   sets `is_admin: true` again for exactly the users in v9's audit entries and audits each
   restore. Granting admin at signup would also need `_grant_allowlisted_admin` changed, which
   is not recommended.
+
+## D3. Landing copy: use the stronger, now-true wording
+
+- **Date:** 2026-12-07
+- **Decision:** Use the stronger data and secrets wording on the landing page.
+- **Rationale:** Both claims are now true in code (webhook secrets encrypted by migration v7
+  and at write time; export and erasure cover every user- and project-owned collection), so
+  the weaker wording undersold what the product does.
+- **What changed:**
+  - Re-verified against code: `core/encryption.py` `encrypt_field` is used for the GitHub
+    token, BYOK LLM key and TOTP secret (`api/auth.py`) and webhook signing secrets
+    (`api/webhooks.py`, decrypted only in `services/webhook.py`); Forge API keys keep only a
+    SHA-256 hash (`api/api_keys.py`); `api/gdpr.py` export and `delete_user_data_cascade`
+    cover projects, builds, agent runs and history (audit logs anonymised, not deleted).
+  - `frontend/src/components/landing/landingContent.ts`, FAQ "What happens to my code and
+    data?": now reads "Your GitHub token, your own LLM API key, your 2FA secret and webhook
+    signing secrets are encrypted at rest; Forge API keys are stored only as hashes. Export
+    everything in your account, or delete your account and all of its projects, builds, agent
+    runs and history, at any time." No em dashes; no layout or CSS change.
+  - `docs/marketing/LANDING_CLAIMS_VERIFICATION.md`: both rows marked **Used**.
+  - `frontend/src/pages/LandingPage.test.tsx`: new test pins both sentences and checks the
+    FAQ has no em dashes.
+- **How to reverse:** Restore the previous FAQ answer from git history (commit before this
+  one) and set the two claims rows back to the "Suggested stronger copy" note. Reverse it if
+  any secret starts being stored in plaintext or the erasure cascade stops covering a
+  collection (`tests/test_gdpr_coverage.py` guards the latter).

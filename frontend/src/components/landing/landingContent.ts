@@ -167,7 +167,7 @@ export const FAQS: { q: string; a: string }[] = [
   },
   {
     q: "What happens to my code and data?",
-    a: "Your repositories stay yours. Agents work in isolated workspaces, and stored credentials (your GitHub token, your own LLM API key and your 2FA secret) are encrypted at rest; Forge API keys are stored only as hashes. You can export your account data, or delete your account with its projects and builds, at any time. Memory, such as decisions and lessons from earlier runs, is scoped to each project.",
+    a: "Your repositories stay yours. Agents work in isolated workspaces. Your GitHub token, your own LLM API key, your 2FA secret and webhook signing secrets are encrypted at rest; Forge API keys are stored only as hashes. Export everything in your account, or delete your account and all of its projects, builds, agent runs and history, at any time. Memory, such as decisions and lessons from earlier runs, is scoped to each project.",
   },
   {
     q: "Can I self-host Forge?",
