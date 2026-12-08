@@ -166,12 +166,12 @@ export default function SettingsPage() {
         id="settings-header"
         className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-border shrink-0"
       >
-        <div className="flex items-center gap-3.5">
+        <div className="flex min-w-0 items-center gap-3.5">
           <div className="w-10 h-10 rounded-lg bg-ink/[0.06] flex items-center justify-center text-ink shrink-0">
             <Settings size={18} />
           </div>
-          <div>
-            <div className="flex items-center gap-2.5">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <h1 className="font-display text-title sm:text-headline font-medium tracking-tight text-ink">
                 Settings
               </h1>
@@ -300,7 +300,7 @@ export default function SettingsPage() {
         </div>
 
         {/* Quiet Footer Bar */}
-        <div className="h-9 px-5 border-t border-border bg-panel-alt/40 text-muted flex items-center justify-between text-xs shrink-0">
+        <div className="min-h-9 px-5 py-1.5 border-t border-border bg-panel-alt/40 text-muted flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs shrink-0">
           <span>Changes persist automatically to your account</span>
           <a
             href="https://docs.forge.dev"

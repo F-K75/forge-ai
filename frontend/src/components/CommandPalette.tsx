@@ -315,7 +315,7 @@ export function CommandPalette({ items, placeholder, queryAction }: CommandPalet
                           }`}
                         >
                           <span className={isActive ? "text-ink" : "text-faint"}>{cmd.icon}</span>
-                          <span className="flex-1 truncate">{cmd.label}</span>
+                          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{cmd.label}</span>
                           {cmd.hint === "→" ? (
                             <ArrowRight size={14} className="shrink-0 opacity-70" aria-hidden="true" />
                           ) : cmd.hint ? (

@@ -56,7 +56,7 @@ function renderInline(text: string, keyPrefix: string, opts: InlineOptions): Rea
     const key = `${keyPrefix}-${n++}`
     if (tok.startsWith("`")) {
       out.push(
-        <code key={key} className="rounded-xs bg-ink/[0.06] px-1 py-px font-mono text-[0.92em] text-ink">
+        <code key={key} className="rounded-xs bg-ink/[0.06] px-1 py-px font-mono text-[0.92em] text-ink [overflow-wrap:anywhere]">
           {tok.slice(1, -1)}
         </code>
       )
@@ -101,9 +101,9 @@ export function SafeMarkdown({ source, className, variant = "compact", links = f
     <div
       className={clsx(
         prose
-          ? "space-y-4 break-words text-reading text-muted [&>p]:max-w-[62ch] [&>ul]:max-w-[62ch] [&>ol]:max-w-[62ch]"
+          ? "space-y-4 break-words [overflow-wrap:anywhere] text-reading text-muted [&>p]:max-w-[62ch] [&>ul]:max-w-[62ch] [&>ol]:max-w-[62ch]"
           : variant === "message"
-            ? "space-y-2 break-words text-body leading-relaxed text-ink"
+            ? "space-y-2 break-words [overflow-wrap:anywhere] text-body leading-relaxed text-ink"
             : "space-y-3 text-caption leading-relaxed text-muted",
         className
       )}

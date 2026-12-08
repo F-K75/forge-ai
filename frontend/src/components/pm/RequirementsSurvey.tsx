@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Sparkles,
   CheckCircle2,
@@ -581,10 +582,12 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
 
   if (!isOpen) return null;
 
-  return (
+  // Portalled to <body>: inside an OS window (its own stacking context) the
+  // fixed overlay sat under the shell header on phones, hiding its toolbar.
+  return createPortal(
     <div role="dialog" aria-modal="true" aria-label="Requirements survey"
       id="requirements-survey-modal"
-      className={`fixed inset-0 z-50 flex items-center justify-center font-sans transition-all duration-150 ${
+      className={`fixed inset-0 z-[100] flex items-center justify-center font-sans transition-all duration-150 ${
         isFullScreen
           ? 'p-0 sm:p-1.5 md:p-2.5 bg-base/85'
           : 'p-2 sm:p-4 md:p-6 bg-base/70 backdrop-blur-xs'
@@ -609,7 +612,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
           {/* Top Header Bar: Unified Streamlined Toolbar */}
           <div className="px-4 sm:px-6 py-2.5 bg-panel border-b-2 border-border flex flex-wrap items-center justify-between gap-3 shrink-0">
             {/* Left: Brand Title & View Tabs */}
-            <div className="flex items-center gap-3 min-w-0">
+            <div className="flex flex-wrap items-center gap-3 min-w-0">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="h-2.5 w-2.5 rounded-full bg-ok border border-border shrink-0" />
                 <span className="font-mono font-semibold text-xs sm:text-sm tracking-wider text-ink uppercase truncate">
@@ -618,12 +621,12 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
               </div>
 
               {/* View Mode Tabs */}
-              <div className="flex items-center p-0.5 bg-panel rounded-xl border border-border">
+              <div className="flex flex-wrap items-center p-0.5 bg-panel rounded-xl border border-border">
                 <button
                   id="neural-chatbot-tab-btn"
                   type="button"
                   onClick={() => setViewMode('neural-chat')} aria-pressed={viewMode === 'neural-chat'}
-                  className={`h-7 px-2.5 text-xs font-medium rounded-pill transition-colors motion-reduce:transition-none flex items-center gap-1.5 cursor-pointer ${
+                  className={`h-7 whitespace-nowrap px-2.5 text-xs font-medium rounded-pill transition-colors motion-reduce:transition-none flex items-center gap-1.5 cursor-pointer ${
                     viewMode === 'neural-chat'
                       ? 'bg-ink/10 text-ink font-semibold shadow-xs'
                       : 'text-ink hover:text-ink'
@@ -642,7 +645,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                 <button
                   type="button"
                   onClick={() => setViewMode('wizard')} aria-pressed={viewMode === 'wizard'}
-                  className={`h-7 px-2.5 text-xs font-medium rounded-pill transition-colors motion-reduce:transition-none flex items-center gap-1.5 cursor-pointer ${
+                  className={`h-7 whitespace-nowrap px-2.5 text-xs font-medium rounded-pill transition-colors motion-reduce:transition-none flex items-center gap-1.5 cursor-pointer ${
                     viewMode === 'wizard'
                       ? 'bg-ink/10 text-ink font-semibold shadow-xs'
                       : 'text-ink hover:text-ink'
@@ -655,7 +658,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                 <button
                   type="button"
                   onClick={() => setViewMode('full')} aria-pressed={viewMode === 'full'}
-                  className={`h-7 px-2.5 text-xs font-medium rounded-pill transition-colors motion-reduce:transition-none flex items-center gap-1.5 cursor-pointer ${
+                  className={`h-7 whitespace-nowrap px-2.5 text-xs font-medium rounded-pill transition-colors motion-reduce:transition-none flex items-center gap-1.5 cursor-pointer ${
                     viewMode === 'full'
                       ? 'bg-ink/10 text-ink font-semibold shadow-xs'
                       : 'text-ink hover:text-ink'
@@ -668,8 +671,8 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                 <button
                   id="validation-summary-tab-btn"
                   type="button"
-                  onClick={() => setViewMode('summary')}
-                  className={`h-7 px-2.5 text-xs font-medium rounded-pill transition-all flex items-center gap-1.5 cursor-pointer ${
+                  onClick={() => setViewMode('summary')} aria-pressed={viewMode === 'summary'}
+                  className={`h-7 whitespace-nowrap px-2.5 text-xs font-medium rounded-pill transition-all flex items-center gap-1.5 cursor-pointer ${
                     viewMode === 'summary'
                       ? 'bg-ink/10 text-ink font-semibold shadow-xs'
                       : 'text-ink hover:text-ink'
@@ -923,7 +926,8 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
               <div className="p-3 rounded-2xl bg-panel border border-border space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-0.5 rounded-full bg-ink text-on-ink font-semibold text-xs">
+                    {/* Announced when Next/Previous or a step tile changes the question. */}
+                    <span role="status" className="px-2.5 py-0.5 rounded-full bg-ink text-on-ink font-semibold text-xs">
                       Question {currentStepNumber} of {totalCount}
                     </span>
                     <span className="text-muted font-medium">
@@ -946,6 +950,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                         key={q.id}
                         type="button"
                         onClick={() => setCurrentStepIndex(idx)}
+                        aria-current={isCurrent ? "step" : undefined}
                         className={`px-2 py-1.5 rounded-xl border text-left transition-all flex items-center justify-between gap-1.5 cursor-pointer ${
                           isCurrent
                             ? 'bg-[rgb(var(--md-sys-color-primary))] text-[rgb(var(--md-sys-color-on-primary))] border-[rgb(var(--md-sys-color-primary))] shadow-xs scale-[1.02]'
@@ -1173,7 +1178,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                               }
                               className={`p-3.5 rounded-2xl border transition-all cursor-pointer text-left flex flex-col justify-between gap-2 select-none ${
                                 isSelected
-                                  ? 'bg-warn text-on-ink border-border translate-y-0.5'
+                                  ? 'bg-warn/15 text-ink border-warn ring-2 ring-warn translate-y-0.5'
                                   : 'bg-panel text-ink border-border hover:-translate-y-0.5'
                               }`}
                             >
@@ -1189,9 +1194,19 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                                 </span>
                                 <div className="flex-1 min-w-0">
                                   <div className="flex flex-wrap items-center gap-1.5">
-                                    <span className="font-semibold text-sm text-ink leading-tight">
+                                    {/* The card is a pointer target; this button is the keyboard and
+                                        screen-reader control (the card holds another button). */}
+                                    <button
+                                      type="button"
+                                      aria-pressed={isSelected}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleToggleOption(currentQuestion.id, opt, currentQuestion.allow_multiple);
+                                      }}
+                                      className="font-semibold text-sm text-ink leading-tight text-left rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                                    >
                                       {optInfo.label}
-                                    </span>
+                                    </button>
                                     {optInfo.badge && (
                                       <span className="px-2 py-0.5 rounded-md bg-agent-business-improver/10 text-ink border border-border text-[9px] font-semibold uppercase tracking-wider">
                                         {optInfo.badge}
@@ -1245,9 +1260,10 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                                 currentQuestion.allow_multiple
                               )
                             }
+                            aria-pressed={isSelected}
                             className={`p-3 rounded-xl text-xs font-semibold border border-border transition-all text-left flex items-start gap-2.5 cursor-pointer ${
                               isSelected
-                                ? 'bg-warn text-on-ink translate-y-0.5'
+                                ? 'bg-warn/15 text-ink border-warn ring-2 ring-warn translate-y-0.5'
                                 : 'bg-panel text-ink hover:-translate-y-0.5'
                             }`}
                           >
@@ -1308,7 +1324,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                     className="w-full text-xs font-medium p-3 rounded-xl border border-[rgb(var(--md-sys-color-outline))] bg-[rgb(var(--md-sys-color-surface))] text-[rgb(var(--md-sys-color-on-surface))] placeholder:text-[rgb(var(--md-sys-color-on-surface-variant))]/50 focus:outline-none focus:ring-2 focus:ring-[rgb(var(--md-sys-color-primary))] resize-none transition-all"
                   />
                   {toSafeString(answers[currentQuestion.id]).length > 0 && (
-                    <div className="mt-1 flex justify-end text-[10px] text-[rgb(var(--md-sys-color-on-surface-variant))] font-mono opacity-70">
+                    <div className="mt-1 flex justify-end text-[10px] text-[rgb(var(--md-sys-color-on-surface-variant))] font-mono">
                       {toSafeString(answers[currentQuestion.id]).length} chars
                     </div>
                   )}
@@ -1395,7 +1411,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                     <button
                       type="button"
                       onClick={() => setViewMode('summary')}
-                      className="h-9 px-5 rounded-pill border border-border bg-ok text-on-ink text-xs font-medium flex items-center gap-1.5 cursor-pointer hover:bg-ok/90"
+                      className="min-h-9 py-1.5 px-5 rounded-pill border border-border bg-ok text-on-ink text-xs font-medium flex items-center gap-1.5 cursor-pointer hover:bg-ok/90"
                     >
                       <span>Review Validation Summary</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -1568,7 +1584,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                       <div className="mb-3">
                         <div className="text-[10px] font-semibold uppercase tracking-wider text-[rgb(var(--md-sys-color-on-surface-variant))] mb-1.5 flex items-center justify-between">
                           <span>{surveyPerspective === 'business' ? 'Choose recommended presets:' : 'Click presets:'}</span>
-                          <span className="text-[rgb(var(--md-sys-color-on-surface-variant))] opacity-70 text-[9px] normal-case">
+                          <span className="text-[rgb(var(--md-sys-color-on-surface-variant))] text-[10px] normal-case">
                             {q.allow_multiple ? 'Multiple allowed' : 'Single choice'}
                           </span>
                         </div>
@@ -1650,7 +1666,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                                 [q.id]: toSafeString(q.default_answer),
                               }))
                             }
-                            className="text-[rgb(var(--md-sys-color-primary))] hover:underline font-semibold cursor-pointer"
+                            className="inline-flex min-h-6 items-center text-[rgb(var(--md-sys-color-primary))] hover:underline font-semibold cursor-pointer"
                           >
                             Reset to Recommended
                           </button>
@@ -1783,7 +1799,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                 <button
                   type="button"
                   onClick={() => setViewMode('summary')}
-                  className="h-10 px-5 rounded-pill border border-border bg-ink text-on-ink font-medium text-xs flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-10 py-2 px-5 rounded-pill border border-border bg-ink text-on-ink font-medium text-xs flex items-center gap-1.5 cursor-pointer"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5 text-ok" />
                   <span>Review Validation Summary</span>
@@ -1796,7 +1812,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                     type="button"
                     onClick={handleTriggerGenerate}
                     disabled={isGenerating}
-                    className="h-10 sm:h-11 px-5 sm:px-6 rounded-pill bg-ink hover:bg-ink/90 text-on-ink font-medium text-xs sm:text-sm tracking-tight border border-border transition-all flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+                    className="min-h-10 sm:min-h-11 py-2 px-5 sm:px-6 rounded-pill bg-ink hover:bg-ink/90 text-on-ink font-medium text-xs sm:text-sm tracking-tight border border-border transition-all flex items-center gap-2 disabled:opacity-50 cursor-pointer"
                   >
                     {isGenerating ? (
                       <>
@@ -2000,7 +2016,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                           {draft.domain}
                         </span>
                       )}
-                      <span className="opacity-70 text-[10px]">
+                      <span className="text-[10px]">
                         Mode: {draft.viewMode || 'wizard'}
                       </span>
                     </div>
@@ -2165,7 +2181,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
         </div>
       )}
     </div>
-  );
+  , document.body);
 };
 
 export { ValidationSummary };

@@ -324,8 +324,9 @@ function RunRow({ run, swatch }: { run: FleetRun; swatch: string }) {
         className="group grid grid-cols-[48px_minmax(0,1fr)] items-center gap-x-4 gap-y-3 rounded-xl border border-border bg-panel p-3.5 transition-colors duration-fast hover:border-ink/20 hover:bg-panel-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:p-4 lg:grid-cols-[56px_minmax(0,1fr)_minmax(120px,168px)_auto]"
       >
         <span aria-hidden="true" className={clsx("atmos h-12 w-12 rounded-lg lg:h-14 lg:w-14", swatch)}>
-          <span className="relative z-[1] flex h-full w-full items-end p-1.5 font-mono text-2xs text-ink/80">
-            {run.projectName.charAt(0).toUpperCase()}
+          <span className="relative z-[1] flex h-full w-full items-end p-1 font-mono text-2xs">
+            {/* Scrim behind the initial: the atmospheric gradient varies by theme. */}
+            <span className="rounded-xs bg-base/85 px-1 text-ink">{run.projectName.charAt(0).toUpperCase()}</span>
           </span>
         </span>
 

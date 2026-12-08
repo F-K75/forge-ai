@@ -578,7 +578,7 @@ function TaskCard({
                 e.stopPropagation();
                 onFilterByAssignee(task.assigned_agent);
               }}
-              className="text-xs font-semibold text-ink hover:text-accent truncate max-w-[120px] hover:underline cursor-pointer text-left transition-colors"
+              className="block min-h-6 leading-6 text-xs font-semibold text-ink hover:text-accent truncate max-w-[120px] hover:underline cursor-pointer text-left transition-colors"
               title={`Assigned to: ${task.assigned_agent} (Click to filter)`}
             >
               {task.assigned_agent.replace("_agent", "")}
@@ -591,7 +591,7 @@ function TaskCard({
                 e.stopPropagation();
                 onFilterByAssignee("unassigned");
               }}
-              className="text-xs text-faint italic hover:text-accent cursor-pointer transition-colors"
+              className="inline-flex min-h-6 items-center text-xs text-muted italic hover:text-accent cursor-pointer transition-colors"
               title="Unassigned (Click to filter)"
             >
               unassigned
@@ -1570,6 +1570,9 @@ export default function KanbanTab() {
     const column = COLUMNS.find((c) => c.id === status);
     usePMStore.getState().setTaskLocal(task.id, { status });
     setMoveAnnouncement(`${task.title} moved to ${column?.label ?? status}`);
+    // Demo data lives in the store only (as for the other task edits here):
+    // calling the absent API reverted every move, focus included.
+    if (!LIVE_MODE) return;
     try {
       await tasksApi.updateStatus(task.id, status);
     } catch {

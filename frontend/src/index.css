@@ -200,6 +200,10 @@
   --inlay: 14 12 10;
   --inlay-hover: 26 23 20;
   --inlay-strong: 52 47 41;
+  /* Glass is near-opaque here: translucent fills over gradients and blur
+     let light backgrounds through behind white text (measured 2.75:1). */
+  --glass: rgb(14 12 10 / 0.96);
+  --glass-strong: rgb(26 23 20 / 0.98);
   --glass-border: rgb(214 207 197 / 0.6);
   --glass-strong-border: rgb(214 207 197 / 0.6);
   --shadow-color: 0 0% 0%;

@@ -88,10 +88,10 @@ export function ProfileTab() {
   return (
     <div id="settings-profile-panel" className="space-y-8">
       {/* Account Overview Card */}
-      <div className="rounded-xl border border-border bg-panel p-6 shadow-m3-1">
+      <div className="rounded-xl border border-border bg-panel p-4 sm:p-6 shadow-m3-1">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 pb-6 border-b border-border">
-          <div className="flex items-center gap-4">
-            <div className="relative">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="relative shrink-0">
               {form.avatarUrl ? (
                 <img
                   src={form.avatarUrl}
@@ -106,14 +106,14 @@ export function ProfileTab() {
               <span className="absolute -bottom-1 -right-1 h-4 w-4 rounded-full bg-ok border-2 border-panel" title="Online" />
             </div>
 
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <h3 className="text-base font-semibold text-ink">{form.name || "Forge User"}</h3>
                 <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold uppercase bg-accent-soft text-accent border border-accent/30">
                   {user?.plan || "Pro"} Plan
                 </span>
               </div>
-              <p className="text-xs text-muted mt-0.5 font-mono">{form.email}</p>
+              <p className="text-xs text-muted mt-0.5 font-mono break-all">{form.email}</p>
               <p className="text-xs text-muted mt-1">
                 {form.role} • {form.organization}
               </p>
@@ -137,17 +137,17 @@ export function ProfileTab() {
 
         {/* User identifier copy row */}
         <div className="pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2 text-muted font-mono">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-muted font-mono">
             <Shield size={13} className="text-accent" />
             <span>Workspace Account ID:</span>
-            <code className="font-mono text-ink bg-panel-alt px-2 py-0.5 rounded-md border border-border font-medium">
+            <code className="font-mono break-all text-ink bg-panel-alt px-2 py-0.5 rounded-md border border-border font-medium">
               {user?.id || "usr_forge_default"}
             </code>
           </div>
           <ClipboardCopyButton
             text={user?.id || "usr_forge_default"}
             successMessage="User ID copied"
-            className="rounded-lg border border-border bg-panel-alt text-ink font-medium text-xs py-1 px-2.5 h-7 hover:border-accent/50 transition-colors self-start sm:self-auto"
+            className="rounded-lg border border-border bg-panel-alt text-ink font-medium text-xs py-1 px-2.5 min-h-7 shrink-0 whitespace-nowrap hover:border-accent/50 transition-colors self-start sm:self-auto"
           />
         </div>
       </div>

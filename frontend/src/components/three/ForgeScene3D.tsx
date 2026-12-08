@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -17,6 +17,7 @@ import {
   type ForgeRigHandles,
   type StudioFinish,
 } from "./proceduralModels";
+import { usePrefersReducedMotion } from "../../os/shell/hooks";
 
 export type CameraPreset = "overview" | "core" | "schematic" | "orbit";
 
@@ -75,7 +76,16 @@ export function ForgeScene3D({
   const [finish, setFinish] = useState<StudioFinish>(initialFinish);
   const [preset, setPreset] = useState<CameraPreset>(initialPreset);
   const [explode, setExplode] = useState(0);
-  const [autoRotate, setAutoRotate] = useState(true);
+  // Continuous motion is opt-in for people who asked the OS for less motion.
+  const reduceMotion = usePrefersReducedMotion();
+  const [autoRotate, setAutoRotate] = useState(() => !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+  const reduceMotionRef = useRef(reduceMotion);
+  reduceMotionRef.current = reduceMotion;
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const descId = useId();
+  const keysId = useId();
   const [dockOpen, setDockOpen] = useState(mode === "fullscreen");
   const [selectedAgent, setSelectedAgent] = useState<AgentNodeSpec | null>(null);
   const [hoveredAgentId, setHoveredAgentId] = useState<string | null>(null);
@@ -113,19 +123,52 @@ export function ForgeScene3D({
     presetTargetRef.current = { active: true, pos: spec.pos, target: spec.target };
   }, [preset]);
 
-  // Keyboard shortcut: 'H' toggles HUD dock cleanly
   useEffect(() => {
-    if (!showControls) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
-      if (e.key.toLowerCase() === "h") {
-        setDockOpen((prev) => !prev);
-      }
+    if (reduceMotion) setAutoRotate(false);
+  }, [reduceMotion]);
+
+  // Keyboard orbit (the equivalent of dragging): arrows rotate and tilt,
+  // +/- zoom, Home resets. Only while the viewport itself has focus.
+  const orbitBy = (dTheta: number, dPhi: number, zoom = 1) => {
+    const cam = cameraRef.current;
+    const ctr = controlsRef.current;
+    if (!cam || !ctr) return;
+    presetTargetRef.current.active = false;
+    const sph = new THREE.Spherical().setFromVector3(cam.position.clone().sub(ctr.target));
+    sph.theta += dTheta;
+    sph.phi = THREE.MathUtils.clamp(sph.phi + dPhi, ctr.minPolarAngle, ctr.maxPolarAngle);
+    sph.radius = THREE.MathUtils.clamp(sph.radius * zoom, ctr.minDistance, ctr.maxDistance);
+    cam.position.copy(ctr.target).add(new THREE.Vector3().setFromSpherical(sph));
+    ctr.update();
+  };
+
+  const onViewportKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = Math.PI / 12;
+    const actions: Record<string, () => void> = {
+      ArrowLeft: () => orbitBy(-step, 0),
+      ArrowRight: () => orbitBy(step, 0),
+      ArrowUp: () => orbitBy(0, -step / 2),
+      ArrowDown: () => orbitBy(0, step / 2),
+      "+": () => orbitBy(0, 0, 0.85),
+      "=": () => orbitBy(0, 0, 0.85),
+      "-": () => orbitBy(0, 0, 1 / 0.85),
+      Home: () => handleResetView(),
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [showControls]);
+    const act = actions[e.key];
+    if (!act || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    act();
+  };
+
+  // 'H' toggles the control dock, only while focus is inside this scene
+  // (a page-wide single-key shortcut would fire while typing elsewhere: WCAG 2.1.4).
+  const onRootKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!showControls || e.key.toLowerCase() !== "h" || e.altKey || e.ctrlKey || e.metaKey) return;
+    const target = e.target as HTMLElement;
+    if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable) return;
+    setDockOpen((prev) => !prev);
+  };
 
   // Initialize Three.js scene once in an isolated mount div
   useEffect(() => {
@@ -198,6 +241,8 @@ export function ForgeScene3D({
     controls.maxPolarAngle = Math.PI / 2 - 0.04;
     controls.enablePan = false;
     controls.update();
+    cameraRef.current = camera;
+    controlsRef.current = controls;
 
     // Cancel any scripted camera transition immediately when the user grabs controls
     const handleControlsStart = () => {
@@ -336,7 +381,7 @@ export function ForgeScene3D({
       const now = performance.now();
       const dt = Math.min((now - prevTime) / 1000, 0.05);
       prevTime = now;
-      elapsed += dt;
+      if (autoRotateRef.current) elapsed += dt; // wobble and bobbing freeze with the spin
 
       // Damped exploded-view separation
       currentExplode = THREE.MathUtils.damp(currentExplode, explodeRef.current, 6, dt);
@@ -346,8 +391,9 @@ export function ForgeScene3D({
       rig.outerGimbal.position.y = 2.02 + currentExplode * 0.65;
       rig.agentOrbitGroup.position.y = currentExplode * 0.35;
 
-      // Continuous kinetic motion
-      const spinFactor = autoRotateRef.current ? 1 : 0.18;
+      // Continuous kinetic motion. "Motion Paused" (the default under
+      // prefers-reduced-motion) stops it: no residual spin or wobble.
+      const spinFactor = autoRotateRef.current ? 1 : 0;
       rig.coreGroup.rotation.y += dt * 0.45 * spinFactor;
       rig.coreGroup.rotation.x = Math.sin(elapsed * 0.7) * 0.08;
       rig.innerGimbal.rotation.x += dt * 0.38 * spinFactor;
@@ -382,7 +428,8 @@ export function ForgeScene3D({
       if (presetTargetRef.current.active) {
         _targetPos.set(...presetTargetRef.current.pos);
         _targetLook.set(...presetTargetRef.current.target);
-        const alpha = 1 - Math.exp(-5.5 * dt);
+        // Reduced motion: jump to the preset instead of flying there.
+        const alpha = reduceMotionRef.current ? 1 : 1 - Math.exp(-5.5 * dt);
         camera.position.lerp(_targetPos, alpha);
         controls.target.lerp(_targetLook, alpha);
         if (
@@ -444,12 +491,38 @@ export function ForgeScene3D({
 
   return (
     <div
+      ref={rootRef}
+      onKeyDown={onRootKeyDown}
       className={`relative w-full overflow-hidden select-none bg-[#0B101B] ${
         mode === "fullscreen" ? "h-[calc(100vh-56px)] min-h-[540px]" : "h-full min-h-[340px]"
       } ${className}`}
     >
-      {/* Dedicated empty mount div — Three.js owns its child canvas exclusively */}
-      <div ref={canvasMountRef} className="absolute inset-0" role="img" aria-label="Interactive 3D Forge Multi-Agent Core" />
+      {/* Dedicated empty mount div — Three.js owns its child canvas exclusively.
+          Focusable so the scene can be orbited from the keyboard; described by
+          a text summary of what the model shows. */}
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- a focusable 3D viewport: arrow keys orbit it */}
+      <div
+        ref={canvasMountRef}
+        className="absolute inset-0 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-blue-400"
+        role="img"
+        tabIndex={0}
+        aria-label="Interactive 3D Forge Multi-Agent Core"
+        aria-describedby={`${descId} ${keysId}`}
+        aria-roledescription="3D viewport"
+        onKeyDown={onViewportKeyDown}
+      />
+      <div id={descId} className="sr-only">
+        A central forge core in two rotating gimbals, with {FORGE_AGENT_SPECS.length} specialist agent nodes orbiting it:{" "}
+        {FORGE_AGENT_SPECS.map((a) => `${a.name} (${a.role}, ${a.latencyMs} ms average latency, ${a.tasksCompleted} tasks verified)`).join("; ")}.
+        {selectedAgent ? ` Selected: ${selectedAgent.name}.` : ""}
+      </div>
+      <p id={keysId} className="sr-only">
+        Arrow keys rotate and tilt the view, plus and minus zoom, Home resets it.
+        {showControls ? " H shows or hides the 3D controls." : ""}
+      </p>
+      <p className="sr-only" role="status">
+        {selectedAgent ? `${selectedAgent.name} agent selected` : ""}
+      </p>
 
       {/* Graceful fallback if WebGL context is unavailable */}
       {contextLost && (
@@ -465,18 +538,18 @@ export function ForgeScene3D({
       <div className="pointer-events-none absolute left-4 top-4 z-10 flex items-center gap-2">
         <div className="rounded-md border border-slate-700/80 bg-[#0F172A]/90 px-3 py-1.5 text-xs text-slate-200">
           <span className="font-display font-semibold tracking-tight text-white">Forge Core Rig</span>
-          <span className="mx-2 text-slate-500">·</span>
+          <span className="mx-2 text-slate-400" aria-hidden="true">·</span>
           <span className="font-mono text-[11px] text-slate-300">
             {hoveredAgentId
               ? `Inspect ${FORGE_AGENT_SPECS.find((a) => a.id === hoveredAgentId)?.name}`
-              : "Drag to orbit · Click any node"}
+              : "Drag or use arrow keys to orbit · Click any node"}
           </span>
         </div>
       </div>
 
       {/* Selected Agent Telemetry Card (top-right, clean solid surface) */}
       {selectedAgent && (
-        <div className="absolute right-4 top-4 z-10 w-72 rounded-lg border border-slate-700/90 bg-[#0F172A]/95 p-4 text-slate-100 shadow-lg">
+        <div role="region" aria-label={`${selectedAgent.name} agent details`} className="absolute right-4 top-4 z-10 w-72 max-w-[calc(100%-2rem)] rounded-lg border border-slate-700/90 bg-[#0F172A]/95 p-4 text-slate-100 shadow-lg">
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="flex items-center gap-2">
@@ -506,11 +579,11 @@ export function ForgeScene3D({
           <p className="mt-2.5 text-xs leading-relaxed text-slate-300">{selectedAgent.summary}</p>
           <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-800 pt-2.5 font-mono text-xs tabular-nums">
             <div>
-              <span className="block text-[10px] uppercase tracking-wider text-slate-500">Avg Latency</span>
+              <span className="block text-[10px] uppercase tracking-wider text-slate-400">Avg Latency</span>
               <span className="text-slate-100">{selectedAgent.latencyMs} ms</span>
             </div>
             <div>
-              <span className="block text-[10px] uppercase tracking-wider text-slate-500">Tasks Verified</span>
+              <span className="block text-[10px] uppercase tracking-wider text-slate-400">Tasks Verified</span>
               <span className="text-slate-100">{selectedAgent.tasksCompleted}</span>
             </div>
           </div>
@@ -530,6 +603,7 @@ export function ForgeScene3D({
                       key={key}
                       type="button"
                       onClick={() => setPreset(key)}
+                      aria-pressed={preset === key}
                       className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                         preset === key
                           ? "bg-blue-600 text-white"
@@ -551,6 +625,7 @@ export function ForgeScene3D({
                         onClick={() => setFinish(opt.id)}
                         title={opt.label}
                         aria-label={`Material finish: ${opt.label}`}
+                        aria-pressed={finish === opt.id}
                         className={`h-5 w-5 rounded-full border transition-transform ${
                           finish === opt.id
                             ? "scale-110 border-white ring-2 ring-blue-500/60"
@@ -583,6 +658,8 @@ export function ForgeScene3D({
                   <button
                     type="button"
                     onClick={() => setDockOpen(false)}
+                    aria-label="Hide 3D controls"
+                    aria-keyshortcuts="h"
                     className="inline-flex items-center gap-1 rounded-md bg-slate-800 px-2 py-1 text-xs text-slate-300 transition-colors hover:bg-slate-700 hover:text-white"
                     title="Hide controls (H)"
                   >
@@ -617,11 +694,12 @@ export function ForgeScene3D({
             <button
               type="button"
               onClick={() => setDockOpen(true)}
+              aria-keyshortcuts="h"
               className="inline-flex items-center gap-2 rounded-md border border-slate-700/90 bg-[#0F172A]/95 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 hover:text-white"
             >
               <SlidersHorizontal className="h-3.5 w-3.5 text-blue-400" />
               <span>Show 3D Controls</span>
-              <span className="font-mono text-[10px] text-slate-500">H</span>
+              <span className="font-mono text-[10px] text-slate-400" aria-hidden="true">H</span>
             </button>
           )}
         </div>

@@ -1,6 +1,8 @@
+import { execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
+import { pixelContrast, type IncompleteNode } from './a11y/contrast'
 
 // Accessibility (WCAG 2.2 AA) checks for everything except the landing page.
 // Runs axe-core in the browser on each key screen in dark, light and
@@ -39,19 +41,24 @@ interface AxeViolation {
   nodes: { target: string[]; failureSummary?: string }[]
 }
 
+/** Last scan's `color-contrast` nodes that axe could not decide (see `./a11y/contrast.ts`). */
+let lastIncompleteContrast: IncompleteNode[] = []
+
 async function runAxe(page: Page, label: string, opts: { include?: string } = {}): Promise<AxeViolation[]> {
   // Let entrance animations and lazy chunks settle so contrast is measured on final colours.
-  await page.waitForLoadState('networkidle').catch(() => {})
+  await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {})
   await page.waitForTimeout(400)
   if (!(await page.evaluate(() => 'axe' in window))) await page.addScriptTag({ path: AXE })
-  const violations = (await page.evaluate(async (include) => {
-    const axe = (window as unknown as { axe: { run: (ctx: unknown, o: unknown) => Promise<{ violations: unknown[] }> } }).axe
+  const { violations, incomplete } = (await page.evaluate(async (include) => {
+    type R = { id: string; nodes: unknown[] }
+    const axe = (window as unknown as { axe: { run: (ctx: unknown, o: unknown) => Promise<{ violations: R[]; incomplete: R[] }> } }).axe
     const res = await axe.run(include ? { include: [include] } : document, {
       runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] },
-      resultTypes: ['violations'],
+      resultTypes: ['violations', 'incomplete'],
     })
-    return res.violations
-  }, opts.include ?? null)) as AxeViolation[]
+    return { violations: res.violations, incomplete: res.incomplete.find((r) => r.id === 'color-contrast')?.nodes ?? [] }
+  }, opts.include ?? null)) as { violations: AxeViolation[]; incomplete: IncompleteNode[] }
+  lastIncompleteContrast = incomplete
   const report = process.env.A11Y_REPORT
   if (report) {
     for (const v of violations) {
@@ -62,6 +69,20 @@ async function runAxe(page: Page, label: string, opts: { include?: string } = {}
     }
   }
   return violations
+}
+
+/**
+ * Measures the text axe left "incomplete" on colour contrast against the
+ * rendered pixels behind it; returns the failures as readable lines.
+ */
+async function measuredContrastFailures(page: Page, label: string): Promise<string[]> {
+  const res = await pixelContrast(page, lastIncompleteContrast)
+  const report = process.env.A11Y_REPORT
+  if (report) {
+    for (const c of res.checked) appendFileSync(report, JSON.stringify({ screen: label, id: 'pixel-contrast', ...c, pass: c.ratio >= c.required }) + '\n')
+    for (const s of res.skipped) appendFileSync(report, JSON.stringify({ screen: label, id: 'pixel-contrast-skipped', ...s }) + '\n')
+  }
+  return res.failures.map((f) => `${f.ratio}:1 < ${f.required}:1 "${f.text}" fg ${f.fg} on ${f.bg} (${f.reason}) -> ${f.target}`)
 }
 
 function blocking(violations: AxeViolation[]) {
@@ -387,6 +408,13 @@ SCREENS.push(
   { name: 'page files', open: (page) => legacy(page, `${P}/files`) },
   { name: 'page launch', open: (page) => legacy(page, '/launch') },
   {
+    name: 'page 3d studio',
+    open: async (page) => {
+      await legacy(page, '/studio-3d')
+      await expect(legacyWin(page).getByRole('img', { name: /3D/ })).toBeVisible()
+    },
+  },
+  {
     name: 'page onboarding',
     open: async (page) => {
       await page.goto('/onboarding')
@@ -402,12 +430,38 @@ test.describe('accessibility: axe (WCAG 2.2 AA)', () => {
         test(`${screen.name} [${theme}, ${viewport}]`, async ({ page }) => {
           await prepare(page, theme, viewport)
           await screen.open(page, theme)
-          const violations = await runAxe(page, `${screen.name} [${theme}, ${viewport}]`)
+          const label = `${screen.name} [${theme}, ${viewport}]`
+          const violations = await runAxe(page, label)
           expect(blocking(violations), 'serious/critical axe violations').toEqual([])
+          expect(await measuredContrastFailures(page, label), 'contrast measured on rendered pixels (axe incomplete)').toEqual([])
         })
       }
     }
   }
+})
+
+test.describe('accessibility: pixel contrast helper', () => {
+  // The helper must catch what axe leaves "incomplete": text over a gradient
+  // and over backdrop-filter glass. One fixture fails, its scrimmed twin passes.
+  test('flags low contrast over a gradient and glass, passes the scrimmed version', async ({ page }) => {
+    await page.setViewportSize(VIEWPORTS.desktop)
+    await page.setContent(`
+      <main style="font: 16px sans-serif; margin: 0">
+        <div style="width: 320px; background: linear-gradient(90deg, #111 0%, #eee 100%); padding: 20px">
+          <p id="bad-gradient" style="color: #fff; margin: 0">White text over a dark-to-light gradient</p>
+          <p id="good-gradient" style="color: #fff; margin: 8px 0 0"><span style="background: rgb(0 0 0 / 0.72); padding: 2px 4px">Same text on a scrim</span></p>
+        </div>
+        <div style="position: relative; height: 80px; background: url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2220%22 height=%2220%22><rect width=%2210%22 height=%2220%22 fill=%22%23fafafa%22/><rect x=%2210%22 width=%2210%22 height=%2220%22 fill=%22%23777%22/></svg>')">
+          <p id="bad-glass" style="position: absolute; inset: 20px; margin: 0; color: #888; backdrop-filter: blur(2px)">Grey text on frosted glass</p>
+        </div>
+      </main>`)
+    await runAxe(page, 'pixel contrast fixture')
+    const res = await pixelContrast(page, lastIncompleteContrast)
+    const failed = res.failures.map((f) => f.target)
+    expect(failed).toEqual(expect.arrayContaining(['#bad-gradient', '#bad-glass']))
+    expect(failed).not.toContain('#good-gradient > span')
+    expect(failed).not.toContain('#good-gradient')
+  })
 })
 
 // --------------------------------------------------------------------------- keyboard walkthroughs
@@ -678,5 +732,354 @@ test.describe('accessibility: keyboard (pages)', () => {
     const win = legacyWin(page)
     await dialogRoundTrip(page, win.getByRole('heading', { level: 2 }).getByRole('button').first(), modal(page))
     await dialogRoundTrip(page, win.getByRole('button', { name: 'Publish Starter' }), page.getByRole('dialog', { name: 'Publish Community Starter' }))
+  })
+})
+
+// ---- Third pass: states the earlier passes never opened.
+
+/** axe (serious/critical) plus measured contrast; returns readable failures. */
+async function scanAll(page: Page, label: string): Promise<string[]> {
+  return [...blocking(await runAxe(page, label)), ...(await measuredContrastFailures(page, label))]
+}
+
+// The survey's questions come from an LLM endpoint the demo server does not
+// have, so earlier passes only ever saw an empty wizard. Serve six questions
+// (one per category, single choice, multiple choice and free text).
+const SURVEY_QUESTIONS = [
+  ['Target Audience & User Roles', 'Who are the primary users?', ['Patients', 'Clinicians', 'Clinic admins'], true],
+  ['MVP Scope & Core Workflows', 'Which workflows ship in the MVP?', ['Video visits', 'Booking', 'Prescriptions'], true],
+  ['Tech Stack & Architecture', 'Which stack should we use?', ['React + FastAPI + Postgres', 'Next.js + Node', 'React Native + Go'], false],
+  ['Third-Party Integrations & APIs', 'Which integrations are required?', ['Stripe billing', 'Twilio video', 'EHR (FHIR)'], true],
+  ['Security, Compliance & SLAs', 'Which compliance regimes apply?', ['HIPAA', 'SOC 2', 'GDPR'], true],
+  ['Timeline, Sprint Cadence & Business Model', 'Anything else about the launch timeline?', [], false],
+] as const
+
+async function serveSurveyQuestions(page: Page) {
+  await page.route('**/api/gemini/clarify-initiative', (route) =>
+    route.fulfill({
+      json: {
+        product_summary: 'Telehealth portal',
+        inferred_domain: 'Healthcare',
+        questions: SURVEY_QUESTIONS.map(([category, question, options, multi], i) => ({
+          id: `q${i + 1}`,
+          category,
+          question,
+          why_needed: 'Shapes the architecture and the first sprint.',
+          placeholder: 'Type an answer',
+          options,
+          allow_multiple: multi,
+        })),
+      },
+    }),
+  )
+}
+
+test.describe('accessibility: third pass (toasts, 3D, survey steps)', () => {
+  for (const viewport of ['desktop', 'phone'] as ViewportName[]) {
+    for (const theme of THEMES) {
+      test(`toast notification [${theme}, ${viewport}]`, async ({ page }) => {
+        await prepare(page, theme, viewport)
+        await legacy(page, '/billing')
+        await legacyWin(page).locator('#btn-select-plan-free').click()
+        // Demo mode has no billing API: the request fails and an error toast appears.
+        const toast = page.getByRole('alert').filter({ hasText: "Couldn't change your plan" })
+        await expect(toast).toBeVisible()
+        // Focus inside the stack pauses its timer while the scan runs.
+        await page.getByRole('button', { name: 'Dismiss notification' }).focus()
+        expect(await scanAll(page, `toast [${theme}, ${viewport}]`)).toEqual([])
+      })
+
+      test(`survey: every wizard step, all questions, summary [${theme}, ${viewport}]`, async ({ page }) => {
+        test.setTimeout(240_000)
+        await prepare(page, theme, viewport)
+        await serveSurveyQuestions(page)
+        await legacy(page, INIT)
+        await legacyWin(page).getByRole('button', { name: /Survey & Architecture/ }).click()
+        const dlg = page.getByRole('dialog', { name: 'Requirements survey' })
+        await expect(dlg).toBeVisible()
+        await expect(dlg.getByRole('button', { name: `All (${SURVEY_QUESTIONS.length})` })).toBeVisible()
+        await dlg.getByRole('button', { name: /Step-by-Step/ }).click()
+        const failures: string[] = []
+        for (let step = 1; step <= 25; step++) {
+          await expect(dlg.getByRole('status').filter({ hasText: /^Question \d+ of \d+$/ })).toHaveText(new RegExp(`^Question ${step} of`))
+          failures.push(...(await scanAll(page, `survey step ${step} [${theme}, ${viewport}]`)))
+          const next = dlg.getByRole('button', { name: 'Next', exact: true })
+          if (!(await next.count())) break
+          await next.click()
+        }
+        await dlg.getByRole('button', { name: 'Review Validation Summary' }).first().click()
+        failures.push(...(await scanAll(page, `survey summary [${theme}, ${viewport}]`)))
+        await dlg.getByRole('button', { name: /^All \(\d+\)$/ }).click()
+        failures.push(...(await scanAll(page, `survey all questions [${theme}, ${viewport}]`)))
+        expect(failures).toEqual([])
+      })
+    }
+  }
+
+  test('toast: focus is not stolen; Dismiss works from the keyboard', async ({ page }) => {
+    await prepare(page, 'dark', 'desktop')
+    await legacy(page, '/billing')
+    const plan = legacyWin(page).locator('#btn-select-plan-free')
+    await plan.focus()
+    await page.keyboard.press('Enter')
+    const toast = page.getByRole('alert').filter({ hasText: "Couldn't change your plan" })
+    await expect(toast).toBeVisible()
+    await expect(toast).toHaveAttribute('aria-live', 'assertive')
+    expect(await page.evaluate(() => !!document.activeElement?.closest('[role="alert"], [role="status"]'))).toBe(false)
+    await page.getByRole('button', { name: 'Dismiss notification' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(toast).toHaveCount(0)
+  })
+
+  test('3D studio: named viewport with a text summary, keyboard orbit, scoped H shortcut, motion paused', async ({ page }) => {
+    await prepare(page, 'dark', 'desktop')
+    await legacy(page, '/studio-3d')
+    const win = legacyWin(page)
+    const viewport = win.getByRole('img', { name: 'Interactive 3D Forge Multi-Agent Core' })
+    await expect(viewport).toBeVisible()
+    // Text alternative: the description lists every agent node and the keys.
+    await expect(viewport).toHaveAccessibleDescription(/Architect \(System Topology.*Arrow keys rotate/)
+    // Reduced motion: continuous motion starts paused.
+    await expect(win.getByRole('button', { name: 'Motion Paused' })).toBeVisible()
+    // Typing H elsewhere does not toggle the controls (WCAG 2.1.4).
+    await page.getByLabel('Message Forge').focus()
+    await page.keyboard.press('h')
+    await expect(win.getByRole('button', { name: 'Hide 3D controls' })).toBeVisible()
+    // Arrow keys orbit the camera: the rendered frame changes.
+    await viewport.focus()
+    await page.waitForTimeout(400)
+    const before = await viewport.screenshot()
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('ArrowLeft')
+    await page.waitForTimeout(600)
+    expect((await viewport.screenshot()).equals(before)).toBe(false)
+    await page.keyboard.press('h')
+    await expect(win.getByRole('button', { name: /Show 3D Controls/ })).toBeVisible()
+    // The non-3D equivalent: the node list selects agents and announces them.
+    const architect = win.getByRole('complementary', { name: 'Specialist Agent Nodes' }).getByRole('button', { name: /^Architect/ })
+    await architect.click()
+    await expect(architect).toHaveAttribute('aria-pressed', 'true')
+    await expect(win.getByRole('region', { name: 'Architect agent details' })).toBeVisible()
+    await expect(win.getByRole('status').filter({ hasText: 'Architect agent selected' })).toBeAttached()
+  })
+})
+
+// ---- Reflow (WCAG 1.4.10: 320 CSS px, the width of 1280 px at 400%) and text
+// spacing (1.4.12: the bookmarklet's line/letter/word/paragraph spacing).
+const TEXT_SPACING = '*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}'
+
+/** Page-level horizontal scroll, text pushed off the right edge outside a scroller, text clipped by its own box. */
+async function reflowProblems(page: Page): Promise<string[]> {
+  await page.waitForTimeout(500)
+  return page.evaluate(() => {
+    const out: string[] = []
+    const doc = document.scrollingElement!
+    if (doc.scrollWidth > window.innerWidth + 1) out.push(`page scrolls sideways: ${doc.scrollWidth} > ${window.innerWidth}`)
+    const name = (el: Element) => `${el.tagName.toLowerCase()} "${(el.textContent || '').trim().slice(0, 40)}"`
+    const inScroller = (el: Element) => {
+      for (let a = el.parentElement; a; a = a.parentElement) {
+        const o = getComputedStyle(a).overflowX
+        if ((o === 'auto' || o === 'scroll') && a.scrollWidth > a.clientWidth) return true
+      }
+      return false
+    }
+    for (const el of Array.from(document.querySelectorAll('body *')) as HTMLElement[]) {
+      if (el.closest('.sr-only, [aria-hidden="true"]')) continue
+      const cs = getComputedStyle(el)
+      if (cs.visibility === 'hidden' || cs.display === 'none') continue
+      const ownText = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent!.trim())
+      if (!ownText) continue
+      const r = el.getBoundingClientRect()
+      if (!r.width || !r.height) continue
+      if (r.right > window.innerWidth + 2 && !inScroller(el)) out.push(`off the right edge: ${name(el)}`)
+      const clipX = cs.overflowX === 'hidden' || cs.overflowX === 'clip'
+      const clipY = cs.overflowY === 'hidden' || cs.overflowY === 'clip'
+      if (clipY && el.scrollHeight > el.clientHeight + 2 && !/line-clamp/.test(el.className)) out.push(`clipped vertically: ${name(el)}`)
+      if (clipX && el.scrollWidth > el.clientWidth + 2 && cs.textOverflow !== 'ellipsis') out.push(`clipped horizontally: ${name(el)}`)
+    }
+    return [...new Set(out)]
+  })
+}
+
+const REFLOW_SCREENS: [string, (page: Page) => Promise<void>][] = [
+  ['os home', home],
+  ['os window', async (page) => {
+    await home(page)
+    await ask(page, 'Compare models for coding')
+  }],
+  ['settings window', (page) => legacy(page, '/settings')],
+  ['billing window', (page) => legacy(page, '/billing')],
+  ['command palette', async (page) => {
+    await home(page)
+    await page.keyboard.press('Control+KeyK')
+    await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeVisible()
+  }],
+  ['files dialog', async (page) => {
+    await legacy(page, `${P}/files`)
+    await legacyWin(page).getByRole('button', { name: 'New File', exact: true }).click()
+    await expect(modal(page)).toBeVisible()
+  }],
+  ['login', (page) => page.goto('/login').then(() => {})],
+  ['signup', (page) => page.goto('/signup').then(() => {})],
+  ['docs hub', (page) => page.goto('/docs').then(() => {})],
+  ['doc page', (page) => page.goto('/docs/architecture').then(() => {})],
+  ['privacy', (page) => page.goto('/privacy').then(() => {})],
+  ['terms', (page) => page.goto('/terms').then(() => {})],
+]
+
+test.describe('accessibility: reflow and text spacing', () => {
+  for (const [name, open] of REFLOW_SCREENS) {
+    test(`${name}: 320 px wide, then with text spacing at 320 and 1280`, async ({ page }) => {
+      await prepare(page, 'dark', 'phone')
+      await page.setViewportSize({ width: 320, height: 640 })
+      await open(page)
+      expect(await reflowProblems(page), '320 px').toEqual([])
+      await page.addStyleTag({ content: TEXT_SPACING })
+      expect(await reflowProblems(page), '320 px + text spacing').toEqual([])
+      await page.setViewportSize({ width: 1280, height: 800 })
+      expect(await reflowProblems(page), '1280 px + text spacing').toEqual([])
+    })
+  }
+})
+
+// ---- Live backend (FORGE_LIVE_API): screens whose content only exists with
+// a real backend and a real signed-in user. Run the stack with no LLM key
+// (.claude/skills/run-forge-locally), the frontend with VITE_WS_URL set, then
+//   FORGE_BASE_URL=<vite> FORGE_LIVE_API=<api origin the frontend calls> \
+//   FORGE_LIVE_MONGO=mongodb://localhost:27017/<db>   # optional: seeds a pending high-risk gate
+//   npm run test:e2e -- tests/a11y.spec.ts -g "live backend" --reporter=list
+const LIVE = process.env.FORGE_LIVE_API
+const LIVE_MONGO = process.env.FORGE_LIVE_MONGO
+const LIVE_PASSWORD = 'SuperSecret123!'
+
+/** Mutating API call from a seeding context (its own session and CSRF token, never the page's). */
+async function liveApi(request: APIRequestContext, method: string, path: string, data?: unknown) {
+  const csrf = (await (await request.get(`${LIVE}/auth/csrf-token`)).json()).csrf_token
+  const r = await request.fetch(`${LIVE}${path}`, { method, data, headers: { 'X-CSRF-Token': csrf } })
+  expect(r.ok(), `${method} ${path}: ${r.status()} ${await r.text()}`).toBeTruthy()
+  return r.json()
+}
+
+async function liveUser(page: Page, request: APIRequestContext, seed?: (projectId: string) => Promise<void>) {
+  const email = `a11y-live+${Date.now()}${Math.floor(Math.random() * 1e4)}@example.com`
+  expect((await request.post(`${LIVE}/auth/register`, { data: { email, name: 'Live A11y', password: LIVE_PASSWORD } })).ok()).toBeTruthy()
+  const project = await liveApi(request, 'POST', '/projects/', { name: 'Bakery site', description: 'Storefront for a bakery' })
+  await seed?.(project.id)
+  await page.goto('/login')
+  await page.fill('input[type="email"]', email)
+  await page.fill('input[type="password"]', LIVE_PASSWORD)
+  await page.click('button[type="submit"]')
+  await page.waitForURL(/\/os/)
+  await expect(page.getByLabel('Message Forge')).toBeVisible()
+  return project.id as string
+}
+
+/** A run paused at a pending production-deploy gate (no LLM key means real runs never get that far). */
+function seedPendingGate(projectId: string) {
+  const db = new URL(LIVE_MONGO!)
+  const name = db.pathname.replace(/^\//, '')
+  db.pathname = '/'
+  execFileSync('python3', [
+    '-c',
+    `import sys, uuid, datetime
+from pymongo import MongoClient
+now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+MongoClient(sys.argv[1])[sys.argv[2]].kernel_runs.insert_one({"id": "run_" + uuid.uuid4().hex[:12], "project_id": sys.argv[3],
+  "objective": "Deploy the bakery site to production", "status": "waiting_approval", "created_at": now, "updated_at": now,
+  "approval_gates": [{"gate_id": "gate_" + uuid.uuid4().hex[:8], "gate_name": "production_deploy", "status": "pending",
+  "reason": "Production deploy requested by the release agent", "created_at": now}]})`,
+    db.toString(),
+    name,
+    projectId,
+  ])
+}
+
+const LIVE_CSV = ['region,quarter,revenue,deals', 'North America,Q1,1600000,42', 'Europe,Q1,980000,31', 'Europe,Q2,1105000,35', 'APAC,Q1,640000,22'].join('\n')
+
+test.describe('accessibility: live backend', () => {
+  test.skip(!LIVE, 'set FORGE_LIVE_API to run against a live no-key stack')
+  test.setTimeout(180_000)
+
+  for (const theme of THEMES) {
+    test(`live screens: no-key reply, data.analyze filters, run status, billing, settings lists, error state [${theme}]`, async ({ page, request }) => {
+      await prepare(page, theme, 'desktop')
+      let runId = ''
+      await liveUser(page, request, async (pid) => {
+        // A real kernel run: with no key it fails, which is the state to check.
+        runId = (await liveApi(request, 'POST', `/v1/projects/${pid}/kernel/runs`, { objective: 'Build and deploy the bakery storefront' })).id
+        await liveApi(request, 'POST', '/api-keys/', { name: 'CI deploy key' })
+      })
+      const failures: string[] = []
+      const box = page.getByLabel('Message Forge')
+      const turn = async (prompt: string) => {
+        await box.fill(prompt)
+        await expect(page.getByRole('button', { name: 'Send' })).toBeEnabled()
+        await box.press('Enter')
+        await expect(box).toHaveValue('')
+        await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0, { timeout: 30_000 })
+      }
+      await turn('Tell me a joke')
+      await expect(page.getByText(/No language model is configured/).first()).toBeVisible()
+      failures.push(...(await scanAll(page, `live no-key reply [${theme}]`)))
+
+      await page.locator('input[type="file"]').first().setInputFiles({ name: 'revenue.csv', mimeType: 'text/csv', buffer: Buffer.from(LIVE_CSV) })
+      await turn('Chart revenue by region')
+      const win = page.locator('[data-window-kind="surface"]').last()
+      await expect(win.locator('figure[data-a2ui="Chart"]')).toBeVisible()
+      await win.getByLabel('region', { exact: true }).selectOption('Europe')
+      await expect(win.getByRole('region', { name: /Table with/ }).locator('tbody tr')).toHaveCount(2)
+      failures.push(...(await scanAll(page, `live data.analyze filtered [${theme}]`)))
+
+      await turn(`How's run ${runId} going?`)
+      failures.push(...(await scanAll(page, `live run status [${theme}]`)))
+
+      for (const path of ['/billing', '/settings']) {
+        await page.goto(path)
+        await expect(page.locator(`[data-legacy-route^="${path}"]`).first()).toBeAttached()
+        await page.waitForTimeout(1500)
+        failures.push(...(await scanAll(page, `live ${path} [${theme}]`)))
+      }
+      const settings = page.locator('[data-window-kind="legacy_route"]').filter({ has: page.locator('[data-legacy-route^="/settings"]') })
+      await settings.getByRole('tab', { name: /Developer API Keys/ }).click()
+      await expect(settings.getByText('CI deploy key')).toBeVisible()
+      failures.push(...(await scanAll(page, `live settings api keys [${theme}]`)))
+      await settings.getByRole('tab', { name: /Integrations/ }).click()
+      await page.waitForTimeout(1500)
+      failures.push(...(await scanAll(page, `live settings integrations (webhooks) [${theme}]`)))
+
+      // Error state: the projects request fails.
+      await page.route('**/projects/**', (route) => (route.request().resourceType() === 'fetch' || route.request().resourceType() === 'xhr' ? route.fulfill({ status: 500, json: { detail: 'boom' } }) : route.continue()))
+      await page.goto('/projects')
+      await expect(page.locator('[data-legacy-route^="/projects"]').first()).toBeAttached()
+      await page.waitForTimeout(1500)
+      failures.push(...(await scanAll(page, `live projects error [${theme}]`)))
+      expect(failures).toEqual([])
+    })
+  }
+
+  test('live approval: high-risk gate asks for confirmation; dialog traps focus, Escape declines', async ({ page, request }) => {
+    test.skip(!LIVE_MONGO, 'set FORGE_LIVE_MONGO to seed a pending gate')
+    await prepare(page, 'dark', 'desktop')
+    await liveUser(page, request, async (pid) => seedPendingGate(pid))
+    const box = page.getByLabel('Message Forge')
+    await box.fill('Approve the prod deploy')
+    await box.press('Enter')
+    await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0, { timeout: 30_000 })
+    // Not the sidebar's session button, which is named after the prompt.
+    const approve = page.getByRole('main').getByRole('button', { name: /^Approve(?! the prod deploy)/ }).first()
+    await expect(approve).toBeVisible()
+    expect(await scanAll(page, 'live approval card')).toEqual([])
+    await approve.focus()
+    await page.keyboard.press('Enter')
+    const dialog = page.getByTestId('os-confirm')
+    await expect(dialog).toBeVisible()
+    expect(await scanAll(page, 'live approval confirm dialog')).toEqual([])
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press('Tab')
+      expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true)
+    }
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(approve).toBeFocused()
   })
 })
