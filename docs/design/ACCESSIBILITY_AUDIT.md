@@ -244,6 +244,8 @@ reflow 12. All pass.
 | 51 | Signup (320 px + text spacing) | "Auto-fill test account" pushed off the card. | 1.4.10, 1.4.12 | Moderate | Header wraps |
 | 52 | Docs pages (320 px) | Long inline code and tokens ran off the right edge. | 1.4.10 | Moderate | Markdown wraps anywhere |
 | 53 | Files header | "TypeScript" stat truncated at 320 px. | 1.4.10 | Minor | Wraps |
+| 54 | Kanban (demo mode) | A keyboard (or drag) move called the absent API, then reverted the card with an error toast and lost focus; the second pass passed only while a stray backend answered on :8000. | 2.4.3, 3.2.2 | Moderate | Demo moves stay local, like the board's other demo edits |
+| 55 | Kanban cards | Assignee filter buttons under 24 px tall next to other targets. | 2.5.8 | Serious | 24 px tall |
 
 Moderate axe findings still reported on the live screens (not blocking):
 inline surfaces in the thread put an `h4` right after the page `h1`
