@@ -864,6 +864,84 @@ test.describe('accessibility: third pass (toasts, 3D, survey steps)', () => {
   })
 })
 
+// ---- Reflow (WCAG 1.4.10: 320 CSS px, the width of 1280 px at 400%) and text
+// spacing (1.4.12: the bookmarklet's line/letter/word/paragraph spacing).
+const TEXT_SPACING = '*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}'
+
+/** Page-level horizontal scroll, text pushed off the right edge outside a scroller, text clipped by its own box. */
+async function reflowProblems(page: Page): Promise<string[]> {
+  await page.waitForTimeout(500)
+  return page.evaluate(() => {
+    const out: string[] = []
+    const doc = document.scrollingElement!
+    if (doc.scrollWidth > window.innerWidth + 1) out.push(`page scrolls sideways: ${doc.scrollWidth} > ${window.innerWidth}`)
+    const name = (el: Element) => `${el.tagName.toLowerCase()} "${(el.textContent || '').trim().slice(0, 40)}"`
+    const inScroller = (el: Element) => {
+      for (let a = el.parentElement; a; a = a.parentElement) {
+        const o = getComputedStyle(a).overflowX
+        if ((o === 'auto' || o === 'scroll') && a.scrollWidth > a.clientWidth) return true
+      }
+      return false
+    }
+    for (const el of Array.from(document.querySelectorAll('body *')) as HTMLElement[]) {
+      if (el.closest('.sr-only, [aria-hidden="true"]')) continue
+      const cs = getComputedStyle(el)
+      if (cs.visibility === 'hidden' || cs.display === 'none') continue
+      const ownText = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent!.trim())
+      if (!ownText) continue
+      const r = el.getBoundingClientRect()
+      if (!r.width || !r.height) continue
+      if (r.right > window.innerWidth + 2 && !inScroller(el)) out.push(`off the right edge: ${name(el)}`)
+      const clipX = cs.overflowX === 'hidden' || cs.overflowX === 'clip'
+      const clipY = cs.overflowY === 'hidden' || cs.overflowY === 'clip'
+      if (clipY && el.scrollHeight > el.clientHeight + 2 && !/line-clamp/.test(el.className)) out.push(`clipped vertically: ${name(el)}`)
+      if (clipX && el.scrollWidth > el.clientWidth + 2 && cs.textOverflow !== 'ellipsis') out.push(`clipped horizontally: ${name(el)}`)
+    }
+    return [...new Set(out)]
+  })
+}
+
+const REFLOW_SCREENS: [string, (page: Page) => Promise<void>][] = [
+  ['os home', home],
+  ['os window', async (page) => {
+    await home(page)
+    await ask(page, 'Compare models for coding')
+  }],
+  ['settings window', (page) => legacy(page, '/settings')],
+  ['billing window', (page) => legacy(page, '/billing')],
+  ['command palette', async (page) => {
+    await home(page)
+    await page.keyboard.press('Control+KeyK')
+    await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeVisible()
+  }],
+  ['files dialog', async (page) => {
+    await legacy(page, `${P}/files`)
+    await legacyWin(page).getByRole('button', { name: 'New File', exact: true }).click()
+    await expect(modal(page)).toBeVisible()
+  }],
+  ['login', (page) => page.goto('/login').then(() => {})],
+  ['signup', (page) => page.goto('/signup').then(() => {})],
+  ['docs hub', (page) => page.goto('/docs').then(() => {})],
+  ['doc page', (page) => page.goto('/docs/architecture').then(() => {})],
+  ['privacy', (page) => page.goto('/privacy').then(() => {})],
+  ['terms', (page) => page.goto('/terms').then(() => {})],
+]
+
+test.describe('accessibility: reflow and text spacing', () => {
+  for (const [name, open] of REFLOW_SCREENS) {
+    test(`${name}: 320 px wide, then with text spacing at 320 and 1280`, async ({ page }) => {
+      await prepare(page, 'dark', 'phone')
+      await page.setViewportSize({ width: 320, height: 640 })
+      await open(page)
+      expect(await reflowProblems(page), '320 px').toEqual([])
+      await page.addStyleTag({ content: TEXT_SPACING })
+      expect(await reflowProblems(page), '320 px + text spacing').toEqual([])
+      await page.setViewportSize({ width: 1280, height: 800 })
+      expect(await reflowProblems(page), '1280 px + text spacing').toEqual([])
+    })
+  }
+})
+
 // ---- Live backend (FORGE_LIVE_API): screens whose content only exists with
 // a real backend and a real signed-in user. Run the stack with no LLM key
 // (.claude/skills/run-forge-locally), the frontend with VITE_WS_URL set, then

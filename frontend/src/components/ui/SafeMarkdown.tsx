@@ -101,9 +101,9 @@ export function SafeMarkdown({ source, className, variant = "compact", links = f
     <div
       className={clsx(
         prose
-          ? "space-y-4 break-words text-reading text-muted [&>p]:max-w-[62ch] [&>ul]:max-w-[62ch] [&>ol]:max-w-[62ch]"
+          ? "space-y-4 break-words [overflow-wrap:anywhere] text-reading text-muted [&>p]:max-w-[62ch] [&>ul]:max-w-[62ch] [&>ol]:max-w-[62ch]"
           : variant === "message"
-            ? "space-y-2 break-words text-body leading-relaxed text-ink"
+            ? "space-y-2 break-words [overflow-wrap:anywhere] text-body leading-relaxed text-ink"
             : "space-y-3 text-caption leading-relaxed text-muted",
         className
       )}
