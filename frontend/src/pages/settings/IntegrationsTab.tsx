@@ -271,6 +271,7 @@ export function IntegrationsTab() {
             <input
               type="checkbox"
               checked={autoPr}
+              aria-label="Auto-create Pull Requests"
               onChange={(e) => setAutoPr(e.target.checked)}
               className="h-4 w-4 rounded text-accent focus:ring-accent cursor-pointer"
             />

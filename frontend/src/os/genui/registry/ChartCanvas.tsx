@@ -67,7 +67,12 @@ export default function ChartCanvas({ kind, data, x, series, valueKind = "number
   const tipProps = { ...tooltip, formatter: tip }
   const color = (i: number) => PALETTE[i % PALETTE.length]
   const grid = <CartesianGrid stroke={COLORS.hairline} vertical={false} />
-  const legend = series.length > 1 ? <Legend wrapperStyle={{ fontSize: 12, color: COLORS.muted }} /> : null
+  const legend = series.length > 1 ? <Legend
+        wrapperStyle={{ fontSize: 12 }}
+        // Series colours stay on the swatch; the label is themed ink (the
+        // accent/hue text was 2.5:1 on the light theme).
+        formatter={(value) => <span style={{ color: "rgb(var(--on-surface))" }}>{value}</span>}
+      /> : null
 
   let chart
   switch (kind) {

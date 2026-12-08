@@ -1,6 +1,7 @@
+import { execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
 import { pixelContrast, type IncompleteNode } from './a11y/contrast'
 
 // Accessibility (WCAG 2.2 AA) checks for everything except the landing page.
@@ -45,7 +46,7 @@ let lastIncompleteContrast: IncompleteNode[] = []
 
 async function runAxe(page: Page, label: string, opts: { include?: string } = {}): Promise<AxeViolation[]> {
   // Let entrance animations and lazy chunks settle so contrast is measured on final colours.
-  await page.waitForLoadState('networkidle').catch(() => {})
+  await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {})
   await page.waitForTimeout(400)
   if (!(await page.evaluate(() => 'axe' in window))) await page.addScriptTag({ path: AXE })
   const { violations, incomplete } = (await page.evaluate(async (include) => {
@@ -860,5 +861,147 @@ test.describe('accessibility: third pass (toasts, 3D, survey steps)', () => {
     await expect(architect).toHaveAttribute('aria-pressed', 'true')
     await expect(win.getByRole('region', { name: 'Architect agent details' })).toBeVisible()
     await expect(win.getByRole('status').filter({ hasText: 'Architect agent selected' })).toBeAttached()
+  })
+})
+
+// ---- Live backend (FORGE_LIVE_API): screens whose content only exists with
+// a real backend and a real signed-in user. Run the stack with no LLM key
+// (.claude/skills/run-forge-locally), the frontend with VITE_WS_URL set, then
+//   FORGE_BASE_URL=<vite> FORGE_LIVE_API=<api origin the frontend calls> \
+//   FORGE_LIVE_MONGO=mongodb://localhost:27017/<db>   # optional: seeds a pending high-risk gate
+//   npm run test:e2e -- tests/a11y.spec.ts -g "live backend" --reporter=list
+const LIVE = process.env.FORGE_LIVE_API
+const LIVE_MONGO = process.env.FORGE_LIVE_MONGO
+const LIVE_PASSWORD = 'SuperSecret123!'
+
+/** Mutating API call from a seeding context (its own session and CSRF token, never the page's). */
+async function liveApi(request: APIRequestContext, method: string, path: string, data?: unknown) {
+  const csrf = (await (await request.get(`${LIVE}/auth/csrf-token`)).json()).csrf_token
+  const r = await request.fetch(`${LIVE}${path}`, { method, data, headers: { 'X-CSRF-Token': csrf } })
+  expect(r.ok(), `${method} ${path}: ${r.status()} ${await r.text()}`).toBeTruthy()
+  return r.json()
+}
+
+async function liveUser(page: Page, request: APIRequestContext, seed?: (projectId: string) => Promise<void>) {
+  const email = `a11y-live+${Date.now()}${Math.floor(Math.random() * 1e4)}@example.com`
+  expect((await request.post(`${LIVE}/auth/register`, { data: { email, name: 'Live A11y', password: LIVE_PASSWORD } })).ok()).toBeTruthy()
+  const project = await liveApi(request, 'POST', '/projects/', { name: 'Bakery site', description: 'Storefront for a bakery' })
+  await seed?.(project.id)
+  await page.goto('/login')
+  await page.fill('input[type="email"]', email)
+  await page.fill('input[type="password"]', LIVE_PASSWORD)
+  await page.click('button[type="submit"]')
+  await page.waitForURL(/\/os/)
+  await expect(page.getByLabel('Message Forge')).toBeVisible()
+  return project.id as string
+}
+
+/** A run paused at a pending production-deploy gate (no LLM key means real runs never get that far). */
+function seedPendingGate(projectId: string) {
+  const db = new URL(LIVE_MONGO!)
+  const name = db.pathname.replace(/^\//, '')
+  db.pathname = '/'
+  execFileSync('python3', [
+    '-c',
+    `import sys, uuid, datetime
+from pymongo import MongoClient
+now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+MongoClient(sys.argv[1])[sys.argv[2]].kernel_runs.insert_one({"id": "run_" + uuid.uuid4().hex[:12], "project_id": sys.argv[3],
+  "objective": "Deploy the bakery site to production", "status": "waiting_approval", "created_at": now, "updated_at": now,
+  "approval_gates": [{"gate_id": "gate_" + uuid.uuid4().hex[:8], "gate_name": "production_deploy", "status": "pending",
+  "reason": "Production deploy requested by the release agent", "created_at": now}]})`,
+    db.toString(),
+    name,
+    projectId,
+  ])
+}
+
+const LIVE_CSV = ['region,quarter,revenue,deals', 'North America,Q1,1600000,42', 'Europe,Q1,980000,31', 'Europe,Q2,1105000,35', 'APAC,Q1,640000,22'].join('\n')
+
+test.describe('accessibility: live backend', () => {
+  test.skip(!LIVE, 'set FORGE_LIVE_API to run against a live no-key stack')
+  test.setTimeout(180_000)
+
+  for (const theme of THEMES) {
+    test(`live screens: no-key reply, data.analyze filters, run status, billing, settings lists, error state [${theme}]`, async ({ page, request }) => {
+      await prepare(page, theme, 'desktop')
+      let runId = ''
+      await liveUser(page, request, async (pid) => {
+        // A real kernel run: with no key it fails, which is the state to check.
+        runId = (await liveApi(request, 'POST', `/v1/projects/${pid}/kernel/runs`, { objective: 'Build and deploy the bakery storefront' })).id
+        await liveApi(request, 'POST', '/api-keys/', { name: 'CI deploy key' })
+      })
+      const failures: string[] = []
+      const box = page.getByLabel('Message Forge')
+      const turn = async (prompt: string) => {
+        await box.fill(prompt)
+        await expect(page.getByRole('button', { name: 'Send' })).toBeEnabled()
+        await box.press('Enter')
+        await expect(box).toHaveValue('')
+        await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0, { timeout: 30_000 })
+      }
+      await turn('Tell me a joke')
+      await expect(page.getByText(/No language model is configured/).first()).toBeVisible()
+      failures.push(...(await scanAll(page, `live no-key reply [${theme}]`)))
+
+      await page.locator('input[type="file"]').first().setInputFiles({ name: 'revenue.csv', mimeType: 'text/csv', buffer: Buffer.from(LIVE_CSV) })
+      await turn('Chart revenue by region')
+      const win = page.locator('[data-window-kind="surface"]').last()
+      await expect(win.locator('figure[data-a2ui="Chart"]')).toBeVisible()
+      await win.getByLabel('region', { exact: true }).selectOption('Europe')
+      await expect(win.getByRole('region', { name: /Table with/ }).locator('tbody tr')).toHaveCount(2)
+      failures.push(...(await scanAll(page, `live data.analyze filtered [${theme}]`)))
+
+      await turn(`How's run ${runId} going?`)
+      failures.push(...(await scanAll(page, `live run status [${theme}]`)))
+
+      for (const path of ['/billing', '/settings']) {
+        await page.goto(path)
+        await expect(page.locator(`[data-legacy-route^="${path}"]`).first()).toBeAttached()
+        await page.waitForTimeout(1500)
+        failures.push(...(await scanAll(page, `live ${path} [${theme}]`)))
+      }
+      const settings = page.locator('[data-window-kind="legacy_route"]').filter({ has: page.locator('[data-legacy-route^="/settings"]') })
+      await settings.getByRole('tab', { name: /Developer API Keys/ }).click()
+      await expect(settings.getByText('CI deploy key')).toBeVisible()
+      failures.push(...(await scanAll(page, `live settings api keys [${theme}]`)))
+      await settings.getByRole('tab', { name: /Integrations/ }).click()
+      await page.waitForTimeout(1500)
+      failures.push(...(await scanAll(page, `live settings integrations (webhooks) [${theme}]`)))
+
+      // Error state: the projects request fails.
+      await page.route('**/projects/**', (route) => (route.request().resourceType() === 'fetch' || route.request().resourceType() === 'xhr' ? route.fulfill({ status: 500, json: { detail: 'boom' } }) : route.continue()))
+      await page.goto('/projects')
+      await expect(page.locator('[data-legacy-route^="/projects"]').first()).toBeAttached()
+      await page.waitForTimeout(1500)
+      failures.push(...(await scanAll(page, `live projects error [${theme}]`)))
+      expect(failures).toEqual([])
+    })
+  }
+
+  test('live approval: high-risk gate asks for confirmation; dialog traps focus, Escape declines', async ({ page, request }) => {
+    test.skip(!LIVE_MONGO, 'set FORGE_LIVE_MONGO to seed a pending gate')
+    await prepare(page, 'dark', 'desktop')
+    await liveUser(page, request, async (pid) => seedPendingGate(pid))
+    const box = page.getByLabel('Message Forge')
+    await box.fill('Approve the prod deploy')
+    await box.press('Enter')
+    await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0, { timeout: 30_000 })
+    // Not the sidebar's session button, which is named after the prompt.
+    const approve = page.getByRole('main').getByRole('button', { name: /^Approve(?! the prod deploy)/ }).first()
+    await expect(approve).toBeVisible()
+    expect(await scanAll(page, 'live approval card')).toEqual([])
+    await approve.focus()
+    await page.keyboard.press('Enter')
+    const dialog = page.getByTestId('os-confirm')
+    await expect(dialog).toBeVisible()
+    expect(await scanAll(page, 'live approval confirm dialog')).toEqual([])
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press('Tab')
+      expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true)
+    }
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(approve).toBeFocused()
   })
 })
