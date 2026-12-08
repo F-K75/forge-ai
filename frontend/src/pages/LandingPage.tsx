@@ -12,6 +12,8 @@ import {
 } from "../components/landing/landingContent";
 import { useScrollToHash } from "../components/landing/useLandingHref";
 import { A2UISurface } from "../components/landing/scroll/A2UIPane";
+import { ConfirmDialogHost, requestConfirm } from "../os/shell/ConfirmDialog";
+import type { DispatchHint } from "../os/genui/registry/types";
 import { useCaptures, type CaptureKey } from "../components/landing/scroll/captureAssets";
 import {
   agentsPane,
@@ -143,8 +145,22 @@ export default function LandingPage() {
     };
   }, []);
 
-  const onGate = (name: string) => {
+  const onGate = async (name: string, hint?: DispatchHint) => {
     if (name !== "approve_gate" && name !== "reject_gate") return;
+    // The shell's own rule (os/genui/actions.ts): high or critical risk, or a
+    // destructive action, goes through its confirm dialog first.
+    const risk = hint?.riskLevel ?? null;
+    if (hint?.destructive || risk === "high" || risk === "critical") {
+      const ok = await requestConfirm({
+        surfaceId: "landing-gate",
+        componentId: "gate",
+        actionName: name,
+        label: hint?.label ?? null,
+        riskLevel: risk,
+        context: {},
+      });
+      if (!ok) return;
+    }
     setGate(name === "approve_gate" ? "approved" : "rejected");
     setDecidedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
   };
@@ -359,7 +375,7 @@ export default function LandingPage() {
           <div className="fl-govern__gate" data-sc-reveal="up" data-sc-reveal-at="0.4 0.56">
             <div ref={gateRef} tabIndex={-1} role="group" aria-label="Sample delivery gate and audit log" className="fl-gate">
               <Window title={gate === "waiting" ? "Gate: waiting" : `Gate: ${gate}`}>
-                <A2UISurface surfaceId="landing-gate" components={gateUi} onAction={onGate} />
+                <A2UISurface surfaceId="landing-gate" components={gateUi} onAction={(name, hint) => void onGate(name, hint)} />
               </Window>
             </div>
             {/* Announces the audit log's new entry; empty until a decision, so nothing is read on load. */}
@@ -549,6 +565,8 @@ export default function LandingPage() {
           </div>
         </section>
       </main>
+      {/* The shell's confirm dialog, for the high-risk sample gate. */}
+      <ConfirmDialogHost />
     </div>
   );
 }

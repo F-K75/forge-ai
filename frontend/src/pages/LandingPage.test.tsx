@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { cleanup, render, screen, within, fireEvent } from '@testing-library/react'
+import { cleanup, render, screen, within, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import LandingPage from './LandingPage'
 import { PLANS, FAQS, INTENTS, SKILL_DOMAINS } from '../components/landing/landingContent'
@@ -77,17 +77,28 @@ describe('LandingPage', () => {
     expect(screen.getByText('signup page')).toBeInTheDocument()
   })
 
-  it('runs the real ApprovalCard and writes the decision to the sample audit log', () => {
+  it('runs the real ApprovalCard and writes the decision to the sample audit log', async () => {
     renderPage()
     const gate = screen.getByRole('region', { name: 'Approval: Release to production' })
     expect(screen.getByText('Release is waiting for your sign-off')).toBeInTheDocument()
+    expect(within(gate).getByText('High risk')).toBeInTheDocument()
+    // High risk: the shell's confirm dialog comes first, and Cancel changes nothing.
     fireEvent.click(within(gate).getByRole('button', { name: /Approve/ }))
+    let dialog = await screen.findByRole('alertdialog', { name: 'Approve Release to production?' })
+    expect(dialog).toHaveTextContent('Risk: high.')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(screen.getByRole('region', { name: 'Approval: Release to production' })).toBeInTheDocument()
+    fireEvent.click(within(gate).getByRole('button', { name: /Approve/ }))
+    dialog = await screen.findByRole('alertdialog', { name: 'Approve Release to production?' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Approve Release to production' }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Approval: Release to production' })).toBeNull())
     expect(screen.queryByRole('region', { name: 'Approval: Release to production' })).toBeNull()
     expect(screen.getByText('Approved. Written to the audit log.')).toBeInTheDocument()
     expect(screen.getByText('Sample run. Approve or Reject changes this page only.')).toBeInTheDocument()
     // The decision is announced, and focus does not fall back to <body> when the buttons go.
     expect(screen.getByRole('status')).toHaveTextContent(/^Approved\. Written to the sample audit log/)
-    expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Sample delivery gate and audit log' }))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Sample delivery gate and audit log' })))
   })
 
   it('keeps the billing radio group to one tab stop and moves it with the arrow keys', () => {
@@ -186,8 +197,8 @@ describe('landing sample session', () => {
   })
 
   it('uses a capture only when the manifest lists its file', () => {
-    expect(parseManifest({ assets: [{ file: 'planes/approval-card-dark.webp' }, { file: 'stills/desktop-tiled-windows-dark.webp' }] })).toEqual({
-      'window-approval': '/brand/capture/planes/approval-card-dark.webp',
+    expect(parseManifest({ assets: [{ file: 'planes/approval-card-high-risk-dark.webp' }, { file: 'stills/desktop-tiled-windows-dark.webp' }] })).toEqual({
+      'window-approval': '/brand/capture/planes/approval-card-high-risk-dark.webp',
       'os-home': '/brand/capture/stills/desktop-tiled-windows-dark.webp',
     })
     expect(parseManifest([{ path: '/brand/capture/planes/chart-surface-dark.webp' }])).toEqual({ 'window-diff': '/brand/capture/planes/chart-surface-dark.webp' })

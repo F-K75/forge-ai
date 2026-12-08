@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { A2UIComponent } from "../../../os/contracts";
 import { createRenderContext } from "../../../os/genui/renderContext";
 import { resolveComponent } from "../../../os/genui/registry";
+import type { DispatchHint } from "../../../os/genui/registry/types";
 
 /**
  * Renders sample A2UI components through Forge's real catalog registry (the
@@ -15,7 +16,7 @@ export function A2UISurface({
 }: {
   components: A2UIComponent[];
   surfaceId: string;
-  onAction?: (name: string) => void;
+  onAction?: (name: string, hint?: DispatchHint) => void;
 }) {
   const byId = new Map(components.map((c) => [c.id, c]));
   const renderNode = (id: string, scope: string | null, key: string): ReactNode => {
@@ -27,9 +28,9 @@ export function A2UISurface({
       dataModel: {},
       scope,
       renderChild: renderNode,
-      dispatch: (action) => {
+      dispatch: (action, _binding, _extra, hint) => {
         const name = (action as { event?: { name?: unknown } } | null)?.event?.name;
-        if (typeof name === "string") onAction?.(name);
+        if (typeof name === "string") onAction?.(name, hint);
       },
       write: () => {},
     });

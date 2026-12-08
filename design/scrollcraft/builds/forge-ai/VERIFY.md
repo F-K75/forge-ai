@@ -87,6 +87,38 @@ Act shape: flow > pin > flow > pan > pin > flow > pin. Assemble stage and gatewa
 `data-sc-verify-state` (rounded dock / pane values, route hop); reduced motion declares the
 assembled hold with `data-sc-verify-hold`.
 
+## Live-capture pass (2026-12-08): confirm step in Govern
+
+Two moments were captured against the real stack (see `frontend/public/brand/capture/README.md`,
+"Live captures"). Decisions:
+
+- **High-risk confirm: integrated, in-page, with the product's own component.** The real kernel rates a
+  pre-delivery gate high risk, so the sample gate ("Release to production") now carries `riskLevel:
+  "high"` (it said medium, which understated the product), and Approve / Reject go through the shell's
+  real `ConfirmDialogHost` / `requestConfirm` using the shell's rule (high or critical risk, or a
+  destructive action). It strengthens the act's feeling (control: you are asked twice) without adding
+  scroll, a device or video; nothing appears until the visitor presses a button. The hero's near plane
+  now uses the live `approval-card-high-risk-dark` capture so the hero and the act agree.
+- **Filters re-charting: not integrated; stays in the capture library.** No beat needs it (the journey is
+  build, govern, range, openness, terms), its value is the re-aggregation itself, which a still cannot
+  show and a scrubbed clip is banned by the live-surface grammar, and a live FilterBar in the peak would
+  add a second interaction competing with the assembly.
+
+Re-run at the same three settings (vite on :3951, `/home`):
+
+| Run | Length | Dead scroll | Contrast | Console |
+|---|---|---|---|---|
+| desktop 1440x900 | 11.7vh, 7 acts (flow > pin > flow > pan > pin > flow > pin) | none | all cues clear 4.5:1 | clean |
+| phone 390x844 | 12.7vh | none | all clear | clean |
+| reduced motion 1440x900 | 11.7vh | none | all clear | clean |
+
+axe-core (desktop, phone, reduced; top / mid / bottom, plus with the dialog open and after confirming):
+0 violations everywhere. Keyboard, all three runs: Enter on Approve opens the dialog with focus on
+Cancel; Tab cycles Cancel, confirm, Cancel (trapped); Escape closes it with nothing decided and focus
+back on Approve; confirming writes the sample audit entry, the status line announces it, and focus lands
+on the gate group. Contact sheets `lab/sheet-{shots,mobile,reduced}.webp` replaced; `sheet-compact`
+(1280x800) is from the previous pass.
+
 ## Superseded findings
 
 1. Run 1 (placeholders): CONTRAST FAIL 2.31:1 on the assemble status line ("Windows assembled

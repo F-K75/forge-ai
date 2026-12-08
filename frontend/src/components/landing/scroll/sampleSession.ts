@@ -132,7 +132,8 @@ export function gateComponents(state: GateState, decidedAt: string | null): A2UI
       gateId: "delivery",
       gateName: "Release to production",
       reason: "Delivery gate is on for this project. Nothing ships until you decide.",
-      riskLevel: "medium",
+      // The product rates its pre-delivery gate high risk (governance.approvals), so Approve asks to confirm.
+      riskLevel: "high",
       approve: { event: { name: "approve_gate" } },
       reject: { event: { name: "reject_gate" } },
     },
