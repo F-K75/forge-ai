@@ -1,6 +1,7 @@
 import { appendFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { test, expect, type Page } from '@playwright/test'
+import { pixelContrast, type IncompleteNode } from './a11y/contrast'
 
 // Accessibility (WCAG 2.2 AA) checks for everything except the landing page.
 // Runs axe-core in the browser on each key screen in dark, light and
@@ -39,19 +40,24 @@ interface AxeViolation {
   nodes: { target: string[]; failureSummary?: string }[]
 }
 
+/** Last scan's `color-contrast` nodes that axe could not decide (see `./a11y/contrast.ts`). */
+let lastIncompleteContrast: IncompleteNode[] = []
+
 async function runAxe(page: Page, label: string, opts: { include?: string } = {}): Promise<AxeViolation[]> {
   // Let entrance animations and lazy chunks settle so contrast is measured on final colours.
   await page.waitForLoadState('networkidle').catch(() => {})
   await page.waitForTimeout(400)
   if (!(await page.evaluate(() => 'axe' in window))) await page.addScriptTag({ path: AXE })
-  const violations = (await page.evaluate(async (include) => {
-    const axe = (window as unknown as { axe: { run: (ctx: unknown, o: unknown) => Promise<{ violations: unknown[] }> } }).axe
+  const { violations, incomplete } = (await page.evaluate(async (include) => {
+    type R = { id: string; nodes: unknown[] }
+    const axe = (window as unknown as { axe: { run: (ctx: unknown, o: unknown) => Promise<{ violations: R[]; incomplete: R[] }> } }).axe
     const res = await axe.run(include ? { include: [include] } : document, {
       runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] },
-      resultTypes: ['violations'],
+      resultTypes: ['violations', 'incomplete'],
     })
-    return res.violations
-  }, opts.include ?? null)) as AxeViolation[]
+    return { violations: res.violations, incomplete: res.incomplete.find((r) => r.id === 'color-contrast')?.nodes ?? [] }
+  }, opts.include ?? null)) as { violations: AxeViolation[]; incomplete: IncompleteNode[] }
+  lastIncompleteContrast = incomplete
   const report = process.env.A11Y_REPORT
   if (report) {
     for (const v of violations) {
@@ -62,6 +68,20 @@ async function runAxe(page: Page, label: string, opts: { include?: string } = {}
     }
   }
   return violations
+}
+
+/**
+ * Measures the text axe left "incomplete" on colour contrast against the
+ * rendered pixels behind it; returns the failures as readable lines.
+ */
+async function measuredContrastFailures(page: Page, label: string): Promise<string[]> {
+  const res = await pixelContrast(page, lastIncompleteContrast)
+  const report = process.env.A11Y_REPORT
+  if (report) {
+    for (const c of res.checked) appendFileSync(report, JSON.stringify({ screen: label, id: 'pixel-contrast', ...c, pass: c.ratio >= c.required }) + '\n')
+    for (const s of res.skipped) appendFileSync(report, JSON.stringify({ screen: label, id: 'pixel-contrast-skipped', ...s }) + '\n')
+  }
+  return res.failures.map((f) => `${f.ratio}:1 < ${f.required}:1 "${f.text}" fg ${f.fg} on ${f.bg} (${f.reason}) -> ${f.target}`)
 }
 
 function blocking(violations: AxeViolation[]) {
@@ -387,6 +407,13 @@ SCREENS.push(
   { name: 'page files', open: (page) => legacy(page, `${P}/files`) },
   { name: 'page launch', open: (page) => legacy(page, '/launch') },
   {
+    name: 'page 3d studio',
+    open: async (page) => {
+      await legacy(page, '/studio-3d')
+      await expect(legacyWin(page).getByRole('img', { name: /3D/ })).toBeVisible()
+    },
+  },
+  {
     name: 'page onboarding',
     open: async (page) => {
       await page.goto('/onboarding')
@@ -402,12 +429,38 @@ test.describe('accessibility: axe (WCAG 2.2 AA)', () => {
         test(`${screen.name} [${theme}, ${viewport}]`, async ({ page }) => {
           await prepare(page, theme, viewport)
           await screen.open(page, theme)
-          const violations = await runAxe(page, `${screen.name} [${theme}, ${viewport}]`)
+          const label = `${screen.name} [${theme}, ${viewport}]`
+          const violations = await runAxe(page, label)
           expect(blocking(violations), 'serious/critical axe violations').toEqual([])
+          expect(await measuredContrastFailures(page, label), 'contrast measured on rendered pixels (axe incomplete)').toEqual([])
         })
       }
     }
   }
+})
+
+test.describe('accessibility: pixel contrast helper', () => {
+  // The helper must catch what axe leaves "incomplete": text over a gradient
+  // and over backdrop-filter glass. One fixture fails, its scrimmed twin passes.
+  test('flags low contrast over a gradient and glass, passes the scrimmed version', async ({ page }) => {
+    await page.setViewportSize(VIEWPORTS.desktop)
+    await page.setContent(`
+      <main style="font: 16px sans-serif; margin: 0">
+        <div style="width: 320px; background: linear-gradient(90deg, #111 0%, #eee 100%); padding: 20px">
+          <p id="bad-gradient" style="color: #fff; margin: 0">White text over a dark-to-light gradient</p>
+          <p id="good-gradient" style="color: #fff; margin: 8px 0 0"><span style="background: rgb(0 0 0 / 0.72); padding: 2px 4px">Same text on a scrim</span></p>
+        </div>
+        <div style="position: relative; height: 80px; background: url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2220%22 height=%2220%22><rect width=%2210%22 height=%2220%22 fill=%22%23fafafa%22/><rect x=%2210%22 width=%2210%22 height=%2220%22 fill=%22%23777%22/></svg>')">
+          <p id="bad-glass" style="position: absolute; inset: 20px; margin: 0; color: #888; backdrop-filter: blur(2px)">Grey text on frosted glass</p>
+        </div>
+      </main>`)
+    await runAxe(page, 'pixel contrast fixture')
+    const res = await pixelContrast(page, lastIncompleteContrast)
+    const failed = res.failures.map((f) => f.target)
+    expect(failed).toEqual(expect.arrayContaining(['#bad-gradient', '#bad-glass']))
+    expect(failed).not.toContain('#good-gradient > span')
+    expect(failed).not.toContain('#good-gradient')
+  })
 })
 
 // --------------------------------------------------------------------------- keyboard walkthroughs

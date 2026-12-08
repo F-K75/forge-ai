@@ -432,7 +432,7 @@ export default function FlowPage({ embedded: embeddedProp }: { embedded?: boolea
                 <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-accent">
                   Orchestration Engine
                 </span>
-                <span className="text-border">·</span>
+                <span className="text-faint" aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted">
                   <span className="h-1.5 w-1.5 rounded-full bg-ok" />
                   17 specialists online

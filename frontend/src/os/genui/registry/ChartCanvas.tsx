@@ -33,7 +33,15 @@ export interface ChartCanvasProps {
 }
 
 const PALETTE = [COLORS.accent, ...HUE_CYCLE]
-const axis = { stroke: COLORS.faint, fontSize: 11, tickLine: false, axisLine: false }
+// Tick labels are text: themed muted ink (4.5:1 in every theme), not the
+// fixed dark-theme faint hex, which is 3.4:1 on the light theme's white.
+const axis = {
+  stroke: COLORS.faint,
+  fontSize: 11,
+  tickLine: false,
+  axisLine: false,
+  tick: { style: { fill: "rgb(var(--on-surface-variant))" } },
+}
 const tooltip = {
   contentStyle: { background: COLORS.panelAlt, border: `1px solid ${COLORS.hairline}`, borderRadius: 10, fontSize: 12 },
   labelStyle: { color: COLORS.muted },

@@ -668,7 +668,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                 <button
                   id="validation-summary-tab-btn"
                   type="button"
-                  onClick={() => setViewMode('summary')}
+                  onClick={() => setViewMode('summary')} aria-pressed={viewMode === 'summary'}
                   className={`h-7 px-2.5 text-xs font-medium rounded-pill transition-all flex items-center gap-1.5 cursor-pointer ${
                     viewMode === 'summary'
                       ? 'bg-ink/10 text-ink font-semibold shadow-xs'
@@ -923,7 +923,8 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
               <div className="p-3 rounded-2xl bg-panel border border-border space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-0.5 rounded-full bg-ink text-on-ink font-semibold text-xs">
+                    {/* Announced when Next/Previous or a step tile changes the question. */}
+                    <span role="status" className="px-2.5 py-0.5 rounded-full bg-ink text-on-ink font-semibold text-xs">
                       Question {currentStepNumber} of {totalCount}
                     </span>
                     <span className="text-muted font-medium">
@@ -946,6 +947,7 @@ export const RequirementsSurvey: React.FC<RequirementsSurveyProps> = ({
                         key={q.id}
                         type="button"
                         onClick={() => setCurrentStepIndex(idx)}
+                        aria-current={isCurrent ? "step" : undefined}
                         className={`px-2 py-1.5 rounded-xl border text-left transition-all flex items-center justify-between gap-1.5 cursor-pointer ${
                           isCurrent
                             ? 'bg-[rgb(var(--md-sys-color-primary))] text-[rgb(var(--md-sys-color-on-primary))] border-[rgb(var(--md-sys-color-primary))] shadow-xs scale-[1.02]'

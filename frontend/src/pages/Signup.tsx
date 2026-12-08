@@ -232,8 +232,8 @@ export default function Signup() {
                 </div>
               ) : (
                 <>
-                  <div className="mb-5 flex items-start justify-between gap-3">
-                    <div>
+                  <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-[1_1_12rem]">
                       <h1 id="signup-heading" className="font-display text-2xl font-semibold tracking-tight text-ink">
                         Create your account
                       </h1>

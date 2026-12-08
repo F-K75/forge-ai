@@ -56,7 +56,7 @@ function renderInline(text: string, keyPrefix: string, opts: InlineOptions): Rea
     const key = `${keyPrefix}-${n++}`
     if (tok.startsWith("`")) {
       out.push(
-        <code key={key} className="rounded-xs bg-ink/[0.06] px-1 py-px font-mono text-[0.92em] text-ink">
+        <code key={key} className="rounded-xs bg-ink/[0.06] px-1 py-px font-mono text-[0.92em] text-ink [overflow-wrap:anywhere]">
           {tok.slice(1, -1)}
         </code>
       )

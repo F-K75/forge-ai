@@ -716,7 +716,7 @@ export default function FilesPage() {
               </span>
               <span className="font-mono text-[11px] text-muted">TS 5.4</span>
             </div>
-            <p className="font-display text-2xl font-semibold text-ink truncate">
+            <p className="font-display text-2xl font-semibold text-ink [overflow-wrap:anywhere]">
               TypeScript
             </p>
             <p className="text-xs text-muted">Monaco LS syntax checking</p>
