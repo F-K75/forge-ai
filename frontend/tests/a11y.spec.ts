@@ -733,3 +733,132 @@ test.describe('accessibility: keyboard (pages)', () => {
     await dialogRoundTrip(page, win.getByRole('button', { name: 'Publish Starter' }), page.getByRole('dialog', { name: 'Publish Community Starter' }))
   })
 })
+
+// ---- Third pass: states the earlier passes never opened.
+
+/** axe (serious/critical) plus measured contrast; returns readable failures. */
+async function scanAll(page: Page, label: string): Promise<string[]> {
+  return [...blocking(await runAxe(page, label)), ...(await measuredContrastFailures(page, label))]
+}
+
+// The survey's questions come from an LLM endpoint the demo server does not
+// have, so earlier passes only ever saw an empty wizard. Serve six questions
+// (one per category, single choice, multiple choice and free text).
+const SURVEY_QUESTIONS = [
+  ['Target Audience & User Roles', 'Who are the primary users?', ['Patients', 'Clinicians', 'Clinic admins'], true],
+  ['MVP Scope & Core Workflows', 'Which workflows ship in the MVP?', ['Video visits', 'Booking', 'Prescriptions'], true],
+  ['Tech Stack & Architecture', 'Which stack should we use?', ['React + FastAPI + Postgres', 'Next.js + Node', 'React Native + Go'], false],
+  ['Third-Party Integrations & APIs', 'Which integrations are required?', ['Stripe billing', 'Twilio video', 'EHR (FHIR)'], true],
+  ['Security, Compliance & SLAs', 'Which compliance regimes apply?', ['HIPAA', 'SOC 2', 'GDPR'], true],
+  ['Timeline, Sprint Cadence & Business Model', 'Anything else about the launch timeline?', [], false],
+] as const
+
+async function serveSurveyQuestions(page: Page) {
+  await page.route('**/api/gemini/clarify-initiative', (route) =>
+    route.fulfill({
+      json: {
+        product_summary: 'Telehealth portal',
+        inferred_domain: 'Healthcare',
+        questions: SURVEY_QUESTIONS.map(([category, question, options, multi], i) => ({
+          id: `q${i + 1}`,
+          category,
+          question,
+          why_needed: 'Shapes the architecture and the first sprint.',
+          placeholder: 'Type an answer',
+          options,
+          allow_multiple: multi,
+        })),
+      },
+    }),
+  )
+}
+
+test.describe('accessibility: third pass (toasts, 3D, survey steps)', () => {
+  for (const viewport of ['desktop', 'phone'] as ViewportName[]) {
+    for (const theme of THEMES) {
+      test(`toast notification [${theme}, ${viewport}]`, async ({ page }) => {
+        await prepare(page, theme, viewport)
+        await legacy(page, '/billing')
+        await legacyWin(page).locator('#btn-select-plan-free').click()
+        // Demo mode has no billing API: the request fails and an error toast appears.
+        const toast = page.getByRole('alert').filter({ hasText: "Couldn't change your plan" })
+        await expect(toast).toBeVisible()
+        // Focus inside the stack pauses its timer while the scan runs.
+        await page.getByRole('button', { name: 'Dismiss notification' }).focus()
+        expect(await scanAll(page, `toast [${theme}, ${viewport}]`)).toEqual([])
+      })
+
+      test(`survey: every wizard step, all questions, summary [${theme}, ${viewport}]`, async ({ page }) => {
+        test.setTimeout(240_000)
+        await prepare(page, theme, viewport)
+        await serveSurveyQuestions(page)
+        await legacy(page, INIT)
+        await legacyWin(page).getByRole('button', { name: /Survey & Architecture/ }).click()
+        const dlg = page.getByRole('dialog', { name: 'Requirements survey' })
+        await expect(dlg).toBeVisible()
+        await expect(dlg.getByRole('button', { name: `All (${SURVEY_QUESTIONS.length})` })).toBeVisible()
+        await dlg.getByRole('button', { name: /Step-by-Step/ }).click()
+        const failures: string[] = []
+        for (let step = 1; step <= 25; step++) {
+          await expect(dlg.getByRole('status').filter({ hasText: /^Question \d+ of \d+$/ })).toHaveText(new RegExp(`^Question ${step} of`))
+          failures.push(...(await scanAll(page, `survey step ${step} [${theme}, ${viewport}]`)))
+          const next = dlg.getByRole('button', { name: 'Next', exact: true })
+          if (!(await next.count())) break
+          await next.click()
+        }
+        await dlg.getByRole('button', { name: 'Review Validation Summary' }).first().click()
+        failures.push(...(await scanAll(page, `survey summary [${theme}, ${viewport}]`)))
+        await dlg.getByRole('button', { name: /^All \(\d+\)$/ }).click()
+        failures.push(...(await scanAll(page, `survey all questions [${theme}, ${viewport}]`)))
+        expect(failures).toEqual([])
+      })
+    }
+  }
+
+  test('toast: focus is not stolen; Dismiss works from the keyboard', async ({ page }) => {
+    await prepare(page, 'dark', 'desktop')
+    await legacy(page, '/billing')
+    const plan = legacyWin(page).locator('#btn-select-plan-free')
+    await plan.focus()
+    await page.keyboard.press('Enter')
+    const toast = page.getByRole('alert').filter({ hasText: "Couldn't change your plan" })
+    await expect(toast).toBeVisible()
+    await expect(toast).toHaveAttribute('aria-live', 'assertive')
+    expect(await page.evaluate(() => !!document.activeElement?.closest('[role="alert"], [role="status"]'))).toBe(false)
+    await page.getByRole('button', { name: 'Dismiss notification' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(toast).toHaveCount(0)
+  })
+
+  test('3D studio: named viewport with a text summary, keyboard orbit, scoped H shortcut, motion paused', async ({ page }) => {
+    await prepare(page, 'dark', 'desktop')
+    await legacy(page, '/studio-3d')
+    const win = legacyWin(page)
+    const viewport = win.getByRole('img', { name: 'Interactive 3D Forge Multi-Agent Core' })
+    await expect(viewport).toBeVisible()
+    // Text alternative: the description lists every agent node and the keys.
+    await expect(viewport).toHaveAccessibleDescription(/Architect \(System Topology.*Arrow keys rotate/)
+    // Reduced motion: continuous motion starts paused.
+    await expect(win.getByRole('button', { name: 'Motion Paused' })).toBeVisible()
+    // Typing H elsewhere does not toggle the controls (WCAG 2.1.4).
+    await page.getByLabel('Message Forge').focus()
+    await page.keyboard.press('h')
+    await expect(win.getByRole('button', { name: 'Hide 3D controls' })).toBeVisible()
+    // Arrow keys orbit the camera: the rendered frame changes.
+    await viewport.focus()
+    await page.waitForTimeout(400)
+    const before = await viewport.screenshot()
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('ArrowLeft')
+    await page.waitForTimeout(600)
+    expect((await viewport.screenshot()).equals(before)).toBe(false)
+    await page.keyboard.press('h')
+    await expect(win.getByRole('button', { name: /Show 3D Controls/ })).toBeVisible()
+    // The non-3D equivalent: the node list selects agents and announces them.
+    const architect = win.getByRole('complementary', { name: 'Specialist Agent Nodes' }).getByRole('button', { name: /^Architect/ })
+    await architect.click()
+    await expect(architect).toHaveAttribute('aria-pressed', 'true')
+    await expect(win.getByRole('region', { name: 'Architect agent details' })).toBeVisible()
+    await expect(win.getByRole('status').filter({ hasText: 'Architect agent selected' })).toBeAttached()
+  })
+})

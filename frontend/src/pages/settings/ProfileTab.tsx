@@ -137,17 +137,17 @@ export function ProfileTab() {
 
         {/* User identifier copy row */}
         <div className="pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2 text-muted font-mono">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-muted font-mono">
             <Shield size={13} className="text-accent" />
             <span>Workspace Account ID:</span>
-            <code className="font-mono text-ink bg-panel-alt px-2 py-0.5 rounded-md border border-border font-medium">
+            <code className="font-mono break-all text-ink bg-panel-alt px-2 py-0.5 rounded-md border border-border font-medium">
               {user?.id || "usr_forge_default"}
             </code>
           </div>
           <ClipboardCopyButton
             text={user?.id || "usr_forge_default"}
             successMessage="User ID copied"
-            className="rounded-lg border border-border bg-panel-alt text-ink font-medium text-xs py-1 px-2.5 h-7 hover:border-accent/50 transition-colors self-start sm:self-auto"
+            className="rounded-lg border border-border bg-panel-alt text-ink font-medium text-xs py-1 px-2.5 min-h-7 shrink-0 whitespace-nowrap hover:border-accent/50 transition-colors self-start sm:self-auto"
           />
         </div>
       </div>
