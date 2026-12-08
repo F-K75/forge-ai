@@ -490,7 +490,6 @@ export function ForgeScene3D({
   };
 
   return (
-    // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- scoped 'H' shortcut for the controls inside
     <div
       ref={rootRef}
       onKeyDown={onRootKeyDown}
@@ -501,6 +500,7 @@ export function ForgeScene3D({
       {/* Dedicated empty mount div — Three.js owns its child canvas exclusively.
           Focusable so the scene can be orbited from the keyboard; described by
           a text summary of what the model shows. */}
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- a focusable 3D viewport: arrow keys orbit it */}
       <div
         ref={canvasMountRef}
         className="absolute inset-0 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-blue-400"

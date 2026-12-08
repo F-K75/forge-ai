@@ -3,7 +3,7 @@
 | Spec | Needs |
 | --- | --- |
 | `os-shell.spec.ts` | Demo mode only: the Vite dev server (the shell's in-browser fake backend). |
-| `a11y.spec.ts` | Demo mode only. axe (WCAG 2.2 AA) on the shell, A2UI gallery (`tests/a11y/gallery.html`), legacy pages and their dialogs, auth and public pages, plus keyboard walkthroughs (528 scans; use `--workers=4`). See `docs/design/ACCESSIBILITY_AUDIT.md`. |
+| `a11y.spec.ts` | Demo mode (the Vite dev server). axe (WCAG 2.2 AA) plus pixel-measured contrast for what axe leaves "incomplete" (`tests/a11y/contrast.ts`) on the shell, A2UI gallery (`tests/a11y/gallery.html`), legacy pages and their dialogs, auth and public pages, toasts, the 3D studio, every survey step; keyboard walkthroughs; reflow at 320 px and text spacing (use `--workers=4`). The `live backend` section runs only with `FORGE_LIVE_API` (and `FORGE_LIVE_MONGO` for the seeded gate) against the live stack. See `docs/design/ACCESSIBILITY_AUDIT.md`. |
 | `os-live.spec.ts` | The live stack (backend + Mongo + Redis), see the `run-forge-locally` skill. |
 | `smoke-e2e.spec.ts`, `initiatives.spec.ts` | The live stack. |
 

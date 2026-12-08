@@ -178,6 +178,93 @@ The decorative card-level click handlers remain pointer conveniences
 (eslint `jsx-a11y/click-events-have-key-events` warnings) with a keyboard
 equivalent inside each card.
 
+## Third pass (December 2026): measured contrast, unopened states, live backend, reflow
+
+Closes the gaps the second pass listed. Same harness and conventions
+(`frontend/tests/a11y.spec.ts`, dark / light / high-contrast, 1440x900 and
+390x844, reduced motion, fail on serious/critical), plus:
+
+**Measured contrast for axe "incomplete" (`frontend/tests/a11y/contrast.ts`).**
+Every axe scan now also collects the `color-contrast` nodes axe could not
+decide (text over gradients, `backdrop-filter` glass, images, overlapping
+fills, translucent text, SVG chart text). For each one the helper scrolls the
+node into view, screenshots the boxes its text occupies twice (text on, then
+all text made transparent with transitions frozen), keeps only the pixels the
+glyphs cover (grown by 1 px) and only where the node is the topmost hit
+(a sticky header or scrim over part of the text is not "background"),
+composites the text colour (with its opacity) over each of those background
+pixels and takes the 2nd-percentile ratio: the brightest background pixel for
+light text, the darkest for dark text. Thresholds are WCAG 1.4.3 (4.5:1,
+3:1 for large text). Nodes covered by another layer (behind a modal, under a
+phone window) and disabled/inert controls are skipped. A fixture test proves
+it fails white text on a dark-to-light gradient and grey text on frosted
+glass, and passes the scrimmed twin. It runs on every screen of the axe suite
+(all themes and viewports) and on the new third-pass scans.
+
+**New scans and walkthroughs.**
+
+| Area | What runs |
+| --- | --- |
+| Toasts | `react-hot-toast` stack on a real failure (billing plan change), all themes and viewports; keyboard: focus stays on the trigger, Dismiss reachable and works with Enter/Escape. Component test `src/components/ui/AppToaster.test.tsx` (status vs alert, focus, Dismiss, loading toast) |
+| 3D studio (`/studio-3d`, `ForgeScene3D`, also used by Flow's 3D view and Launch) | axe + measured contrast, all themes/viewports; keyboard: accessible name and description, arrow-key orbit changes the frame, `H` only inside the scene, motion paused under reduced motion, node list selects and announces agents |
+| Requirements survey | every wizard step (the questions come from an LLM endpoint the demo server lacks, so tests serve six), the validation summary and the all-questions view, all themes/viewports |
+| Live backend (`FORGE_LIVE_API`, optional `FORGE_LIVE_MONGO`) | real signed-in user on a no-key stack: no-key reply (error state), CSV `data.analyze` surface with its filter applied, a real kernel run's status (failed, as runs do without a key), billing with real plans, settings API keys (seeded key) and integrations/webhooks (empty), projects error state (500), and a seeded high-risk gate: approval card, confirm dialog, focus trap, Escape restores focus. All three themes |
+| Reflow / text spacing | OS home, a window, settings and billing windows, the palette, a page dialog, login, signup, docs hub, a doc page, privacy, terms: at 320x640, then with the text-spacing bookmarklet styles at 320 and 1280 px. Fails on sideways page scroll, text off the right edge outside a scroller, or text clipped by its own box |
+
+### Results (third pass)
+
+Measured contrast, first full run (528 axe scans): 1,558 nodes measured,
+233 failures on 25 screens; after the fixes and the helper refinements below,
+0. Most "failures" of the first helper version were its own artefacts
+(borders in the line box, smooth-scroll timing); the glyph mask and the
+visibility mask removed those, and what remained were real defects, listed
+here. New scans: toasts 6, survey 6 walks (6 steps + summary + all
+questions each), 3D 6, live 3 runs of 8 screens + the approval walk,
+reflow 12. All pass.
+
+| # | Where | Issue | WCAG | Severity | Before → after |
+| --- | --- | --- | --- | --- | --- |
+| 34 | Reviews mode switch, initiative copilot / survey "Play Audio Briefing", survey voice input, survey footer buttons, settings "Copy", Flow KPI "Active" | Fixed-height pills (`h-7`/`h-8`/`h-10`) with text that wraps on narrow screens: the second line spilled outside the pill onto the page (dark text on the dark page, 1.0-2.1:1). Found only by measuring pixels. | 1.4.3, 1.4.12 | Serious | `min-h-*` + padding, `whitespace-nowrap` on tab pills, KPI row wraps |
+| 35 | A2UI charts (light theme) | Axis tick labels in the fixed dark-theme faint hex (3.4:1 on white); legend labels in series colours (2.5:1). | 1.4.3 | Serious | Ticks and legend labels in themed ink (`ChartCanvas.tsx`) |
+| 36 | Survey neural graph | Node labels overlapping the node fills, info-blue / amber text on light (1.1-2.2:1), 5 px text on phones; nodes clickable with the mouse only. | 1.4.3, 2.1.1, 4.1.2 | Serious | Labels below the nodes in themed ink, graph scrolls sideways at a readable size, nodes are named `aria-pressed` buttons with Enter/Space and a focus ring |
+| 37 | Survey (phone) | The survey overlay rendered inside the OS window's stacking context, under the shell header: its toolbar (view modes, close) could not be clicked or seen. | 2.4.11, 2.1.1 | Critical | Portalled to `<body>` |
+| 38 | Survey options | Selected option: solid amber card with ink/muted text (1.4-3.2:1); option cards were click-only `div`s. | 1.4.3, 2.1.1 | Serious | Tinted selection with a ring; the option title is an `aria-pressed` button |
+| 39 | Survey summary / all questions | Answers on `bg-ink/40` (mid-grey, 1.9-3.0:1); `opacity-70` 9 px hints; "Reset to Recommended" 23 px target. | 1.4.3, 2.5.8 | Serious | `bg-panel-alt`, no opacity on text, 24 px target |
+| 40 | Survey wizard | Step changes were silent; tiles did not mark the current step; Summary tab had no pressed state. | 4.1.3, 4.1.2 | Moderate | "Question N of M" is `role=status`, tiles `aria-current="step"`, Summary `aria-pressed` |
+| 41 | High-contrast theme glass (`bg-glass` pills, e.g. "Demo workspace") | HC inherited the light theme's white glass under white text (2.75:1). | 1.4.3 | Serious | Near-opaque dark glass in HC (`index.css`) |
+| 42 | Command Center run swatches | Project initial on the atmospheric gradient (2.8-3.5:1, light). | 1.4.3 | Serious | Scrim behind the initial |
+| 43 | Onboarding stepper | Pending step numbers in faint on border fill (1.2-4.4:1). | 1.4.3 | Serious | Muted on panel with a border |
+| 44 | Flow header | Separator dot in border colour (1.3:1). | 1.4.3 | Minor | Faint, `aria-hidden` |
+| 45 | Toasts | Errors announced politely like successes; no way to dismiss from the keyboard; 2 s success toasts. | 4.1.3, 2.1.1, 2.2.1 | Serious | `AppToaster`: errors `role=alert`, Dismiss button (Enter/Escape), timers pause on hover and while focus is inside, 5 s / 8 s |
+| 46 | 3D studio / `ForgeScene3D` | Canvas had a name but no text alternative and was not focusable; orbit by drag only; page-wide single-key `H` shortcut fired while typing; "Motion Paused" still rotated and wobbled; reduced motion ignored; node list hidden on phones (only the 3D view); no selected state; "Workspace" button text on its own colour (1.1:1). | 1.1.1, 2.1.1, 2.1.4, 2.2.2, 2.3.3, 4.1.2, 1.4.3 | Serious | Focusable viewport with a description listing every node and the keys; arrows orbit, +/- zoom, Home resets; `H` only inside the scene; paused means still; paused by default and instant preset moves under reduced motion; node list shown on phones below the scene with `aria-pressed`, selection announced; details card is a named region; contrast fixed |
+| 47 | OS side panel (live run status) | Scrollable panel with no focusable content. | 2.1.1 | Serious | Panel tabpanels `tabIndex=0` (ARIA tabs pattern) |
+| 48 | Settings integrations (live) | "Auto-create Pull Requests" checkbox without a name. | 4.1.2 | Critical | Labelled |
+| 49 | Settings window (narrow window / 320 px) | Header badge and description and the profile badge clipped by the window; footer text overlapping its bar. | 1.4.10, 1.4.12 | Serious | Wrapping header, profile card and footer (`SettingsPage.tsx`, `ProfileTab.tsx`) |
+| 50 | Command palette (320 px, text spacing) | Option labels truncated with an ellipsis (content lost). | 1.4.10, 1.4.12 | Moderate | Labels wrap |
+| 51 | Signup (320 px + text spacing) | "Auto-fill test account" pushed off the card. | 1.4.10, 1.4.12 | Moderate | Header wraps |
+| 52 | Docs pages (320 px) | Long inline code and tokens ran off the right edge. | 1.4.10 | Moderate | Markdown wraps anywhere |
+| 53 | Files header | "TypeScript" stat truncated at 320 px. | 1.4.10 | Minor | Wraps |
+
+Moderate axe findings still reported on the live screens (not blocking):
+inline surfaces in the thread put an `h4` right after the page `h1`
+(`heading-order`), and a surface shown inline and in the side panel has two
+landmarks with the same name (`landmark-unique`).
+
+### Running the third-pass parts
+
+```bash
+cd frontend
+npx vite --port 3802 --strictPort &
+FORGE_BASE_URL=http://localhost:3802 npm run test:e2e -- tests/a11y.spec.ts --workers=4 --reporter=list
+# live section (stack per .claude/skills/run-forge-locally; ALLOWED_ORIGINS must list the Vite origin):
+FORGE_BASE_URL=http://localhost:5199 FORGE_LIVE_API=http://localhost:8100 \
+  FORGE_LIVE_MONGO=mongodb://localhost:27117/forge \
+  npm run test:e2e -- tests/a11y.spec.ts -g "live backend" --reporter=list
+```
+
+`FORGE_LIVE_MONGO` is the database the backend uses (its name, not the one in
+`MONGODB_URL`'s path, if they differ: the app reads `forge`).
+
 ## Not covered
 
 - **Real screen readers.** VoiceOver, NVDA, JAWS and TalkBack cannot be run in
@@ -185,23 +272,31 @@ equivalent inside each card.
   combobox/menu patterns, reading order inside windows) were verified from the
   DOM and accessibility tree only, not by listening. A manual pass with
   VoiceOver (Safari) and NVDA (Firefox/Chrome) is still needed.
-- **Colour contrast axe could not decide.** Text over gradients,
-  `backdrop-blur` glass and absolutely positioned fills is reported by axe as
-  "incomplete", not as a violation. Only the Heatmap case was checked by hand.
-- **Zoom/reflow and text spacing** (1.4.4, 1.4.10, 1.4.12) beyond the 390 px
-  viewport, Windows High Contrast / forced-colors mode, and speech input.
+- **Contrast the pixel check cannot judge:** gradient-filled text
+  (`background-clip: text`, skipped and listed), text inside iframes or shadow
+  roots, text that only appears on hover, and colour over moving content (the
+  3D scene is measured on one frame, with motion paused). Non-text contrast
+  (1.4.11: icons, focus rings, chart marks) is still checked by hand only.
+- **Zoom:** 1.4.4 browser text-only zoom to 200 %, 320 px at heights below
+  640 px (1280x1024 at 400 % is 320x256: the OS shell keeps the composer and
+  header, leaving little room for a window), Windows High Contrast /
+  forced-colors mode, and speech input. Reflow and text spacing are covered for
+  the screens listed in the third pass, not for every legacy page.
 - **Pointer-only paths:** dragging windows by the title bar and resizing by the
   edges have keyboard equivalents (above) but no on-screen alternative for
   switch users other than maximise/tile (2.5.7 Dragging Movements is met by the
   maximise/tile buttons and the keyboard shortcuts, not by a dedicated control).
-- **Live backend states:** scans use demo mode. Long real tables, error and
-  empty states, and live-only views (`ProjectHistory`, admin MFA gate, real
-  review runs) were not scanned.
-- **Not every interactive state of the second-pass pages** was opened: the
-  scans cover each page's initial render, its view/tab variants and one
-  instance of every dialog, drawer and confirmation listed below. Toasts,
-  hover cards, the 3D topology view (WebGL) and the requirements survey's
-  later wizard steps were not scanned.
+- **Live backend states not reached without an LLM key:** a kernel run that is
+  actually streaming progress (runs fail at once with no key, so the failed
+  status was scanned; the high-risk gate is seeded in Mongo), real review
+  runs, `ProjectHistory` with long histories, the admin MFA gate, and a
+  webhook list with entries (the backend refuses hostnames it cannot resolve,
+  and this sandbox resolves none).
+- **States still unopened:** hover cards; the survey's branch diagram and
+  saved-drafts dialogs (no opener in the UI); survey conditional follow-up
+  questions (none triggered by the served questions).
+- **Moderate findings left:** inline thread surfaces skip from `h1` to `h4`;
+  a surface shown inline and in the side panel repeats its landmark name.
 - The landing page and `src/vendor/**` are out of scope (owned elsewhere).
 
 ## Running it
