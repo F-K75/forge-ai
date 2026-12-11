@@ -98,3 +98,12 @@ whsec_abc123def456
 # `[=]` is a literal "=": written as a bracket so this rule's own text does
 # not trip the generic secret-assignment pattern when .gitallowed is scanned.
 ^backend/api/webhooks\.py:[0-9]+: *secret[=]webhook\["secret"\],$
+
+# backend/core/migrations.py migration v7 reads the existing webhook secret
+# field from the document before encrypting it in place — dict lookup, not a literal.
+^backend/core/migrations\.py:[0-9]+: *secret [=] doc\.get\("secret"\)$
+
+# backend/tests/test_plan_credit_grants.py helper function default parameter
+# binding to the module-level fake test constant WEBHOOK_SECRET.
+^backend/tests/test_plan_credit_grants\.py:[0-9]+:def (_post|_rzp|_cf_pay)\(.*secret[=]WEBHOOK_SECRET\):$
+

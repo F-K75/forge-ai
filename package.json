@@ -10,10 +10,5 @@
     "preview": "npm run preview --workspace=forge-frontend",
     "lint": "npm run lint --workspace=forge-frontend",
     "test": "npm run test --workspace=forge-frontend"
-  },
-  "dependencies": {
-    "@google/genai": "^3.6.1",
-    "@types/three": "^0.187.0",
-    "three": "^0.187.0"
   }
 }
