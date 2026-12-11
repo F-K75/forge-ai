@@ -139,7 +139,7 @@ async def test_two_workers_interleaved_during_partial_outage_and_recovery():
 
 
 async def test_remote_fallback_redelivery_is_deduplicated_and_events_are_schema_valid():
-    db, fabric = FakeDB(), FakeRedisBroker()
+    db = FakeDB()
     view = OutageDB(db)
     a = _worker(view)
     b = _worker(OutageDB(db))
