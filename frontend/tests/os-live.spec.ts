@@ -82,6 +82,9 @@ test.describe('Forge OS live, no LLM key', () => {
 
   test('a second prompt in the same session shows once (optimistic copy reconciled on client_turn_id)', async ({ page }) => {
     await ask(page, 'Show my projects')
+    // The session exists and the first turn is done before the second prompt goes out.
+    await expect(page).toHaveURL(/\/os\/s\/[A-Za-z0-9_.:-]+$/)
+    await expect(page.locator('li[data-role="user"]:not([data-pending])')).toHaveCount(1)
     await settled(page)
     await ask(page, 'Compare models for code review')
     await settled(page)
