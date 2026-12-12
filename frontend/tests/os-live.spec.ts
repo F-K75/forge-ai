@@ -89,6 +89,8 @@ test.describe('Forge OS live, no LLM key', () => {
     const table = win.getByRole('region', { name: /Table with/ })
     await expect(table).toContainText('1,600,000')
     await expect(table.locator('tbody tr')).toHaveCount(5)
+    // "All" once: the FilterBar's own, not a second copy from the builder.
+    await expect(win.getByLabel('region', { exact: true }).locator('option')).toHaveText(['All', 'APAC', 'Europe', 'North America'])
     await win.getByLabel('region', { exact: true }).selectOption('Europe')
     await expect(table.locator('tbody tr')).toHaveCount(2)
   })

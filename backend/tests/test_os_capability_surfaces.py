@@ -60,6 +60,18 @@ def test_dataset_meta_maps_filters_to_columns_for_client_filtering() -> None:
     assert meta["chart_agg"] == "sum" and dm["meta"]["filter_columns"] == meta["filter_columns"]
 
 
+def test_filter_select_options_leave_the_all_choice_to_the_component() -> None:
+    """The FilterBar renders its own "All" (value ""); the builder must not add a second one."""
+    messages, _, _ = data_analyze.analyze_dataset(SALES_CSV)
+    fb = _components(messages[0])["filters"]["filters"]
+    for f in (f for f in fb if f["kind"] == "select"):
+        values = [o["value"] for o in f["options"]]
+        assert "" not in values and "All" not in [o["label"] for o in f["options"]], f
+        assert len(values) == len(set(values))
+    region = next(f for f in fb if f["label"].lower() == "region")
+    assert [o["value"] for o in region["options"]] == ["AMER", "APAC", "EMEA"]
+
+
 def test_dataset_summary_numbers_have_no_trailing_zero() -> None:
     assert data_analyze._fmt_num(7222750.0) == "7,222,750"
     assert data_analyze._fmt_num(12.345) == "12.35"
