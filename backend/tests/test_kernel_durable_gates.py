@@ -216,3 +216,43 @@ async def test_os_governance_approvals_action_uses_durable_path(h):
     assert (await _doc(h))["status"] == "completed"
     assert executor.calls == ["t_rel"]
     assert len(h.audit("kernel.gate.approved")) == 1
+
+
+@pytest.mark.parametrize("decision", ["approve", "reject"])
+async def test_os_governance_decision_updates_the_card_in_place(h, decision):
+    """Deciding from a card swaps that card (same component id) for a read-only callout."""
+    from core.os.surface_validation import sanitize_a2ui_message
+    from core.os_capabilities import get_handler
+    from tests.test_os_capability_fakes import make_ctx
+
+    gate_id, _executor = await _crash_at_gate(h)
+    ctx = make_ctx(h.current_user, "governance.approvals", decision, project_id=PROJECT_ID,
+                   surface_id="srf_gates_1", source_component_id="gate_0")
+    outcome = await get_handler("governance.approvals", decision)(
+        ctx, {"project_id": PROJECT_ID, "run_id": "krun_durable", "gate_id": gate_id}
+    )
+    assert outcome.status == "completed", ctx.metadata
+    assert len(outcome.a2ui_messages) == 1
+    update = outcome.a2ui_messages[0]["updateComponents"]
+    assert update["surfaceId"] == "srf_gates_1"
+    [card] = update["components"]
+    assert card["id"] == "gate_0" and card["component"] == "Callout"
+    assert "approve" not in card and "reject" not in card
+    assert card["title"] == ("Gate approved" if decision == "approve" else "Gate rejected")
+    assert h.current_user.name in card["text"] and gate_id in card["text"]
+    safe, problems = sanitize_a2ui_message(outcome.a2ui_messages[0])
+    assert safe is not None, problems
+    if decision == "approve":
+        await _wait_resumed()
+
+
+async def test_os_governance_decision_without_a_card_sends_no_update(h):
+    from core.os_capabilities import get_handler
+    from tests.test_os_capability_fakes import make_ctx
+
+    gate_id, _executor = await _crash_at_gate(h)
+    ctx = make_ctx(h.current_user, "governance.approvals", "reject", project_id=PROJECT_ID)
+    outcome = await get_handler("governance.approvals", "reject")(
+        ctx, {"project_id": PROJECT_ID, "run_id": "krun_durable", "gate_id": gate_id}
+    )
+    assert outcome.status == "completed" and outcome.a2ui_messages == []

@@ -632,8 +632,34 @@ async def _approvals_list(ctx: ActionContext, input: Dict[str, Any]) -> ActionOu
 
 
 F("governance.approvals", "list", _approvals_list)
-E("governance.approvals", "approve", "api.kernel:approve_kernel_gate", message="Gate approved.")
-E("governance.approvals", "reject", "api.kernel:reject_kernel_gate", message="Gate rejected.")
+def _decide_approval(decision: str) -> Callable[[ActionContext, Dict[str, Any]], Awaitable[ActionOutcome]]:
+    """Approve / reject a gate card, then update that card in place.
+
+    Without the ``updateComponents`` the card kept offering Approve / Reject after
+    the gate was decided (the ``action.result`` alone does not change a surface).
+    """
+    target = {"approve": "api.kernel:approve_kernel_gate", "reject": "api.kernel:reject_kernel_gate"}[decision]
+    message = "Gate approved." if decision == "approve" else "Gate rejected."
+
+    async def _decide(ctx: ActionContext, input: Dict[str, Any]) -> ActionOutcome:
+        outcome = await EndpointHandler(ctx.capability_id, ctx.action, target, message=message)(ctx, input)
+        surface_id = ctx.metadata.get("surface_id")
+        cid = ctx.metadata.get("source_component_id")
+        if outcome.status != "completed" or not isinstance(surface_id, str) or not isinstance(cid, str):
+            return outcome
+        from datetime import datetime, timezone
+
+        decided_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        update = approvals.decided_update(surface_id, cid, decision, str(input.get("gate_id") or ""),
+                                          decided_by=getattr(ctx.user, "name", "") or "you", decided_at=decided_at)
+        return ActionOutcome(status=outcome.status, message=outcome.message,
+                             a2ui_messages=[*(outcome.a2ui_messages or []), update], placements=outcome.placements)
+
+    return _decide
+
+
+F("governance.approvals", "approve", _decide_approval("approve"))
+F("governance.approvals", "reject", _decide_approval("reject"))
 E("governance.approvals", "build_gate", "api.builds:respond_to_gate", message="Gate answered.")
 E("governance.policy", "view", "api.enterprise:get_project_governance_policy", render=True)
 E("governance.policy", "update", "api.enterprise:update_project_governance_policy", message="Policy updated.")
