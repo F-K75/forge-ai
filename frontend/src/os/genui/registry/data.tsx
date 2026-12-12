@@ -338,7 +338,8 @@ function Filter({ f, ctx }: { f: FilterSpec; ctx: CoreComponentProps["ctx"] }) {
           className={FIELD}
         >
           <option value="">All</option>
-          {(f.options ?? []).map((o) => (
+          {/* "" is the component's own "All"; skip an option that repeats it (older stored surfaces did). */}
+          {(f.options ?? []).filter((o) => o.value !== "").map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>

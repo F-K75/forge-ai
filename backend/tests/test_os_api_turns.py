@@ -138,6 +138,18 @@ def post_turn(env, prompt, session_id=None, client_turn_id=None, **extra):
 # --------------------------------------------------------------------------- #
 
 
+def test_turn_started_echoes_client_turn_id(make_env):
+    """The client reconciles its optimistic message on it when turn.started beats the POST."""
+    env = make_env()
+    r = post_turn(env, "Show my projects", client_turn_id="ct_echo_1")
+    assert r.status_code == 202, r.text
+    accepted = r.json()
+    wait_turn(env, accepted["turn_id"])
+    started = next(e for e in events_of(env, accepted["session_id"]) if e["type"] == "turn.started")
+    assert started["data"]["client_turn_id"] == "ct_echo_1"
+    assert validate_contract("OsEvent", started) == []
+
+
 @pytest.mark.parametrize("prompt,with_csv,kind,capability,presentation", owner_examples())
 def test_no_llm_key_every_owner_example_resolves(make_env, prompt, with_csv, kind, capability, presentation):
     env = make_env()  # real AIGateway, zero providers

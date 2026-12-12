@@ -12,7 +12,8 @@ export function InlineSurfaceSlot({ surfaceId, sessionId, title }: { surfaceId: 
   const open = useWindowStore((s) => s.open)
   return (
     <div className="group relative mt-3" data-inline-surface={surfaceId}>
-      <SurfaceView surfaceId={surfaceId} />
+      {/* Under the page h1, and not a landmark: the same surface may also be open in a panel or window. */}
+      <SurfaceView surfaceId={surfaceId} headingLevel={1} landmark={false} />
       <button
         type="button"
         onClick={() =>

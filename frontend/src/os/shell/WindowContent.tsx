@@ -51,7 +51,7 @@ export function WindowContent({ win, history }: { win: WindowState; history: Win
   if (win.kind === "surface" && win.surface_id) {
     return (
       <div className="p-5">
-        <SurfaceView surfaceId={win.surface_id} title={win.title} capabilityId={win.capability_id ?? null} />
+        <SurfaceView surfaceId={win.surface_id} title={win.title} capabilityId={win.capability_id ?? null} headingLevel={2} />
       </div>
     )
   }

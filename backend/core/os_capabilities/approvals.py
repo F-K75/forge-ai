@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from core.os_capabilities.surfaces import action, create_surface, new_surface_id, placement
+from core.os_capabilities.surfaces import action, create_surface, new_surface_id, placement, update_components
 
 CAPABILITY_ID = "governance.approvals"
 MAX_CARDS = 20
@@ -74,6 +74,31 @@ def gate_card(gate: Dict[str, Any], cid: str) -> Dict[str, Any]:
         "approve": action(CAPABILITY_ID, "approve", context),
         "reject": action(CAPABILITY_ID, "reject", context),
     }
+
+
+def decided_card(cid: str, decision: str, gate_id: str, *, decided_by: str, decided_at: str) -> Dict[str, Any]:
+    """What replaces an ``ApprovalCard`` once its gate is decided: a read-only ``Callout``.
+
+    The card itself has no "decided" state in the catalog, so the decided gate is
+    swapped for a callout under the same component id (the demo backend does the
+    same). The callout carries no actions, so the stored surface stops offering
+    approve / reject for a gate that is no longer pending.
+    """
+    approved = decision == "approve"
+    verb = "Approved" if approved else "Rejected"
+    who = (decided_by or "you").strip()[:120] or "you"
+    return {
+        "id": cid,
+        "component": "Callout",
+        "tone": "success" if approved else "warning",
+        "title": f"Gate {verb.lower()}",
+        "text": f"{verb} by {who} at {decided_at}. Gate {str(gate_id)[:128]}."[:1000],
+    }
+
+
+def decided_update(surface_id: str, cid: str, decision: str, gate_id: str, *, decided_by: str, decided_at: str) -> Dict[str, Any]:
+    """``updateComponents`` swapping the decided gate's card for :func:`decided_card`."""
+    return update_components(surface_id, [decided_card(cid, decision, gate_id, decided_by=decided_by, decided_at=decided_at)])
 
 
 def approvals_surface(gates: Sequence[Dict[str, Any]], *, presentation: str = "window") -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:

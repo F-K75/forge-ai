@@ -400,7 +400,8 @@ def analyze_dataset(
         filter_columns[fid] = col.key
         filters.append({
             "id": fid, "label": col.label[:80], "kind": "select", "value": {"@path": f"/filters/{fid}"},
-            "options": [{"value": "", "label": "All"}] + [{"value": o, "label": o or "(blank)"} for o in col.options[:99]],
+            # FilterBar renders its own "All" (value ""), so the options are the column values only.
+            "options": [{"value": o, "label": o} for o in col.options[:100] if o],
         })
         filter_values[fid] = ""
 

@@ -24,6 +24,7 @@ import {
 } from "lucide-react"
 import { Badge as UiBadge } from "../../../components/ui/Badge"
 import { Button as UiButton } from "../../../components/ui/Button"
+import { useSectionHeadingTag } from "../headingLevel"
 import type { CoreComponentProps } from "./types"
 import { CARD, FOCUS, LABEL, SECTION_LABEL, TONE_TEXT, type Tone } from "./styles"
 import { formatNumber } from "./format"
@@ -44,13 +45,14 @@ export function Accordion({ node, ctx }: CoreComponentProps) {
   const sections = (Array.isArray(node.sections) ? node.sections : []) as SectionSpec[]
   const [open, setOpen] = useState<boolean[]>(() => sections.map((s) => s.open === true))
   const baseId = useId()
+  const SectionTag = useSectionHeadingTag()
   return (
     <div className={clsx(CARD, "divide-y divide-border")} data-a2ui="Accordion">
       {sections.map((s, i) => {
         const isOpen = open[i] ?? false
         return (
           <div key={i}>
-            <h3 className="m-0">
+            <SectionTag className="m-0">
               <button
                 type="button"
                 id={`${baseId}-h-${i}`}
@@ -65,7 +67,7 @@ export function Accordion({ node, ctx }: CoreComponentProps) {
                 />
                 {ctx.str(s.title, `Section ${i + 1}`)}
               </button>
-            </h3>
+            </SectionTag>
             <div
               id={`${baseId}-p-${i}`}
               role="region"

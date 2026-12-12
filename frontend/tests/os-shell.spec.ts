@@ -44,6 +44,21 @@ test.describe('Forge OS shell', () => {
     await expect(page.getByTestId('os-nav-panel').getByRole('button', { name: 'Chart revenue by region' })).toBeVisible()
   })
 
+  test('a second prompt in the same session shows once, not twice with a dimmed copy', async ({ page }) => {
+    await freshHome(page)
+    await ask(page, 'Tell me a joke')
+    // The session exists and the first turn is done before the second prompt goes out.
+    await expect(page).toHaveURL(/\/os\/s\/[A-Za-z0-9_.:-]+$/)
+    await expect(page.locator('li[data-role="user"]:not([data-pending])')).toHaveCount(1)
+    await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0, { timeout: 15_000 })
+    await ask(page, 'Compare models for code review')
+    await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0, { timeout: 15_000 })
+    const users = page.locator('li[data-role="user"]')
+    await expect(users).toHaveCount(2)
+    await expect(users.filter({ hasText: 'Compare models for code review' })).toHaveCount(1)
+    await expect(page.locator('li[data-role="user"][data-pending="true"]')).toHaveCount(0)
+  })
+
   test('window manager: minimise, restore, maximise, tile, close', async ({ page }) => {
     await freshHome(page)
     await ask(page, 'Chart revenue by region')
