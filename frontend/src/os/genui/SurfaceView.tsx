@@ -19,6 +19,7 @@ import { CATALOG_TIERS, onRegistryChange, resolveComponent, type DispatchHint } 
 import { ROOT_COMPONENT_ID, type ActionEntry, type SurfaceState } from "./surfaceStore"
 import { surfaceToText } from "./surfaceText"
 import { TextFallback } from "./TextFallback"
+import { SurfaceHeadingContext, surfaceHeadings } from "./headingLevel"
 
 export const MAX_DEPTH = 40
 export const MAX_NODES = 5000
@@ -29,6 +30,18 @@ export interface SurfaceViewProps {
   /** Defaults to the surface's placement (surface.placed). */
   title?: string | null
   capabilityId?: string | null
+  /**
+   * Level of the heading of the container the surface sits in: 1 inline in
+   * the conversation (under the page h1), 2 in a window or panel (under its
+   * h2 title). The surface's top heading renders one below it.
+   */
+  headingLevel?: number
+  /**
+   * Whether the titled surface is a `region` landmark (default). An inline
+   * copy in the conversation passes false (a named group instead), so a
+   * surface also open in a panel or window does not repeat its landmark.
+   */
+  landmark?: boolean
 }
 
 interface BoundaryProps {
@@ -90,7 +103,7 @@ function useRegistryVersion() {
   return version
 }
 
-export function SurfaceView({ surfaceId, className, title, capabilityId }: SurfaceViewProps) {
+export function SurfaceView({ surfaceId, className, title, capabilityId, headingLevel = 1, landmark = true }: SurfaceViewProps) {
   const genui = useGenUI()
   const { store } = genui
   const surface = useStore(store, (s) => s.surfaces[surfaceId])
@@ -123,10 +136,12 @@ export function SurfaceView({ surfaceId, className, title, capabilityId }: Surfa
       <div
         className={clsx("genui-surface flex min-w-0 flex-col gap-4", className)}
         data-surface-id={surfaceId}
-        role={heading ? "region" : undefined}
+        role={heading ? (landmark ? "region" : "group") : undefined}
         aria-label={heading ?? undefined}
       >
-        <SurfaceTree surface={surface} actions={actions} resetKey={`${surface.version}:${registryVersion}`} />
+        <SurfaceHeadingContext.Provider value={surfaceHeadings(surface.components, headingLevel)}>
+          <SurfaceTree surface={surface} actions={actions} resetKey={`${surface.version}:${registryVersion}`} />
+        </SurfaceHeadingContext.Provider>
       </div>
     </GenUIBoundary>
   )

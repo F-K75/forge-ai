@@ -248,3 +248,49 @@ describe("SurfaceView actions", () => {
     expect(confirm).toHaveBeenCalledTimes(1)
   })
 })
+
+// QA (live a11y): an inline approvals surface (Heading level 3) rendered an h4
+// straight under the page h1, and a surface open inline and in the side panel
+// exposed two region landmarks with the same name.
+describe("SurfaceView heading levels and landmarks", () => {
+  const surface = () =>
+    create("srf_h", [
+      { id: "root", component: "Column", children: ["title", "sub", "body"] },
+      { id: "title", component: "Heading", text: "1 gate needs your decision", level: 3 },
+      { id: "sub", component: "Heading", text: "Details", level: 4 },
+      { id: "body", component: "Text", text: "x" },
+    ])
+
+  it("starts the surface's top heading one below its container, keeping relative steps", () => {
+    const store = createSurfaceStore()
+    act(() => void store.getState().applyMessage(surface()))
+    mount(store, "srf_h")
+    expect(screen.getByRole("heading", { name: "1 gate needs your decision" }).tagName).toBe("H2")
+    expect(screen.getByRole("heading", { name: "Details" }).tagName).toBe("H3")
+  })
+
+  it("starts at h3 in a window or panel (under its h2 title)", () => {
+    const store = createSurfaceStore()
+    act(() => void store.getState().applyMessage(surface()))
+    render(
+      <GenUIProvider sessionId="ses_1" store={store}>
+        <SurfaceView surfaceId="srf_h" headingLevel={2} />
+      </GenUIProvider>
+    )
+    expect(screen.getByRole("heading", { name: "1 gate needs your decision" }).tagName).toBe("H3")
+    expect(screen.getByRole("heading", { name: "Details" }).tagName).toBe("H4")
+  })
+
+  it("an inline copy is a named group, not a second landmark with the same name", () => {
+    const store = createSurfaceStore()
+    act(() => void store.getState().applyMessage(surface()))
+    render(
+      <GenUIProvider sessionId="ses_1" store={store}>
+        <SurfaceView surfaceId="srf_h" title="Approvals" landmark={false} />
+        <SurfaceView surfaceId="srf_h" title="Approvals" headingLevel={2} />
+      </GenUIProvider>
+    )
+    expect(screen.getAllByRole("region", { name: "Approvals" })).toHaveLength(1)
+    expect(screen.getByRole("group", { name: "Approvals" })).toBeInTheDocument()
+  })
+})

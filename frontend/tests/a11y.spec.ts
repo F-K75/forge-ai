@@ -1094,6 +1094,8 @@ test.describe('accessibility: live backend', () => {
     const main = page.getByRole('main')
     const card = main.locator('[data-a2ui="ApprovalCard"]').first()
     await expect(card).toBeVisible()
+    // Inline under the page h1: the surface's heading is an h2, not an h4.
+    await expect(main.getByRole('heading', { name: /gate needs your decision/, level: 2 }).first()).toBeVisible()
     await card.getByRole('button', { name: 'Approve', exact: true }).click()
     const dialog = page.getByTestId('os-confirm')
     await expect(dialog).toBeVisible()
