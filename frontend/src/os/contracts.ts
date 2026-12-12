@@ -288,7 +288,8 @@ export interface OsError {
 // ---------------------------------------------------------------------------
 
 export interface OsEventDataMap {
-  "turn.started": { message_id: OsId; prompt_preview: string }
+  /** `client_turn_id` echoes the TurnRequest's, to reconcile the optimistic user message. */
+  "turn.started": { message_id: OsId; prompt_preview: string; client_turn_id?: OsId }
   "intent.resolved": { intent: IntentResult }
   "plan.ready": { plan: PresentationPlan }
   "text.delta": { message_id: OsId; delta: string }

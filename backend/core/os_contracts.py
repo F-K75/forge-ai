@@ -326,6 +326,9 @@ class _EventBase(_Strict):
 class TurnStartedData(_Strict):
     message_id: OsId
     prompt_preview: Annotated[str, Field(max_length=280)]
+    # The TurnRequest's client_turn_id, so the client can reconcile its optimistic
+    # message when this event arrives before the POST that started the turn resolves.
+    client_turn_id: Optional[OsId] = None
 
 
 class TextDeltaData(_Strict):

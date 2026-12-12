@@ -103,7 +103,8 @@ async def submit_turn(rt, user, session_id: Optional[str], request) -> Dict[str,
         )
         started = await rt.emit(
             session_id=session["id"], user_id=user.id, turn_id=turn_id, type="turn.started",
-            data={"message_id": user_msg["id"], "prompt_preview": request.prompt[:PREVIEW_CHARS]},
+            data={"message_id": user_msg["id"], "prompt_preview": request.prompt[:PREVIEW_CHARS],
+                  "client_turn_id": request.client_turn_id},
         )
         after_seq = started["seq"] - 1
         await rt.turns.update(turn_id, {"after_seq": after_seq})

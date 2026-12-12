@@ -397,7 +397,9 @@ function analysisSurface(surfaceId: string, name: string, ds: ParsedDataset) {
 /** Live has no model in no-key mode: free-form chat fails like `respond_text` does there. */
 export const LLM_UNAVAILABLE = "No model provider is configured, so I can't answer free-form questions yet."
 
-export function planFakeTurn(ctx: PlanCtx & { assistantMessageId: string; userMessageId: string }): FakeEventSpec[] {
+export function planFakeTurn(
+  ctx: PlanCtx & { assistantMessageId: string; userMessageId: string; clientTurnId?: string },
+): FakeEventSpec[] {
   const hasDataset = ctx.attachments.some((a) => a.kind === "dataset")
   const rule = RULES.find((r) => r.test.test(ctx.prompt)) ?? (hasDataset ? DATA_RULE : undefined)
   const intent = {
@@ -411,7 +413,15 @@ export function planFakeTurn(ctx: PlanCtx & { assistantMessageId: string; userMe
   const built = rule?.build(ctx)
   const surface = built?.surface
   const out: FakeEventSpec[] = [
-    ev("turn.started", { message_id: ctx.userMessageId, prompt_preview: ctx.prompt.slice(0, 200) }, 0),
+    ev(
+      "turn.started",
+      {
+        message_id: ctx.userMessageId,
+        prompt_preview: ctx.prompt.slice(0, 200),
+        ...(ctx.clientTurnId ? { client_turn_id: ctx.clientTurnId } : {}),
+      },
+      0,
+    ),
     ev("intent.resolved", { intent }, 220),
     ev(
       "plan.ready",

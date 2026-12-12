@@ -80,6 +80,17 @@ test.describe('Forge OS live, no LLM key', () => {
     await expect(page.getByRole('button', { name: 'Send' })).toBeVisible()
   })
 
+  test('a second prompt in the same session shows once (optimistic copy reconciled on client_turn_id)', async ({ page }) => {
+    await ask(page, 'Show my projects')
+    await settled(page)
+    await ask(page, 'Compare models for code review')
+    await settled(page)
+    const users = page.locator('li[data-role="user"]')
+    await expect(users).toHaveCount(2)
+    await expect(users.filter({ hasText: 'Compare models for code review' })).toHaveCount(1)
+    await expect(page.locator('li[data-role="user"][data-pending="true"]')).toHaveCount(0)
+  })
+
   test('a CSV upload builds chart + table + filters, and filters narrow the table', async ({ page }) => {
     await page.locator('input[type="file"]').setInputFiles({ name: 'revenue.csv', mimeType: 'text/csv', buffer: Buffer.from(CSV) })
     await ask(page, 'Chart revenue by region')

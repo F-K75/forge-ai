@@ -49,6 +49,25 @@ describe("sendPrompt vs a turn that already ended on the stream", () => {
     expect(useSessionStore.getState().threads[SID]?.runningTurnId).toBe("turn_slow")
   })
 
+  // QA (live): a second prompt in an open session showed twice, one copy
+  // dimmed. turn.started arrived on the already-open stream before the POST
+  // resolved, so nothing tied it to the optimistic message (no turn id yet,
+  // different message id); client_turn_id does.
+  it("reconciles the optimistic prompt with a turn.started that beats the POST", async () => {
+    useWindowStore.getState().setActiveSession(SID)
+    useSessionStore.getState().setThread(SID, emptyThread(true))
+    vi.spyOn(osBackend, "createTurn").mockImplementation(async (_sid, req) => {
+      const e = ev(1, "turn.started", { message_id: "msg_server_u", prompt_preview: "second question", client_turn_id: req.client_turn_id }, "turn_two")
+      useSessionStore.getState().updateThread(SID, (t) => reduceThread(t, e).thread)
+      return { session_id: SID, turn_id: "turn_two", stream_path: `/v1/os/sessions/${SID}/stream`, after_seq: 0 } as TurnAccepted
+    })
+    await sendPrompt({ prompt: "second question" })
+    const users = useSessionStore.getState().threads[SID]!.messages.filter((m) => m.role === "user")
+    expect(users).toHaveLength(1)
+    expect(users[0]).toMatchObject({ id: "msg_server_u", turn_id: "turn_two", text: "second question" })
+    expect(users[0]!.pending).toBeFalsy()
+  })
+
 })
 
 // Review B-1: palette / library / sidebar opening an a2ui capability showed an

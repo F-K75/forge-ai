@@ -36,7 +36,7 @@ function Chip({ chip, sessionId }: { chip: PlacementChip; sessionId: OsId | null
 function Message({ m, sessionId }: { m: ThreadMessage; sessionId: OsId | null }) {
   if (m.role === "user") {
     return (
-      <li className="flex flex-col items-end gap-1.5" data-role="user">
+      <li className="flex flex-col items-end gap-1.5" data-role="user" data-pending={m.pending ? "true" : undefined}>
         {m.attachments.length > 0 && (
           <ul className="flex flex-wrap justify-end gap-1.5">
             {m.attachments.map((a) => (
