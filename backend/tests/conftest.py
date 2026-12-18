@@ -42,6 +42,12 @@ os.environ.setdefault(
 # make tests pass/fail differently than CI.
 os.environ.setdefault("AI_OPTIMIZER_RESPONSE_CACHE_ENABLED", "false")
 os.environ.setdefault("AI_OPTIMIZER_SEMANTIC_CACHE_ENABLED", "false")
+# Unit tests must never call a live LLM or email provider. CI exports the
+# repository's real keys to the backend job; with them set, provider clients
+# make real calls, and a stalled call outlives pytest-timeout (KES-14). Blank
+# them here, overriding any .env file, so every client stays unconfigured.
+for _provider_key in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "RESEND_API_KEY"):
+    os.environ[_provider_key] = ""
 
 import pytest
 
