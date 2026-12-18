@@ -120,12 +120,27 @@ jobs:
           # and the quality gate silently never exercises the code.
           CI_TEST_MODE: "true"
           TESTING: "true"
+          # TEMPORARY KES-14 diagnostics: dump Python stacks on a hang.
+          PYTHONFAULTHANDLER: "1"
         run: |
           cd backend
-          python -m pytest tests/ -v --timeout=30 \
-            --cov=. --cov-report=xml --cov-report=term \
-            --cov-fail-under=60 \
-            --junitxml=test-results.xml
+          # TEMPORARY KES-14 diagnostics (revert once the hang is found): the
+          # job hung twice with no log, so print memory/disk every 30 s and
+          # stop pytest after 20 minutes, while the runner can still upload.
+          ( while sleep 30; do
+              echo "[kes14-res $(date -u +%H:%M:%S)] $(free -m | awk '/^Mem:/{print "mem used/avail MB: "$3"/"$7}') | $(free -m | awk '/^Swap:/{print "swap used MB: "$3}') | disk: $(df -h / | awk 'NR==2{print $4" free"}')"
+              ps -eo pid,rss,etime,args --sort=-rss | head -4 | sed 's/^/[kes14-top] /'
+            done ) &
+          monitor=$!
+          status=0
+          timeout --signal=INT --kill-after=60 20m \
+            python -m pytest tests/ -v --timeout=30 --durations=25 \
+              --cov=. --cov-report=xml --cov-report=term \
+              --cov-fail-under=60 \
+              --junitxml=test-results.xml || status=$?
+          kill "$monitor" 2>/dev/null || true
+          echo "[kes14] pytest exit status: $status"
+          exit "$status"
 
       - name: Run Multi-Agent Kernel Benchmark Regression Gate
         env:
