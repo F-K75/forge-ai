@@ -43,13 +43,30 @@ os.environ.setdefault(
 os.environ.setdefault("AI_OPTIMIZER_RESPONSE_CACHE_ENABLED", "false")
 os.environ.setdefault("AI_OPTIMIZER_SEMANTIC_CACHE_ENABLED", "false")
 # Unit tests must never call a live LLM or email provider. CI exports the
-# repository's real keys to the backend job; with them set, provider clients
-# make real calls, and a stalled call outlives pytest-timeout (KES-14). Blank
-# them here, overriding any .env file, so every client stays unconfigured.
+# repository's real keys to the backend job; with them set, about 40 tests
+# made real, billed provider calls, and a stalled call outlives pytest-timeout
+# (KES-14). Blank them here, overriding any .env file, so every client stays
+# unconfigured.
 for _provider_key in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "RESEND_API_KEY"):
     os.environ[_provider_key] = ""
 
 import pytest
+
+# pytest builds a parametrized test's ID from its argument values. A 5 MB string
+# argument once produced a 5 MB test ID; `pytest -v` printed it as one log line
+# and the GitHub Actions runner stalled on it, so the backend job never finished
+# and kept no log (KES-14). Give such cases explicit short `ids=`.
+MAX_TEST_ID_CHARS = 1_000
+
+
+def pytest_collection_modifyitems(config, items):
+    too_long = [item.nodeid for item in items if len(item.nodeid) > MAX_TEST_ID_CHARS]
+    if too_long:
+        listing = "\n".join(f"  {nodeid[:120]}... ({len(nodeid):,} chars)" for nodeid in too_long)
+        raise pytest.UsageError(
+            f"{len(too_long)} test ID(s) exceed {MAX_TEST_ID_CHARS:,} characters; "
+            f"give their parametrize cases explicit short ids=:\n{listing}"
+        )
 
 
 @pytest.fixture(autouse=True)

@@ -1,11 +1,11 @@
 """The unit suite must never reach a live LLM or email provider (KES-14).
 
 CI's backend job exports the repository's real provider keys. With them set,
-about 40 unit tests call Anthropic, OpenAI or Resend for real. A stalled call
-runs in a worker thread that pytest-timeout cannot stop, so the test holds its
-slot for as long as the provider SDK waits (600 s per attempt, two retries),
-and the backend job ran for hours. tests/conftest.py blanks these keys before
-core.config loads; this test fails if that guard is removed.
+about 40 unit tests call Anthropic, OpenAI or Resend for real, which is billed
+and slow: a stalled call runs in a worker thread that pytest-timeout cannot
+stop, so the test waits as long as the provider SDK does (600 s per attempt,
+two retries). tests/conftest.py blanks these keys before core.config loads;
+this test fails if that guard is removed.
 """
 
 import os
