@@ -167,13 +167,13 @@ jobs:
           retention-days: 30
 
   # TEMPORARY KES-14 diagnostic: remove once the backend hang is found.
-  # The full backend suite hangs on CI and the runner keeps no log, so run
-  # the same tests in 8 shards. Shards that finish keep their logs; the one
-  # that hangs narrows the cause to about an eighth of the test files.
+  # The full backend suite hangs on CI and the runner keeps no log. Round 1
+  # (8 shards of all 176 files) put the hang in shard 0's 22 files; round 2
+  # splits those 22 files into 8 jobs of 2-3 files each.
   backend-shards:
-    name: KES-14 diagnostic — backend shard ${{ matrix.shard }}/8
+    name: KES-14 diagnostic — round 2, part ${{ matrix.shard }}/8
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -216,7 +216,9 @@ jobs:
       - name: Run shard ${{ matrix.shard }} of the backend tests
         run: |
           cd backend
-          files=$(ls tests/test_*.py | sort | awk -v s=${{ matrix.shard }} '(NR - 1) % 8 == s')
+          # Round 1's shard 0, then this job's part of it.
+          round1=$(ls tests/test_*.py | sort | awk '(NR - 1) % 8 == 0')
+          files=$(echo "$round1" | awk -v s=${{ matrix.shard }} '(NR - 1) % 8 == s')
           echo "[kes14] shard ${{ matrix.shard }}: $(echo "$files" | wc -l) files"
           echo "$files" | sed 's/^/[kes14-file] /'
           # Everything below writes to files, not this step's output pipe, so a
@@ -228,12 +230,12 @@ jobs:
           monitor=$!
           status=0
           # shellcheck disable=SC2086
-          timeout --signal=INT --kill-after=30 12m \
+          timeout --signal=INT --kill-after=30 6m \
             python -m pytest $files -v --timeout=30 --durations=15 -p no:cacheprovider \
             > ../kes14-pytest.log 2>&1 < /dev/null || status=$?
           kill "$monitor" 2>/dev/null || true
           cat ../kes14-pytest.log
-          echo "[kes14] pytest exit status: $status (124 = stopped by the 12-minute timeout)"
+          echo "[kes14] pytest exit status: $status (124 = stopped by the 6-minute timeout)"
           tail -40 ../kes14-resources.log
           echo "[kes14] processes still running after pytest:"
           ps -eo pid,ppid,pgid,etime,args --forest | grep -vE '\[kworker|\[ksoftirq|\[migration|\[rcu_|\[cpuhp|\[idle_inject' | cut -c1-200 | tail -40
