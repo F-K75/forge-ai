@@ -1,7 +1,7 @@
 import { useEffect, useState, Suspense } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useParams } from "react-router-dom"
-import { Toaster } from "react-hot-toast"
+import { AppToaster } from "./components/ui/AppToaster"
 import { useAuthStore } from "./store/authStore"
 import { ErrorBoundary } from "./components/ui/ErrorBoundary"
 import { LIVE_MODE, OS_SHELL_ENABLED } from "./lib/env"
@@ -750,19 +750,7 @@ export default function App() {
             }
           />
         </Routes>
-        <Toaster
-          position="bottom-right"
-          toastOptions={{
-            style: {
-              background: "#0F172A",
-              color: "#F8FAFC",
-              border: "1px solid #1E293B",
-              fontSize: "13px",
-              borderRadius: "10px",
-              boxShadow: "0 12px 32px rgba(15, 23, 42, 0.28)",
-            },
-          }}
-        />
+        <AppToaster />
       </BrowserRouter>
       </div>
     </div>

@@ -113,7 +113,7 @@ export default function Onboarding() {
                           ? "bg-ink text-on-ink"
                           : isCurrent
                           ? "bg-ink text-on-ink ring-2 ring-accent ring-offset-2 ring-offset-base"
-                          : "bg-border text-faint",
+                          : "border border-border bg-panel-alt text-muted",
                       ].join(" ")}
                     >
                       {isDone ? (

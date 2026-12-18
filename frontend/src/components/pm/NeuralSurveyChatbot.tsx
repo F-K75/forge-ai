@@ -690,11 +690,19 @@ export const NeuralSurveyChatbot: React.FC<NeuralSurveyChatbotProps> = ({
           </div>
 
           {/* SVG Neural Graph */}
-          <div className="flex-1 relative overflow-hidden flex items-center justify-center p-2">
+          {/* On narrow screens the graph keeps a readable size and scrolls sideways. */}
+          <div
+            className="flex-1 relative overflow-x-auto overflow-y-hidden flex items-center justify-center p-2 focus-visible:outline-2 focus-visible:outline-accent"
+            role="region"
+            aria-label="Requirement signal network"
+            tabIndex={0}
+          >
             <svg
-              className="w-full h-full max-h-[360px]"
+              className="w-full min-w-[560px] h-full max-h-[360px]"
               viewBox={`0 0 ${svgWidth} ${svgHeight}`}
               preserveAspectRatio="xMidYMid meet"
+              role="group"
+              aria-label={`Requirement signal network: ${nodes.length} nodes in four layers. Select a node for details.`}
             >
               <defs>
                 <linearGradient id="synapse-grad-active" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -712,16 +720,16 @@ export const NeuralSurveyChatbot: React.FC<NeuralSurveyChatbotProps> = ({
               </defs>
 
               {/* Layer Title Headers */}
-              <text x={layerX[0]} y={18} fill={COLORS.faint} fontSize="9" fontWeight="600" textAnchor="middle" letterSpacing="0.05em">
+              <text x={layerX[0]} y={18} style={{ fill: "rgb(var(--on-surface-variant))" }} fontSize="9" fontWeight="600" textAnchor="middle" letterSpacing="0.05em">
                 SENSORY
               </text>
-              <text x={layerX[1]} y={18} fill={COLORS.faint} fontSize="9" fontWeight="600" textAnchor="middle" letterSpacing="0.05em">
+              <text x={layerX[1]} y={18} style={{ fill: "rgb(var(--on-surface-variant))" }} fontSize="9" fontWeight="600" textAnchor="middle" letterSpacing="0.05em">
                 CORE DOMAIN
               </text>
-              <text x={layerX[2]} y={18} fill={COLORS.faint} fontSize="9" fontWeight="600" textAnchor="middle" letterSpacing="0.05em">
+              <text x={layerX[2]} y={18} style={{ fill: "rgb(var(--on-surface-variant))" }} fontSize="9" fontWeight="600" textAnchor="middle" letterSpacing="0.05em">
                 RELIABILITY
               </text>
-              <text x={layerX[3]} y={18} fill={COLORS.faint} fontSize="9" fontWeight="600" textAnchor="middle" letterSpacing="0.05em">
+              <text x={layerX[3]} y={18} style={{ fill: "rgb(var(--on-surface-variant))" }} fontSize="9" fontWeight="600" textAnchor="middle" letterSpacing="0.05em">
                 ARTIFACTS
               </text>
 
@@ -765,8 +773,18 @@ export const NeuralSurveyChatbot: React.FC<NeuralSurveyChatbotProps> = ({
                 return (
                   <g
                     key={node.id}
-                    className="cursor-pointer transition-transform duration-150 hover:scale-105"
+                    className="group cursor-pointer transition-transform duration-150 hover:scale-105 focus:outline-none"
                     onClick={() => setSelectedNode(node)}
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isSelected}
+                    aria-label={`${node.name}, ${Math.round(node.activation * 100)}% calibrated`}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedNode(node);
+                      }
+                    }}
                   >
                     {/* Pulsing halo if firing */}
                     {isFiring && (
@@ -780,6 +798,17 @@ export const NeuralSurveyChatbot: React.FC<NeuralSurveyChatbotProps> = ({
                         className="animate-ping"
                       />
                     )}
+
+                    {/* Keyboard focus ring */}
+                    <circle
+                      cx={x}
+                      cy={y}
+                      r="13"
+                      fill="none"
+                      strokeWidth="2"
+                      className="opacity-0 group-focus-visible:opacity-100"
+                      style={{ stroke: "rgb(var(--primary))" }}
+                    />
 
                     {/* Outer border circle */}
                     <circle
@@ -801,13 +830,14 @@ export const NeuralSurveyChatbot: React.FC<NeuralSurveyChatbotProps> = ({
                       opacity={0.9}
                     />
 
-                    {/* Node Text Label */}
+                    {/* Node Text Label: below the node (not over its fill) in
+                        themed ink, so it reads in every theme. */}
                     <text
                       x={x}
-                      y={y + 17}
-                      fill={isSelected ? COLORS.agentIntegration : COLORS.info}
+                      y={y + 22}
+                      style={{ fill: "rgb(var(--on-surface))" }}
                       fontSize="8.5"
-                      fontWeight="600"
+                      fontWeight={isSelected ? "700" : "600"}
                       textAnchor="middle"
                     >
                       {node.name}
@@ -816,8 +846,8 @@ export const NeuralSurveyChatbot: React.FC<NeuralSurveyChatbotProps> = ({
                     {/* Percentage activation badge */}
                     <text
                       x={x}
-                      y={y + 26}
-                      fill={nodeColor}
+                      y={y + 31}
+                      style={{ fill: "rgb(var(--on-surface-variant))" }}
                       fontSize="7"
                       fontWeight="500"
                       textAnchor="middle"

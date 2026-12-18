@@ -86,4 +86,30 @@ describe("datasetView", () => {
     expect(within(chartTable).getAllByRole("row")).toHaveLength(1 + 1)
     expect(within(chartTable).getByText("150")).toBeInTheDocument()
   })
+
+  it("a select filter lists \"All\" once, even when the options also carry an empty value", () => {
+    const store = createSurfaceStore()
+    store.getState().applyMessage({
+      version: "1.0",
+      createSurface: {
+        surfaceId: "srf_all",
+        catalogId: FORGE_CATALOG_ID,
+        components: [
+          {
+            id: "root", component: "FilterBar",
+            // Surfaces stored before the builder fix still carry their own "All".
+            filters: [{ id: "f_1", label: "region", kind: "select", value: { "@path": "/filters/f_1" }, options: [{ value: "", label: "All" }, { value: "NA", label: "NA" }, { value: "EU", label: "EU" }] }],
+          },
+        ],
+        dataModel: { filters: { f_1: "" } },
+      },
+    } as unknown as A2UIServerMessage)
+    render(
+      <GenUIProvider sessionId="ses_1" store={store}>
+        <SurfaceView surfaceId="srf_all" />
+      </GenUIProvider>,
+    )
+    const options = within(screen.getByLabelText("region")).getAllByRole("option")
+    expect(options.map((o) => o.textContent)).toEqual(["All", "NA", "EU"])
+  })
 })

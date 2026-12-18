@@ -308,7 +308,9 @@ export function createFakeOsBackend(opts: FakeBackendOptions = {}): OsBackend & 
           attachments: req.attachments ?? [],
           turnId,
           idSeed: turnId.slice(5, 13),
-          userMessageId: req.client_turn_id,
+          // A server message id, as live: the client reconciles on client_turn_id.
+          userMessageId: newId("msg"),
+          clientTurnId: req.client_turn_id,
           assistantMessageId: newId("msg"),
           datasets,
         }),

@@ -225,7 +225,7 @@ export const AudioBriefingCard: React.FC<{
         <button
           type="button"
           onClick={handleTogglePlay}
-          className={`h-8 px-4 rounded-pill flex items-center gap-2 text-xs font-semibold transition-all cursor-pointer shadow-xs active:scale-98 ${
+          className={`min-h-8 py-1 px-4 rounded-pill flex items-center gap-2 text-xs font-semibold transition-all cursor-pointer shadow-xs active:scale-98 ${
             isPlaying
               ? 'bg-error hover:bg-error/90 text-on-ink'
               : 'bg-warn hover:bg-warn/90 text-on-ink font-semibold'

@@ -432,7 +432,7 @@ export default function FlowPage({ embedded: embeddedProp }: { embedded?: boolea
                 <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-accent">
                   Orchestration Engine
                 </span>
-                <span className="text-border">·</span>
+                <span className="text-faint" aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted">
                   <span className="h-1.5 w-1.5 rounded-full bg-ok" />
                   17 specialists online
@@ -546,7 +546,7 @@ export default function FlowPage({ embedded: embeddedProp }: { embedded?: boolea
                   <Icon size={14} className="text-muted shrink-0" />
                 </div>
 
-                <div className="flex items-baseline justify-between gap-2">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-2">
                   <span className="font-mono text-xl sm:text-2xl font-semibold text-ink tracking-tight tabular">
                     {metric.value}
                   </span>

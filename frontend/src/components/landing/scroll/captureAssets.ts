@@ -24,7 +24,7 @@ export const CAPTURES: Record<CaptureKey, { file: string; alt: string }> = {
   "window-agents": { file: "planes/window-run-42-dark.webp", alt: "Forge run progress panel" },
   "window-tasks": { file: "planes/window-model-comparison-dark.webp", alt: "Forge model comparison window" },
   "window-diff": { file: "planes/chart-surface-dark.webp", alt: "A chart surface Forge generated from a CSV" },
-  "window-approval": { file: "planes/approval-card-dark.webp", alt: "Forge approval card" },
+  "window-approval": { file: "planes/approval-card-high-risk-dark.webp", alt: "Forge approval card for a high-risk gate" },
 };
 
 const norm = (f: string) => f.replace(/^\/?(brand\/capture\/)?/, "");

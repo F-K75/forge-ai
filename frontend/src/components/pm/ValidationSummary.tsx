@@ -361,7 +361,7 @@ export const ValidationSummary: React.FC<ValidationSummaryProps> = ({
             </div>
           </div>
         ) : (
-          <p className="font-semibold text-sm text-ink bg-ink/40 p-3 rounded-xl border border-border">
+          <p className="font-semibold text-sm text-ink bg-panel-alt p-3 rounded-xl border border-border">
             &ldquo;{prompt}&rdquo;
           </p>
         )}
@@ -479,7 +479,7 @@ export const ValidationSummary: React.FC<ValidationSummaryProps> = ({
               {!isEditing ? (
                 <div className="mt-2">
                   {isAnswered ? (
-                    <div className="p-3.5 rounded-xl bg-ink/40 border border-border space-y-2">
+                    <div className="p-3.5 rounded-xl bg-panel-alt border border-border space-y-2">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-1.5 text-ok text-[10px] font-semibold uppercase">
                           <CheckCircle2 className="w-3.5 h-3.5 text-ok" />
@@ -709,11 +709,11 @@ export const ValidationSummary: React.FC<ValidationSummaryProps> = ({
             />
           </div>
         ) : (
-          <p className="font-semibold text-xs text-ink bg-ink/40 p-3 rounded-xl border border-border">
+          <p className="font-semibold text-xs text-ink bg-panel-alt p-3 rounded-xl border border-border">
             {additionalNotes.trim() ? (
               additionalNotes
             ) : (
-              <span className="text-faint italic">
+              <span className="text-muted italic">
                 None specified. Standard agile and best-practice engineering standards will apply.
               </span>
             )}

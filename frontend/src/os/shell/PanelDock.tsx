@@ -114,8 +114,11 @@ export function PanelDock() {
           id={`panel-${p.id}`}
           role="tabpanel"
           aria-label={p.title}
+          // Focusable (ARIA tabs pattern) so a panel whose content has no
+          // focusable element, like a run status, can still be scrolled.
+          tabIndex={0}
           // Collapsed panels stay mounted (hidden) so their state survives.
-          className={p.id === front.id && !peek ? "min-h-0 flex-1 overflow-auto" : "hidden"}
+          className={p.id === front.id && !peek ? "min-h-0 flex-1 overflow-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent" : "hidden"}
         >
           <h2 className="sr-only">{p.title}</h2>
           <PanelBody win={p} />

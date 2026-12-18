@@ -1,6 +1,6 @@
 {
  "generated": "2026-12-06",
- "source": "Forge frontend in demo mode (no LIVE_MODE, in-browser fake backend), captured with Playwright Chromium",
+ "source": "Forge frontend captured with Playwright Chromium. source=demo: demo mode (no LIVE_MODE, in-browser fake backend). source=live: live stack (real FastAPI backend + MongoDB + Redis, no LLM key: the rules planner), seeded test user",
  "assets": [
   {
    "file": "stills/desktop-agent-form-dark.webp",
@@ -11,7 +11,8 @@
    "kind": "still",
    "shows": "Create or configure an agent form (opened from the palette), filled with a bug_triager example",
    "viewport": "1440x900 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/desktop-approval-approved-dark.webp",
@@ -22,7 +23,8 @@
    "kind": "still",
    "shows": "Result after Approve: \"Deploy approved\" callout",
    "viewport": "1440x900 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/desktop-approval-card-dark.webp",
@@ -33,7 +35,8 @@
    "kind": "still",
    "shows": "Approval card in the thread: Deploy storefront v2.4 to production, Medium risk, Approve / Reject",
    "viewport": "1440x900 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/desktop-capability-library-dark.webp",
@@ -44,7 +47,8 @@
    "kind": "still",
    "shows": "Capability library panel (70 capabilities, grouped) next to the thread",
    "viewport": "1440x900 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/desktop-command-center-dark.webp",
@@ -55,7 +59,8 @@
    "kind": "still",
    "shows": "Command Center window maximised: KPI tiles, active runs, Needs-you approvals",
    "viewport": "1440x900 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/desktop-command-center-light.webp",
@@ -66,7 +71,8 @@
    "kind": "still",
    "shows": "Command Center window maximised: KPI tiles, active runs, Needs-you approvals",
    "viewport": "1440x900 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/desktop-command-palette-dark.webp",
@@ -77,7 +83,8 @@
    "kind": "still",
    "shows": "Cmd/Ctrl+K command palette, empty query (sessions, capabilities)",
    "viewport": "1440x900 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/desktop-composer-attached-dark.webp",
@@ -88,7 +95,8 @@
    "kind": "still",
    "shows": "Home composer with q3-revenue-by-region.csv attached, before sending",
    "viewport": "1440x900 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/desktop-composer-attached-light.webp",
@@ -99,7 +107,8 @@
    "kind": "still",
    "shows": "Home composer with q3-revenue-by-region.csv attached, before sending",
    "viewport": "1440x900 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/desktop-composer-docked-dark.webp",
@@ -110,7 +119,8 @@
    "kind": "still",
    "shows": "After the first prompt (\"Show my projects\"): composer docked at the bottom, Projects window open, session in the rail",
    "viewport": "1440x900 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/desktop-data-analysis-dark.webp",
@@ -121,7 +131,8 @@
    "kind": "still",
    "shows": "Generated data.analyze window for the uploaded CSV: bar chart (revenue and orders by region, dual axis) and sortable table",
    "viewport": "1440x900 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/desktop-data-analysis-light.webp",
@@ -132,7 +143,8 @@
    "kind": "still",
    "shows": "Generated data.analyze window for the uploaded CSV: bar chart (revenue and orders by region, dual axis) and sortable table",
    "viewport": "1440x900 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/desktop-data-analysis-max-dark.webp",
@@ -143,7 +155,8 @@
    "kind": "still",
    "shows": "Same analysis window maximised (chart and more table rows)",
    "viewport": "1440x900 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/desktop-data-analysis-max-light.webp",
@@ -154,7 +167,8 @@
    "kind": "still",
    "shows": "Same analysis window maximised (chart and more table rows)",
    "viewport": "1440x900 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/desktop-home-dark.webp",
@@ -165,7 +179,8 @@
    "kind": "still",
    "shows": "OS home: greeting, empty centred composer, suggestion chips, nav rail",
    "viewport": "1440x900 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/desktop-home-light.webp",
@@ -176,7 +191,8 @@
    "kind": "still",
    "shows": "OS home: greeting, empty centred composer, suggestion chips, nav rail",
    "viewport": "1440x900 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/desktop-model-comparison-dark.webp",
@@ -187,7 +203,8 @@
    "kind": "still",
    "shows": "\"Compare models for coding\" comparison table window (Fast / Balanced / Best tiers)",
    "viewport": "1440x900 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/desktop-protocols-dark.webp",
@@ -198,7 +215,8 @@
    "kind": "still",
    "shows": "Protocols overview: MCP / MCP Apps / A2A cards",
    "viewport": "1440x900 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/desktop-skills-catalogue-dark.webp",
@@ -209,7 +227,8 @@
    "kind": "still",
    "shows": "Skills page scrolled to the skill card grid",
    "viewport": "1440x900 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/desktop-skills-dark.webp",
@@ -220,7 +239,8 @@
    "kind": "still",
    "shows": "Skills page window: hero and KPI tiles (104 skills, 9 domains)",
    "viewport": "1440x900 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/desktop-tiled-windows-dark.webp",
@@ -231,7 +251,8 @@
    "kind": "still",
    "shows": "Three windows tiled with Alt+T: model comparison, data analysis, Run 42 progress (side panel)",
    "viewport": "1440x900 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/desktop-workflow-canvas-dark.webp",
@@ -242,7 +263,8 @@
    "kind": "still",
    "shows": "Workflow canvas: objective \"Onboard a new customer\", 4 steps, 3 connections (built by hand in the UI)",
    "viewport": "1440x900 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/phone-approval-card-dark.webp",
@@ -253,7 +275,8 @@
    "kind": "still",
    "shows": "Phone: approval card in the thread",
    "viewport": "390x844 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/phone-data-analysis-dark.webp",
@@ -264,7 +287,8 @@
    "kind": "still",
    "shows": "Phone: CSV analysis sheet with chart and table",
    "viewport": "390x844 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/phone-home-dark.webp",
@@ -275,7 +299,8 @@
    "kind": "still",
    "shows": "Phone home: greeting, composer, chips",
    "viewport": "390x844 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/phone-home-light.webp",
@@ -286,7 +311,8 @@
    "kind": "still",
    "shows": "Phone home: greeting, composer, chips",
    "viewport": "390x844 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "stills/phone-model-comparison-dark.webp",
@@ -297,7 +323,8 @@
    "kind": "still",
    "shows": "Phone: comparison window as a full-screen sheet",
    "viewport": "390x844 @2x",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "planes/approval-approved-dark.webp",
@@ -308,7 +335,8 @@
    "kind": "plane",
    "shows": "Deploy-approved callout, cut out (its background is a translucent green tint, so it reads faint on its own: place over a dark plate)",
    "viewport": "1440x900 @2x",
-   "alpha": true
+   "alpha": true,
+   "source": "demo"
   },
   {
    "file": "planes/approval-card-dark.webp",
@@ -319,7 +347,8 @@
    "kind": "plane",
    "shows": "Approval card, cut out",
    "viewport": "1440x900 @2x",
-   "alpha": true
+   "alpha": true,
+   "source": "demo"
   },
   {
    "file": "planes/chart-surface-dark.webp",
@@ -330,7 +359,8 @@
    "kind": "plane",
    "shows": "Chart card only (revenue and orders by region), cut out",
    "viewport": "1440x900 @2x",
-   "alpha": true
+   "alpha": true,
+   "source": "demo"
   },
   {
    "file": "planes/chart-surface-light.webp",
@@ -341,7 +371,8 @@
    "kind": "plane",
    "shows": "Chart card only (revenue and orders by region), cut out",
    "viewport": "1440x900 @2x",
-   "alpha": true
+   "alpha": true,
+   "source": "demo"
   },
   {
    "file": "planes/command-palette-dark.webp",
@@ -352,7 +383,8 @@
    "kind": "plane",
    "shows": "Command palette dialog, cut out",
    "viewport": "1440x900 @2x",
-   "alpha": true
+   "alpha": true,
+   "source": "demo"
   },
   {
    "file": "planes/comparison-table-dark.webp",
@@ -363,7 +395,8 @@
    "kind": "plane",
    "shows": "Comparison table only, cut out",
    "viewport": "1440x900 @2x",
-   "alpha": true
+   "alpha": true,
+   "source": "demo"
   },
   {
    "file": "planes/composer-center-dark.webp",
@@ -374,7 +407,8 @@
    "kind": "plane",
    "shows": "Composer (home, centred variant), cut out",
    "viewport": "1440x900 @2x",
-   "alpha": true
+   "alpha": true,
+   "source": "demo"
   },
   {
    "file": "planes/composer-docked-dark.webp",
@@ -385,7 +419,8 @@
    "kind": "plane",
    "shows": "Composer (docked variant), cut out",
    "viewport": "1440x900 @2x",
-   "alpha": true
+   "alpha": true,
+   "source": "demo"
   },
   {
    "file": "planes/window-agent-form-dark.webp",
@@ -396,7 +431,8 @@
    "kind": "plane",
    "shows": "Agent form window, cut out",
    "viewport": "1440x900 @2x",
-   "alpha": true
+   "alpha": true,
+   "source": "demo"
   },
   {
    "file": "planes/window-data-analysis-dark.webp",
@@ -407,7 +443,8 @@
    "kind": "plane",
    "shows": "Data-analysis window, cut out (with 48px transparent margin)",
    "viewport": "1440x900 @2x",
-   "alpha": true
+   "alpha": true,
+   "source": "demo"
   },
   {
    "file": "planes/window-data-analysis-light.webp",
@@ -418,7 +455,8 @@
    "kind": "plane",
    "shows": "Data-analysis window, cut out (with 48px transparent margin)",
    "viewport": "1440x900 @2x",
-   "alpha": true
+   "alpha": true,
+   "source": "demo"
   },
   {
    "file": "planes/window-model-comparison-dark.webp",
@@ -429,7 +467,8 @@
    "kind": "plane",
    "shows": "Model comparison window, cut out",
    "viewport": "1440x900 @2x",
-   "alpha": true
+   "alpha": true,
+   "source": "demo"
   },
   {
    "file": "planes/window-run-42-dark.webp",
@@ -440,7 +479,8 @@
    "kind": "plane",
    "shows": "Run 42 progress panel (side-panel window), cut out",
    "viewport": "1440x900 @2x",
-   "alpha": true
+   "alpha": true,
+   "source": "demo"
   },
   {
    "file": "planes/window-workflow-canvas-dark.webp",
@@ -451,22 +491,24 @@
    "kind": "plane",
    "shows": "Workflow canvas window, cut out",
    "viewport": "1440x900 @2x",
-   "alpha": true
+   "alpha": true,
+   "source": "demo"
   },
   {
    "file": "clips/approve-gate-m-poster.webp",
-   "bytes": 12166,
+   "bytes": 15528,
    "width": 1152,
    "height": 720,
    "theme": "dark",
    "kind": "poster",
    "shows": "First frame of clips/approve-gate-m.mp4",
    "viewport": "1440x900",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "clips/approve-gate-m.mp4",
-   "bytes": 694633,
+   "bytes": 900609,
    "width": 1152,
    "height": 720,
    "theme": "dark",
@@ -475,22 +517,24 @@
    "viewport": "1440x900 recorded (CSS px), encoded 720p mobile variant",
    "alpha": false,
    "duration_s": 9.56,
-   "encode": "scroll-craft encode.sh mobile: H.264, gop 4, crf 24"
+   "encode": "scroll-craft encode.sh mobile: H.264, gop 4, crf 24",
+   "source": "demo"
   },
   {
    "file": "clips/approve-gate-poster.webp",
-   "bytes": 24172,
+   "bytes": 28992,
    "width": 1728,
    "height": 1080,
    "theme": "dark",
    "kind": "poster",
    "shows": "First frame of clips/approve-gate.mp4",
    "viewport": "1440x900",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "clips/approve-gate.mp4",
-   "bytes": 965024,
+   "bytes": 1240675,
    "width": 1728,
    "height": 1080,
    "theme": "dark",
@@ -499,22 +543,24 @@
    "viewport": "1440x900 recorded (CSS px), encoded 1080p desktop master",
    "alpha": false,
    "duration_s": 9.56,
-   "encode": "scroll-craft encode.sh desktop: H.264, gop 8, crf 20"
+   "encode": "scroll-craft encode.sh desktop: H.264, gop 8, crf 20",
+   "source": "demo"
   },
   {
    "file": "clips/palette-to-command-center-m-poster.webp",
-   "bytes": 12244,
+   "bytes": 15736,
    "width": 1152,
    "height": 720,
    "theme": "dark",
    "kind": "poster",
    "shows": "First frame of clips/palette-to-command-center-m.mp4",
    "viewport": "1440x900",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "clips/palette-to-command-center-m.mp4",
-   "bytes": 1030897,
+   "bytes": 1317004,
    "width": 1152,
    "height": 720,
    "theme": "dark",
@@ -523,22 +569,24 @@
    "viewport": "1440x900 recorded (CSS px), encoded 720p mobile variant",
    "alpha": false,
    "duration_s": 8.0,
-   "encode": "scroll-craft encode.sh mobile: H.264, gop 4, crf 24"
+   "encode": "scroll-craft encode.sh mobile: H.264, gop 4, crf 24",
+   "source": "demo"
   },
   {
    "file": "clips/palette-to-command-center-poster.webp",
-   "bytes": 25242,
+   "bytes": 30336,
    "width": 1728,
    "height": 1080,
    "theme": "dark",
    "kind": "poster",
    "shows": "First frame of clips/palette-to-command-center.mp4",
    "viewport": "1440x900",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "clips/palette-to-command-center.mp4",
-   "bytes": 1365545,
+   "bytes": 1814543,
    "width": 1728,
    "height": 1080,
    "theme": "dark",
@@ -547,22 +595,24 @@
    "viewport": "1440x900 recorded (CSS px), encoded 1080p desktop master",
    "alpha": false,
    "duration_s": 8.0,
-   "encode": "scroll-craft encode.sh desktop: H.264, gop 8, crf 20"
+   "encode": "scroll-craft encode.sh desktop: H.264, gop 8, crf 20",
+   "source": "demo"
   },
   {
    "file": "clips/prompt-to-interface-m-poster.webp",
-   "bytes": 12296,
+   "bytes": 15722,
    "width": 1152,
    "height": 720,
    "theme": "dark",
    "kind": "poster",
    "shows": "First frame of clips/prompt-to-interface-m.mp4",
    "viewport": "1440x900",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "clips/prompt-to-interface-m.mp4",
-   "bytes": 662897,
+   "bytes": 859318,
    "width": 1152,
    "height": 720,
    "theme": "dark",
@@ -571,22 +621,24 @@
    "viewport": "1440x900 recorded (CSS px), encoded 720p mobile variant",
    "alpha": false,
    "duration_s": 7.52,
-   "encode": "scroll-craft encode.sh mobile: H.264, gop 4, crf 24"
+   "encode": "scroll-craft encode.sh mobile: H.264, gop 4, crf 24",
+   "source": "demo"
   },
   {
    "file": "clips/prompt-to-interface-poster.webp",
-   "bytes": 24412,
+   "bytes": 29652,
    "width": 1728,
    "height": 1080,
    "theme": "dark",
    "kind": "poster",
    "shows": "First frame of clips/prompt-to-interface.mp4",
    "viewport": "1440x900",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "clips/prompt-to-interface.mp4",
-   "bytes": 908534,
+   "bytes": 1195490,
    "width": 1728,
    "height": 1080,
    "theme": "dark",
@@ -595,22 +647,24 @@
    "viewport": "1440x900 recorded (CSS px), encoded 1080p desktop master",
    "alpha": false,
    "duration_s": 7.52,
-   "encode": "scroll-craft encode.sh desktop: H.264, gop 8, crf 20"
+   "encode": "scroll-craft encode.sh desktop: H.264, gop 8, crf 20",
+   "source": "demo"
   },
   {
    "file": "clips/windows-tile-m-poster.webp",
-   "bytes": 12096,
+   "bytes": 15198,
    "width": 1152,
    "height": 720,
    "theme": "dark",
    "kind": "poster",
    "shows": "First frame of clips/windows-tile-m.mp4",
    "viewport": "1440x900",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "clips/windows-tile-m.mp4",
-   "bytes": 1835336,
+   "bytes": 2355992,
    "width": 1152,
    "height": 720,
    "theme": "dark",
@@ -619,22 +673,24 @@
    "viewport": "1440x900 recorded (CSS px), encoded 720p mobile variant",
    "alpha": false,
    "duration_s": 13.2,
-   "encode": "scroll-craft encode.sh mobile: H.264, gop 4, crf 24"
+   "encode": "scroll-craft encode.sh mobile: H.264, gop 4, crf 24",
+   "source": "demo"
   },
   {
    "file": "clips/windows-tile-poster.webp",
-   "bytes": 23002,
+   "bytes": 27518,
    "width": 1728,
    "height": 1080,
    "theme": "dark",
    "kind": "poster",
    "shows": "First frame of clips/windows-tile.mp4",
    "viewport": "1440x900",
-   "alpha": false
+   "alpha": false,
+   "source": "demo"
   },
   {
    "file": "clips/windows-tile.mp4",
-   "bytes": 2485619,
+   "bytes": 3247306,
    "width": 1728,
    "height": 1080,
    "theme": "dark",
@@ -643,7 +699,281 @@
    "viewport": "1440x900 recorded (CSS px), encoded 1080p desktop master",
    "alpha": false,
    "duration_s": 13.2,
-   "encode": "scroll-craft encode.sh desktop: H.264, gop 8, crf 20"
+   "encode": "scroll-craft encode.sh desktop: H.264, gop 8, crf 20",
+   "source": "demo"
+  },
+  {
+   "file": "stills/desktop-approval-confirm-dark.webp",
+   "bytes": 26422,
+   "width": 2880,
+   "height": 1800,
+   "theme": "dark",
+   "kind": "still",
+   "shows": "Approve pressed on the high-risk gate: the shell confirm dialog (\"This can't be undone automatically. Risk: high.\", Cancel / Approve Pre delivery approval)",
+   "viewport": "1440x900 @2x",
+   "alpha": false,
+   "source": "live"
+  },
+  {
+   "file": "stills/desktop-approval-high-risk-dark.webp",
+   "bytes": 57228,
+   "width": 2880,
+   "height": 1800,
+   "theme": "dark",
+   "kind": "still",
+   "shows": "\"What needs my approval?\" answered with a real kernel gate: Pre delivery approval, High risk, project Storefront, Approve / Reject",
+   "viewport": "1440x900 @2x",
+   "alpha": false,
+   "source": "live"
+  },
+  {
+   "file": "stills/desktop-approvals-clear-dark.webp",
+   "bytes": 48088,
+   "width": 2880,
+   "height": 1800,
+   "theme": "dark",
+   "kind": "still",
+   "shows": "After the gate was approved, asking again: \"Nothing needs your approval\"",
+   "viewport": "1440x900 @2x",
+   "alpha": false,
+   "source": "live"
+  },
+  {
+   "file": "stills/desktop-filters-all-dark.webp",
+   "bytes": 71134,
+   "width": 2880,
+   "height": 1800,
+   "theme": "dark",
+   "kind": "still",
+   "shows": "Live data.analyze window on the uploaded CSV with its FilterBar (Search, region, month) at All: revenue and orders by region",
+   "viewport": "1440x900 @2x",
+   "alpha": false,
+   "source": "live"
+  },
+  {
+   "file": "stills/desktop-filters-sep-dark.webp",
+   "bytes": 71246,
+   "width": 2880,
+   "height": 1800,
+   "theme": "dark",
+   "kind": "still",
+   "shows": "Same window after month = Sep: the chart re-aggregates to September only (axis 220K / 1.6K)",
+   "viewport": "1440x900 @2x",
+   "alpha": false,
+   "source": "live"
+  },
+  {
+   "file": "stills/desktop-filters-sep-europe-dark.webp",
+   "bytes": 66098,
+   "width": 2880,
+   "height": 1800,
+   "theme": "dark",
+   "kind": "still",
+   "shows": "month = Sep and region = Europe: the chart narrows to one region",
+   "viewport": "1440x900 @2x",
+   "alpha": false,
+   "source": "live"
+  },
+  {
+   "file": "stills/phone-approval-confirm-dark.webp",
+   "bytes": 17532,
+   "width": 780,
+   "height": 1688,
+   "theme": "dark",
+   "kind": "still",
+   "shows": "Phone: the confirm dialog over the gate card",
+   "viewport": "390x844 @2x",
+   "alpha": false,
+   "source": "live"
+  },
+  {
+   "file": "stills/phone-approval-high-risk-dark.webp",
+   "bytes": 33132,
+   "width": 780,
+   "height": 1688,
+   "theme": "dark",
+   "kind": "still",
+   "shows": "Phone: the high-risk gate card in the thread",
+   "viewport": "390x844 @2x",
+   "alpha": false,
+   "source": "live"
+  },
+  {
+   "file": "stills/phone-filters-all-dark.webp",
+   "bytes": 41768,
+   "width": 780,
+   "height": 1688,
+   "theme": "dark",
+   "kind": "still",
+   "shows": "Phone: live analysis window with the FilterBar stacked, all rows",
+   "viewport": "390x844 @2x",
+   "alpha": false,
+   "source": "live"
+  },
+  {
+   "file": "stills/phone-filters-sep-dark.webp",
+   "bytes": 41940,
+   "width": 780,
+   "height": 1688,
+   "theme": "dark",
+   "kind": "still",
+   "shows": "Phone: month = Sep, chart re-aggregated",
+   "viewport": "390x844 @2x",
+   "alpha": false,
+   "source": "live"
+  },
+  {
+   "file": "planes/approval-card-high-risk-dark.webp",
+   "bytes": 26372,
+   "width": 1504,
+   "height": 502,
+   "theme": "dark",
+   "kind": "plane",
+   "shows": "High-risk gate card (Pre delivery approval, High risk badge), cut out",
+   "viewport": "1440x900 @2x",
+   "alpha": true,
+   "source": "live"
+  },
+  {
+   "file": "planes/approval-confirm-dialog-dark.webp",
+   "bytes": 25688,
+   "width": 928,
+   "height": 436,
+   "theme": "dark",
+   "kind": "plane",
+   "shows": "High-risk confirm dialog, cut out (no backdrop; place over a dimmed plate)",
+   "viewport": "1440x900 @2x",
+   "alpha": true,
+   "source": "live"
+  },
+  {
+   "file": "planes/filter-bar-dark.webp",
+   "bytes": 6832,
+   "width": 1738,
+   "height": 252,
+   "theme": "dark",
+   "kind": "plane",
+   "shows": "FilterBar only (Search, region = All, month = Sep), cut out",
+   "viewport": "1440x900 @2x",
+   "alpha": true,
+   "source": "live"
+  },
+  {
+   "file": "planes/window-data-analysis-filtered-dark.webp",
+   "bytes": 59862,
+   "width": 1886,
+   "height": 1340,
+   "theme": "dark",
+   "kind": "plane",
+   "shows": "Live data-analysis window with month = Sep applied (FilterBar + re-aggregated chart), cut out (48px transparent margin)",
+   "viewport": "1440x900 @2x",
+   "alpha": true,
+   "source": "live"
+  },
+  {
+   "file": "clips/approve-confirm-m-poster.webp",
+   "bytes": 15024,
+   "width": 1152,
+   "height": 720,
+   "theme": "dark",
+   "kind": "poster",
+   "shows": "First frame of clips/approve-confirm-m.mp4",
+   "viewport": "1440x900",
+   "alpha": false,
+   "source": "live"
+  },
+  {
+   "file": "clips/approve-confirm-m.mp4",
+   "bytes": 1396325,
+   "width": 1152,
+   "height": 720,
+   "theme": "dark",
+   "kind": "clip",
+   "shows": "\"What needs my approval?\" typed: a real high-risk kernel gate card appears, Approve pressed, the confirm dialog holds, Approve Pre delivery approval confirmed (the card itself does not change after a decision in the live shell)",
+   "viewport": "1440x900 recorded (CSS px), encoded 720p mobile variant",
+   "alpha": false,
+   "duration_s": 13.93,
+   "encode": "scroll-craft encode.sh mobile: H.264, gop 4, crf 24",
+   "source": "live"
+  },
+  {
+   "file": "clips/approve-confirm-poster.webp",
+   "bytes": 27284,
+   "width": 1728,
+   "height": 1080,
+   "theme": "dark",
+   "kind": "poster",
+   "shows": "First frame of clips/approve-confirm.mp4",
+   "viewport": "1440x900",
+   "alpha": false,
+   "source": "live"
+  },
+  {
+   "file": "clips/approve-confirm.mp4",
+   "bytes": 1906227,
+   "width": 1728,
+   "height": 1080,
+   "theme": "dark",
+   "kind": "clip",
+   "shows": "\"What needs my approval?\" typed: a real high-risk kernel gate card appears, Approve pressed, the confirm dialog holds, Approve Pre delivery approval confirmed (the card itself does not change after a decision in the live shell)",
+   "viewport": "1440x900 recorded (CSS px), encoded 1080p desktop master",
+   "alpha": false,
+   "duration_s": 13.93,
+   "encode": "scroll-craft encode.sh desktop: H.264, gop 8, crf 20",
+   "source": "live"
+  },
+  {
+   "file": "clips/filters-rechart-m-poster.webp",
+   "bytes": 13628,
+   "width": 1152,
+   "height": 720,
+   "theme": "dark",
+   "kind": "poster",
+   "shows": "First frame of clips/filters-rechart-m.mp4",
+   "viewport": "1440x900",
+   "alpha": false,
+   "source": "live"
+  },
+  {
+   "file": "clips/filters-rechart-m.mp4",
+   "bytes": 2503123,
+   "width": 1152,
+   "height": 720,
+   "theme": "dark",
+   "kind": "clip",
+   "shows": "CSV attached, \"Chart revenue by region\" sent to the live backend: the analysis window opens, month set to Sep (chart re-aggregates), region set to Europe (one region), region back to All",
+   "viewport": "1440x900 recorded (CSS px), encoded 720p mobile variant",
+   "alpha": false,
+   "duration_s": 17.0,
+   "encode": "scroll-craft encode.sh mobile: H.264, gop 4, crf 24",
+   "source": "live"
+  },
+  {
+   "file": "clips/filters-rechart-poster.webp",
+   "bytes": 24736,
+   "width": 1728,
+   "height": 1080,
+   "theme": "dark",
+   "kind": "poster",
+   "shows": "First frame of clips/filters-rechart.mp4",
+   "viewport": "1440x900",
+   "alpha": false,
+   "source": "live"
+  },
+  {
+   "file": "clips/filters-rechart.mp4",
+   "bytes": 3323929,
+   "width": 1728,
+   "height": 1080,
+   "theme": "dark",
+   "kind": "clip",
+   "shows": "CSV attached, \"Chart revenue by region\" sent to the live backend: the analysis window opens, month set to Sep (chart re-aggregates), region set to Europe (one region), region back to All",
+   "viewport": "1440x900 recorded (CSS px), encoded 1080p desktop master",
+   "alpha": false,
+   "duration_s": 17.0,
+   "encode": "scroll-craft encode.sh desktop: H.264, gop 8, crf 20",
+   "source": "live"
   }
- ]
+ ],
+ "updated": "2026-12-07"
 }

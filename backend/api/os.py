@@ -17,7 +17,6 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
-from starlette.background import BackgroundTask
 from starlette.datastructures import UploadFile
 
 from api.auth import get_current_user
@@ -34,6 +33,7 @@ from core.os.limits import ATTACHMENT_LIMIT, check_rate_limit
 from core.os.runtime import OsRuntime, get_os_runtime
 from core.os.sessions import session_summary, workspace_wire
 from core.os_contracts import CapabilityInvocation, TurnRequest, UserActionRequest, WorkspaceState
+from core.sse import GuardedStreamingResponse, until_disconnected
 
 logger = logging.getLogger(__name__)
 
@@ -319,25 +319,28 @@ async def stream_session(
 
     async def _gen():
         try:
-            async for event in rt.events.stream(
+            events = rt.events.stream(
                 session_id=session_id,
                 user_id=user.id,
                 after_seq=resume,
                 heartbeat_seconds=os_events.HEARTBEAT_SECONDS,
                 max_seconds=os_events.STREAM_MAX_SECONDS,
-            ):
-                if await request.is_disconnected():
-                    return
+            )
+            # Ends the moment the client goes away (a closed tab), not at the next
+            # event or the 30-minute limit: ``request.is_disconnected()`` cannot see
+            # a disconnect behind the app's ``@app.middleware("http")`` layers.
+            async for event in until_disconnected(request, events):
                 yield os_events.to_sse(event)
         finally:
             slot.release()
 
-    return StreamingResponse(
+    return GuardedStreamingResponse(
         _gen(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
-        # Also release when the body was never iterated (client gone before the first chunk).
-        background=BackgroundTask(slot.release),
+        # Released however the response ends: clean finish, disconnect, cancellation,
+        # error, or a client gone before the body was ever iterated.
+        on_close=slot.release,
     )
 
 

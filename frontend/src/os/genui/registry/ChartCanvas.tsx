@@ -33,7 +33,15 @@ export interface ChartCanvasProps {
 }
 
 const PALETTE = [COLORS.accent, ...HUE_CYCLE]
-const axis = { stroke: COLORS.faint, fontSize: 11, tickLine: false, axisLine: false }
+// Tick labels are text: themed muted ink (4.5:1 in every theme), not the
+// fixed dark-theme faint hex, which is 3.4:1 on the light theme's white.
+const axis = {
+  stroke: COLORS.faint,
+  fontSize: 11,
+  tickLine: false,
+  axisLine: false,
+  tick: { style: { fill: "rgb(var(--on-surface-variant))" } },
+}
 const tooltip = {
   contentStyle: { background: COLORS.panelAlt, border: `1px solid ${COLORS.hairline}`, borderRadius: 10, fontSize: 12 },
   labelStyle: { color: COLORS.muted },
@@ -59,7 +67,12 @@ export default function ChartCanvas({ kind, data, x, series, valueKind = "number
   const tipProps = { ...tooltip, formatter: tip }
   const color = (i: number) => PALETTE[i % PALETTE.length]
   const grid = <CartesianGrid stroke={COLORS.hairline} vertical={false} />
-  const legend = series.length > 1 ? <Legend wrapperStyle={{ fontSize: 12, color: COLORS.muted }} /> : null
+  const legend = series.length > 1 ? <Legend
+        wrapperStyle={{ fontSize: 12 }}
+        // Series colours stay on the swatch; the label is themed ink (the
+        // accent/hue text was 2.5:1 on the light theme).
+        formatter={(value) => <span style={{ color: "rgb(var(--on-surface))" }}>{value}</span>}
+      /> : null
 
   let chart
   switch (kind) {

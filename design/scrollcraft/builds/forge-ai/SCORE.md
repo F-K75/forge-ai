@@ -78,7 +78,12 @@ scroll region.
 
 Hero planes resolve through `captureAssets.ts`: far `stills/desktop-tiled-windows-dark.webp`
 (blurred, 10%), mid `planes/window-run-42-dark.webp`, `planes/window-model-comparison-dark.webp`,
-`planes/chart-surface-dark.webp`, near `planes/approval-card-dark.webp` (blurred). CSS
+`planes/chart-surface-dark.webp`, near `planes/approval-card-high-risk-dark.webp` (blurred; the live
+high-risk gate capture since 2026-12-08). CSS
 `drop-shadow` follows each plane's alpha. The assemble and govern acts stay on the live A2UI
 catalog render (the claim "rendered by that catalog" depends on it). Clips are not used: the
 live-surface grammar bans `scrub`. Nothing generated.
+
+Govern's gate is high risk, as the product rates a pre-delivery gate, and Approve / Reject open the
+shell's real confirm dialog (in-page component, no video). The live filters capture stays in the
+library: no beat needs it and the grammar bans the scrub it would need (see VERIFY.md).

@@ -496,7 +496,7 @@ export default function ReviewsListPage() {
               <button
  type="button"
  onClick={() => setMode("full")}
-                className={`h-7 px-3 border rounded-pill border-border text-xs font-medium transition-all ${
+                className={`min-h-7 py-0.5 px-3 border rounded-pill border-border text-xs font-medium transition-all ${
  mode === "full"
  ? "bg-ink text-on-ink shadow-m3"
  : "bg-panel-alt text-ink hover:bg-panel shadow-m3"
@@ -507,7 +507,7 @@ export default function ReviewsListPage() {
               <button
  type="button"
  onClick={() => setMode("diff")}
-                className={`h-7 px-3 border rounded-pill border-border text-xs font-medium transition-all ${
+                className={`min-h-7 py-0.5 px-3 border rounded-pill border-border text-xs font-medium transition-all ${
  mode === "diff"
  ? "bg-ink text-on-ink shadow-m3"
  : "bg-panel-alt text-ink hover:bg-panel shadow-m3"

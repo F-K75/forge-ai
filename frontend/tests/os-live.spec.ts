@@ -80,6 +80,20 @@ test.describe('Forge OS live, no LLM key', () => {
     await expect(page.getByRole('button', { name: 'Send' })).toBeVisible()
   })
 
+  test('a second prompt in the same session shows once (optimistic copy reconciled on client_turn_id)', async ({ page }) => {
+    await ask(page, 'Show my projects')
+    // The session exists and the first turn is done before the second prompt goes out.
+    await expect(page).toHaveURL(/\/os\/s\/[A-Za-z0-9_.:-]+$/)
+    await expect(page.locator('li[data-role="user"]:not([data-pending])')).toHaveCount(1)
+    await settled(page)
+    await ask(page, 'Compare models for code review')
+    await settled(page)
+    const users = page.locator('li[data-role="user"]')
+    await expect(users).toHaveCount(2)
+    await expect(users.filter({ hasText: 'Compare models for code review' })).toHaveCount(1)
+    await expect(page.locator('li[data-role="user"][data-pending="true"]')).toHaveCount(0)
+  })
+
   test('a CSV upload builds chart + table + filters, and filters narrow the table', async ({ page }) => {
     await page.locator('input[type="file"]').setInputFiles({ name: 'revenue.csv', mimeType: 'text/csv', buffer: Buffer.from(CSV) })
     await ask(page, 'Chart revenue by region')
@@ -89,6 +103,8 @@ test.describe('Forge OS live, no LLM key', () => {
     const table = win.getByRole('region', { name: /Table with/ })
     await expect(table).toContainText('1,600,000')
     await expect(table.locator('tbody tr')).toHaveCount(5)
+    // "All" once: the FilterBar's own, not a second copy from the builder.
+    await expect(win.getByLabel('region', { exact: true }).locator('option')).toHaveText(['All', 'APAC', 'Europe', 'North America'])
     await win.getByLabel('region', { exact: true }).selectOption('Europe')
     await expect(table.locator('tbody tr')).toHaveCount(2)
   })

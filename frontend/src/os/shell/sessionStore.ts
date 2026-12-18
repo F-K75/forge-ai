@@ -124,7 +124,14 @@ export function reduceThread(thread: SessionThread, event: OsEvent): { thread: S
   switch (event.type) {
     case "turn.started": {
       runningTurnId = turnId
-      const i = messages.findIndex((m) => m.role === "user" && (m.turn_id === turnId || m.id === event.data.message_id))
+      // The optimistic message's id is the client_turn_id; turn.started can beat
+      // the POST that started the turn, before the message knows its turn id.
+      const clientTurnId = event.data.client_turn_id
+      const i = messages.findIndex(
+        (m) =>
+          m.role === "user" &&
+          (m.turn_id === turnId || m.id === event.data.message_id || (clientTurnId != null && m.id === clientTurnId)),
+      )
       if (i >= 0) messages = patchAt(messages, i, { id: event.data.message_id, turn_id: turnId, pending: false })
       else
         messages = [

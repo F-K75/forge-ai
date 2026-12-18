@@ -8,6 +8,7 @@ import { AlertTriangle, CheckCircle2, ExternalLink, Info, XCircle } from "lucide
 import { Badge as UiBadge, type BadgeVariant } from "../../../components/ui/Badge"
 import { SafeMarkdown } from "../../../components/ui/SafeMarkdown"
 import { safeHttpUrl } from "../../../components/a2ui/parseA2UI"
+import { clampLevel, useHeadingTag } from "../headingLevel"
 import type { CoreComponentProps } from "./types"
 import { CARD, FOCUS, LABEL, TONE_BAR, TONE_PANEL, TONE_TEXT, type Tone } from "./styles"
 
@@ -44,8 +45,9 @@ const HEADING_SIZE: Record<number, string> = {
 
 /** Catalog level n renders as <h(n+1)>: the window or panel chrome owns the page-level heading. */
 export function Heading({ node, ctx }: CoreComponentProps) {
-  const level = Math.min(4, Math.max(1, typeof node.level === "number" ? Math.round(node.level) : 2))
-  const Tag = `h${level + 1}` as "h2" | "h3" | "h4" | "h5"
+  const level = clampLevel(node.level)
+  // The tag follows the surface's container (useHeadingTag); the size follows `level`.
+  const Tag = useHeadingTag(level)
   return (
     <Tag className={clsx(HEADING_SIZE[level], "min-w-0 tracking-[-0.02em] text-ink")} data-a2ui="Heading">
       {ctx.str(node.text)}

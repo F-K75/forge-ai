@@ -277,6 +277,122 @@ async def test_sec5_stream_connects_are_rate_limited(sec_env, monkeypatch):
     assert [c.get(path).status_code for _ in range(3)] == [200, 200, 429]
 
 
+class _LiveOsServer:
+    """The OS router behind uvicorn on this event loop, with ``@app.middleware("http")``
+    layers like ``main.py`` (real sockets, so a client can vanish mid-stream)."""
+
+    def __init__(self, rt, caller) -> None:
+        import uvicorn
+
+        from tests.os_fakes import make_app
+
+        app = make_app(rt, caller)
+        for _ in range(3):  # main.py stacks several BaseHTTPMiddleware layers
+
+            @app.middleware("http")
+            async def _passthrough(request, call_next):
+                return await call_next(request)
+
+        self.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning", lifespan="off"))
+
+    async def __aenter__(self) -> int:
+        import asyncio
+
+        self.task = asyncio.create_task(self.server.serve())
+        for _ in range(500):
+            if self.server.started:
+                break
+            await asyncio.sleep(0.01)
+        assert self.server.started
+        return self.server.servers[0].sockets[0].getsockname()[1]
+
+    async def __aexit__(self, *exc) -> None:
+        import asyncio
+
+        self.server.should_exit = self.server.force_exit = True  # don't wait on streams still open
+        try:
+            await asyncio.wait_for(self.task, 10)
+        except (asyncio.TimeoutError, asyncio.CancelledError):
+            pass
+
+
+async def _open_and_drop(port: int, path: str) -> int:
+    """GET an SSE stream, read its status (and the first frame on 200), then drop the socket."""
+    import asyncio
+
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    writer.write(f"GET {path} HTTP/1.1\r\nHost: x\r\nAccept: text/event-stream\r\n\r\n".encode())
+    await writer.drain()
+    head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 5)
+    status = int(head.split(b" ", 2)[1])
+    if status == 200:
+        await asyncio.wait_for(reader.readuntil(b"\n\n"), 5)  # a frame (heartbeat): the stream is live
+    writer.transport.abort()  # tab closed: no clean shutdown of the response
+    return status
+
+
+async def _wait_released(rt, user_id: str, within: float) -> float:
+    import asyncio
+
+    started = time.monotonic()
+    while rt.open_streams.get(user_id, 0) and time.monotonic() - started < within:
+        await asyncio.sleep(0.01)
+    return time.monotonic() - started
+
+
+async def test_sec5_dropped_stream_releases_its_slot_within_a_heartbeat(sec_env, monkeypatch):
+    import api.os as os_api
+    from core.os import events as os_events
+
+    monkeypatch.setattr(os_events, "HEARTBEAT_SECONDS", 0.3)
+    monkeypatch.setattr(os_events, "STREAM_MAX_SECONDS", 60)
+    monkeypatch.setattr(os_api, "MAX_STREAMS_PER_USER", 2)
+    rt = sec_env["rt"]
+    ses = await rt.sessions.create(user_id="victor", title="t")
+    path = f"/v1/os/sessions/{ses['id']}/stream"
+    async with _LiveOsServer(rt, sec_env["caller"]) as port:
+        assert await _open_and_drop(port, path) == 200
+        await _wait_released(rt, "victor", 5)
+        assert rt.open_streams.get("victor", 0) == 0
+        # Open far more streams than the cap, one after another, each dropped:
+        # none may be refused, and each slot comes back within a heartbeat.
+        for i in range(3 * 2 + 1):
+            assert await _open_and_drop(port, path) == 200, i
+            assert await _wait_released(rt, "victor", 5) <= os_events.HEARTBEAT_SECONDS + 0.2, i
+        assert rt.open_streams.get("victor", 0) == 0
+
+
+async def test_sec5_cap_still_applies_to_live_concurrent_streams(sec_env, monkeypatch):
+    import asyncio
+
+    import api.os as os_api
+    from core.os import events as os_events
+
+    monkeypatch.setattr(os_events, "HEARTBEAT_SECONDS", 0.2)
+    monkeypatch.setattr(os_events, "STREAM_MAX_SECONDS", 60)
+    monkeypatch.setattr(os_api, "MAX_STREAMS_PER_USER", 2)
+    rt = sec_env["rt"]
+    ses = await rt.sessions.create(user_id="victor", title="t")
+    path = f"/v1/os/sessions/{ses['id']}/stream"
+    req = f"GET {path} HTTP/1.1\r\nHost: x\r\n\r\n".encode()
+    async with _LiveOsServer(rt, sec_env["caller"]) as port:
+        held = []
+        for _ in range(2):
+            reader, writer = await asyncio.open_connection("127.0.0.1", port)
+            writer.write(req)
+            head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 5)
+            assert b" 200 " in head
+            held.append(writer)
+        await asyncio.sleep(0.5)  # several heartbeats: live streams keep their slots
+        assert rt.open_streams.get("victor") == 2
+        assert await _open_and_drop(port, path) == 429
+        for w in held:
+            w.transport.abort()
+        await _wait_released(rt, "victor", 5)
+        assert rt.open_streams.get("victor", 0) == 0
+        assert await _open_and_drop(port, path) == 200
+
+
 # --------------------------------------------------------------------------- #
 # OS-SEC-6: routes called in-process saw a synthetic Request, so audit logs
 # (record_audit_log) recorded IP "forge-os" / UA "forge-os" for every OS action.

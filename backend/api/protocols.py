@@ -45,6 +45,7 @@ from core.protocol_gateway import (
     get_agui_broker,
     get_mcp_gateway,
 )
+from core.sse import until_disconnected
 
 router = APIRouter(prefix="/projects/{project_id}/protocols", tags=["protocol-gateway"])
 
@@ -162,6 +163,7 @@ class A2ASendTaskBody(BaseModel):
 
 @router.get("/agui/runs/{run_id}/stream")
 async def stream_agui_run_events(
+    request: Request,
     project_id: str,
     run_id: str,
     after_event_id: int = Query(0, ge=0),
@@ -181,7 +183,9 @@ async def stream_agui_run_events(
     broker = get_agui_broker()
 
     async def _event_generator():
-        async for ev in broker.subscribe(run_id, after_event_id=resume_id, project_id=project_id):
+        # End (and unsubscribe) when the client goes away, not when the run does.
+        events = broker.subscribe(run_id, after_event_id=resume_id, project_id=project_id)
+        async for ev in until_disconnected(request, events):
             yield ev.to_sse()
 
     return StreamingResponse(
@@ -197,6 +201,7 @@ async def stream_agui_run_events(
 
 @router.get("/ai-sdk/runs/{run_id}/stream")
 async def stream_ai_sdk_run_events(
+    request: Request,
     project_id: str,
     run_id: str,
     after_event_id: int = Query(0, ge=0),
@@ -216,7 +221,8 @@ async def stream_ai_sdk_run_events(
     broker = get_agui_broker()
 
     async def _ai_sdk_generator():
-        async for ev in broker.subscribe(run_id, after_event_id=resume_id, project_id=project_id):
+        events = broker.subscribe(run_id, after_event_id=resume_id, project_id=project_id)
+        async for ev in until_disconnected(request, events):
             for chunk in agui_event_to_ai_sdk_chunks(ev):
                 yield chunk
 

@@ -115,7 +115,7 @@ export const VoiceInputButton: React.FC<VoiceInputButtonProps> = ({
           onClick={handleToggle}
           disabled={isTranscribing}
           title={isListening ? 'Stop listening' : 'Dictate verbally with microphone'}
-          className={`h-7 px-2.5 rounded-pill text-[11px] font-medium border transition-all flex items-center gap-1 ${
+          className={`min-h-7 py-0.5 px-2.5 rounded-pill whitespace-nowrap text-[11px] font-medium border transition-all flex items-center gap-1 ${
             isListening
               ? 'bg-error/15 text-error border-error/30 animate-pulse motion-reduce:animate-none'
               : 'bg-glass hover:bg-ink/10 text-ink border-glass-border'

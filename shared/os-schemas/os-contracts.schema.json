@@ -709,6 +709,9 @@
             "prompt_preview": {
               "type": "string",
               "maxLength": 280
+            },
+            "client_turn_id": {
+              "$ref": "#/$defs/Id"
             }
           },
           "required": [
