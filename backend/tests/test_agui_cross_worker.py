@@ -10,8 +10,6 @@ import json
 from types import SimpleNamespace
 from typing import Any, List
 
-import pytest
-
 from core.protocol_gateway import AGUIStreamBroker
 from tests.os_fakes import FakeRedis, FakeRedisBroker
 

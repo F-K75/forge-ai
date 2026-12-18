@@ -864,7 +864,7 @@ export default function ReviewsListPage() {
                               {/* Keyboard / screen-reader entry point (the card is a pointer target only). */}
                               <Link
                                 to={`/reviews/${run.run_id}`}
-                                onClick={(e) => e.stopPropagation()}
+                                onClick={(e: React.MouseEvent) => e.stopPropagation()}
                                 className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                               >
                                 {run.repo_path}

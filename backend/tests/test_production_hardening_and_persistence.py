@@ -13,7 +13,6 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -27,10 +26,6 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from core.agent_kernel import (
-    AgentKernel,
-    KernelExecutionConfig,
-    KernelRun,
-    KernelRunStatus,
     KernelTask,
     _default_gateway_task_executor,
     _extract_structured_executor_json,

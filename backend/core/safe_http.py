@@ -43,8 +43,9 @@ import httpx
 MAX_URL_LENGTH = 2048
 DEFAULT_DNS_TIMEOUT_SECONDS = 5.0
 
+# SSRF denylist, not a bind address.
 _BLOCKED_HOSTNAMES = frozenset(
-    {"localhost", "metadata.google.internal", "metadata", "169.254.169.254", "0.0.0.0"}
+    {"localhost", "metadata.google.internal", "metadata", "169.254.169.254", "0.0.0.0"}  # nosec B104
 )
 _BLOCKED_SUFFIXES = (".localhost", ".local", ".internal", ".localdomain", ".home.arpa")
 

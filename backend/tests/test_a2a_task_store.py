@@ -36,6 +36,19 @@ from core.agent_kernel import AgentKernel, KernelTask  # noqa: E402
 PROJECT_ID = "proj_store"
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _warm_skill_router_cache():
+    """Pre-warm the lazy skill catalog and keyword regex cache before
+    sub-second lease-TTL tests run under coverage instrumentation."""
+    from core.skill_engine import _keyword_pattern, get_skill_registry
+
+    registry = get_skill_registry()
+    for skill in registry._skills.values():
+        for kw in skill.keywords:
+            if kw:
+                _keyword_pattern(kw)
+
+
 # --------------------------------------------------------------------------- #
 # Minimal Motor-compatible fake (only the operators the store uses)
 # --------------------------------------------------------------------------- #

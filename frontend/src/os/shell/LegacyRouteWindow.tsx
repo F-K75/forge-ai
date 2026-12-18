@@ -105,7 +105,7 @@ export function LegacyRouteWindow({ route, history }: LegacyRouteWindowProps) {
   )
 
   const nav = useMemo(
-    () => ({ basename: "", navigator, static: false, future: { v7_relativeSplatPath: false } }),
+    () => ({ basename: "", navigator, static: false, useTransitions: undefined, future: {} }),
     [navigator],
   )
   // Reset the parent route context so absolute legacy routes match from "/".

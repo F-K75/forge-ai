@@ -193,6 +193,7 @@ def test_celery_build_task_persists_and_refunds_against_real_db(real_db, monkeyp
     class _Stub:
         async def blueprint(self, *a, **kw): return {"integrations": [], "features": ["f"]}
         async def clarify(self, *a, **kw): return []
+        async def identify_questions(self, *a, **kw): return []
         async def improve(self, *a, **kw): return {"summary": "ok"}
         async def design(self, *a, **kw): return {"theme": "default"}
         async def generate_files(self, *a, **kw): return {"files": {"src/App.tsx": "// v1", "README.md": "# app"}}
@@ -233,14 +234,15 @@ def test_celery_build_task_persists_and_refunds_against_real_db(real_db, monkeyp
 
 
 def test_webhook_secret_lifecycle_against_real_db(real_db, monkeypatch):
-    """POST /webhooks/ stores a per-webhook secret and returns it once;
-    GET /webhooks/ (real paginated_query + projection) never exposes it."""
+    """POST /webhooks/ stores a Fernet-encrypted per-webhook secret at rest and returns
+    the plaintext once; GET /webhooks/ (real paginated_query + projection) never exposes it."""
     import pymongo
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
     import api.auth as auth_module
     import api.webhooks as webhooks_module
+    from core.encryption import decrypt_field
     from core.models import User
 
     async def _valid(url):
@@ -262,7 +264,12 @@ def test_webhook_secret_lifecycle_against_real_db(real_db, monkeypatch):
         listed = client.get("/webhooks/").json()["webhooks"]
     real_db.reset_db_clients()
 
-    stored = {d["id"]: d["secret"] for d in pymongo.MongoClient(INTEGRATION_URL)[DB_NAME].webhooks.find()}
-    assert {c["id"]: c["secret"] for c in created} == stored
+    docs = {d["id"]: d for d in pymongo.MongoClient(INTEGRATION_URL)[DB_NAME].webhooks.find()}
+    assert set(docs) == {c["id"] for c in created}
+    for item in created:
+        stored_doc = docs[item["id"]]
+        assert stored_doc.get("secret_encrypted") is True
+        assert stored_doc["secret"] != item["secret"]
+        assert decrypt_field(stored_doc["secret"]) == item["secret"]
     assert created[0]["secret"] != created[1]["secret"]
-    assert len(listed) == 2 and all("secret" not in w for w in listed)
+    assert len(listed) == 2 and all("secret" not in w and "secret_encrypted" not in w for w in listed)

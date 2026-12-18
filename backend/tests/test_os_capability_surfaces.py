@@ -106,6 +106,8 @@ def test_json_dataset() -> None:
     assert meta["format"] == "json" and meta["row_count"] == 2
 
 
+# Explicit ids: without them pytest names each case after its content, and the
+# 5 MB case's 5 MB test ID stalled the CI runner's log (KES-14).
 @pytest.mark.parametrize("content,needle", [
     ("", "empty"),
     ("a,b\n", "no rows"),
@@ -113,7 +115,7 @@ def test_json_dataset() -> None:
     ("n\n" + "1\n" * 50_001, "50,000"),
     ("[1, 2]", "object"),
     ("{not json", "parsed"),
-])
+], ids=["empty", "no-rows", "over-5mb", "over-50k-rows", "json-not-object", "bad-json"])
 def test_dataset_limits(content: str, needle: str) -> None:
     with pytest.raises(data_analyze.DatasetError, match=needle):
         data_analyze.analyze_dataset(content, fmt="json" if content[:1] in "[{" else None)

@@ -29,7 +29,7 @@ from core.agent_kernel import (
 )
 from core.evaluation_engine import ModelRouter
 from core.execution_sandbox import VerificationSandbox, WorktreeManager
-from core.protocol_gateway import AGUIEvent, AGUIStreamBroker, agui_event_to_ai_sdk_chunks
+from core.protocol_gateway import AGUIEvent, agui_event_to_ai_sdk_chunks
 
 
 class Milestone1ExecutionStreamRoutingTests(unittest.TestCase):

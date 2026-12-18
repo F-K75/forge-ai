@@ -200,8 +200,11 @@ class Api:
 
     async def register(self, base: str) -> None:
         email = f"mw-{uuid.uuid4().hex[:10]}@example.com"
-        r = await self.http.post(f"{base}/v1/auth/register",
-                                 json={"email": email, "name": "MW Check", "password": "SuperSecret123!"})
+        ephemeral_pw = f"MwCheck-{uuid.uuid4().hex[:12]}!1A"
+        r = await self.http.post(
+            f"{base}/v1/auth/register",
+            json={"email": email, "name": "MW Check", "password": ephemeral_pw},
+        )
         expect(r.status_code in (200, 201), f"register: {r.status_code} {r.text[:300]}")
         me = await self.http.get(f"{base}/v1/auth/me")
         expect(me.status_code == 200, f"/auth/me: {me.status_code} {me.text[:200]}")
@@ -586,7 +589,7 @@ async def check_unique_indexes(c: Ctx) -> List[str]:
         items = listed.get("items", listed.get("sessions", listed)) if isinstance(listed, dict) else listed
         titled = [s for s in items if s.get("title", "").startswith("duplicate submit")]
         expect([s["id"] for s in titled] == [sid], f"4b visible sessions for the prompt: {[s.get('id') for s in titled]}")
-        notes.append(f"4b 6x concurrent new-session turns with one client_turn_id across A/B: 1 turn, 1 visible session")
+        notes.append("4b 6x concurrent new-session turns with one client_turn_id across A/B: 1 turn, 1 visible session")
 
         # 4c. provider ids only some rows carry: unique where set, never colliding on null.
         from pymongo.errors import DuplicateKeyError
